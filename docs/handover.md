@@ -26,7 +26,7 @@ the owner's Mac or the phone. This write-up was asked for after that, and change
 | On a real iPhone, a real Pi or a real pedal | Never tried |
 | Steps 2 to 5, offline and sync | Not started. Only the design below exists |
 | Changes in Firewalker's server | None made, and none approved |
-| `main` | The default branch, checked. Before pull request 1 is merged, it holds only the license |
+| `main` | The default branch. Until pull request 1 is merged, it holds only the license and these notes. The app, the README and the tools are on the branch above |
 | The owner's Mac | Apple silicon, macOS 27. The owner says Xcode is installed. Not checked: Xcode's first launch, an Apple ID in Xcode, a connected iPhone. A first check was cut off within seconds, so a partial `firewalker-iphone` folder may be there |
 
 ### The failing test
