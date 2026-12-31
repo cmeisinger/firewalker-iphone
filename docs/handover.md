@@ -94,8 +94,10 @@ The README has the [list of files](../README.md#how-it-fits-together). What is n
 - **Passcode.** The app sends `POST /passcode` with the code as plain text. It takes the key from `Set-Cookie`, keeps it in
   the keychain for that address only, and sends it as a `Cookie` header, also with the live link.
 - **Finding the Pi.** The app asks the last address, `firewalker.local` and `10.73.71.1` (the Pi's own Wi-Fi), all at once.
-  The server announces no Bonjour service to search for. `GET /build` tells whether it is Firewalker. `GET /models` gives
-  404 when Line 6's files are missing, and 401 when a passcode is needed.
+  The server announces no Bonjour service to search for. `GET /build` gives only the commit as plain text, or
+  `unknown`, and never the name. The app takes an answer of that form as Firewalker, which is a weak sign.
+  `GET /models` gives 404 when Line 6's files are missing, and 401 when a passcode is needed. Which of the two comes when
+  both are true is not known.
 - **Plain HTTP.** `Info.plist` allows it everywhere (`NSAllowsArbitraryLoads`), as a Pi can be at any address. It also
   has the text for iOS's local network question.
 - **The project file** uses folders that follow the disk (`objectVersion` 77, Xcode 16 or later). New files in `App/`,
@@ -106,27 +108,39 @@ iOS code cannot be built on Linux. Use a Mac, or the GitHub workflow, which runs
 
 ## What Firewalker's server does
 
-From its own session, which read `main` at `e771e1b`. "Not tried" means that nobody did it on a real pedal.
+From its own session, which read `main` at `e771e1b`, and checked this section against the same commit again on December
+31, 2026. All of it comes from reading the code. "Not tried" means that nobody did it on a real pedal.
 
 ### Reading presets
 
-- `GET /setlist` reads all 128 slots from the pedal as they are now, and `GET /presets/{index}` reads one. Without an
-  `x-firewalker` header, both give 403.
-- Each filled slot has its name in `data.meta.name`, and the pedal's exact bytes in `data.firewalker`, in base64. A
-  fingerprint can be made from those.
-- `/setlist` sends spaces while it reads. If it fails, it still gives 200, with `{"problem": ...}` as the body.
-- `look_inside` reads every slot too, but keeps only the gear. A cheap list of fingerprints would be new.
-- `/own-presets` has each snapshot's name and which blocks are on. It does not have the knob values per snapshot. They are
-  in the raw bytes, but the server does not decode them for the app.
+- `GET /setlist` reads all 128 slots from the pedal, one after another, and `GET /presets/{index}` reads one. Without an
+  `x-firewalker` header, both give 403. Without Line 6's files, both give 409.
+- `/presets/{index}` has the name in `data.meta.name`, and the pedal's exact bytes in `data.firewalker`, in base64. A
+  fingerprint can be made from those. An empty slot gives 409.
+- `/setlist` has another form. Its `encoded_data` is base64 of zlib of a JSON text. In that text, a slot has its name in
+  `presets[i].meta.name` and its bytes in `presets[i].firewalker`, with no `data` around them. An empty slot is `{}`.
+- `/setlist` sends spaces while it reads. If it fails while reading, it still gives 200, with `{"problem": ...}` as the
+  body. One preset that the server cannot read makes all of it fail.
+- **Never take a short `/setlist` as deleted presets.** If the server has not reached a pedal since it started, the code
+  looks to give a valid file with no presets and no `problem`. Accept only a list with all 128 slots. Not tried.
+- `look_inside` keeps only the gear. It reads every slot after connecting and after a restore, import or move, and
+  otherwise only the slots that may have changed. A cheap list of fingerprints would be new.
+- `/own-presets` comes from the newest backup, not from the pedal as it is now. It has each snapshot's name and which
+  blocks are on, and one set of knob values. It does not have the knob values per snapshot. They are in the raw bytes, but
+  the server does not decode them for the app.
 - `Param` in `src/device.rs` has numbers (value, min, max, step, unit, options) for blocks that are in a preset.
   `/models/{id}` has only words. Numbers and defaults for other gear would be new.
 
 ### Writing presets
 
-- Import is `POST /files`, and then the import command on `/live`. It refuses if there are unsaved changes, unless told to
-  discard them. It copies the old preset, checks that the slot did not change since that copy, writes, and reads back.
+- Import is `POST /files`, and then the import command on `/live`. It copies the old preset, checks that the slot did not
+  change since that copy, writes, and reads back. Unsaved changes stop it, unless it is told to discard them, but only if
+  the preset that plays is a target or a preset has to be rebuilt.
+- The check after writing compares the current knob values, not the bytes. It can miss wrong knob values in the other
+  snapshots.
 - **Do not use import for sync as it is.** It does not know which version an edit started from, so it can overwrite a newer
-  save. It also has no id that makes sending twice harmless.
+  save. It also has no id that makes sending twice harmless. Only when the slot still holds the same bytes and name does
+  sending again write nothing.
 - Import uses the exact bytes only if the readable part of the file still matches them and every value is in range.
   Otherwise it rebuilds the preset from the readable part.
 - `building.rs` builds a preset step by step, without snapshots, assignments or footswitches. The new preset plays while it
@@ -145,9 +159,12 @@ From its own session, which read `main` at `e771e1b`. "Not tried" means that nob
   seconds, doubling up to 5.
 - Each new connection gets the full state. So connect again when the app comes back to the front.
 - Commands have at most 32 KB. Most edits carry the `epoch` of the latest state, so never queue them to replay them later.
-- Closing `/tuner` turns the sound back on.
+- The server checks `Origin` on `/live`, `/tuner`, `/passcode` and the requests that change something, not on plain reads.
+- Closing `/tuner` turns the sound back on, also if another phone still has it open. The server also ends it after about 4
+  seconds without anything from the phone, so the app must answer its pings.
 - The server answers only to an IP address, a name without dots, a `.local` name, or the name given with `--name`.
-- The passcode is optional, and its cookie lasts a year. Many Pis use plain HTTP, but HTTPS has to work too.
+- The passcode is optional, and its cookie lasts a year. If none is set, `POST /passcode` gives 204 and no cookie. A wrong
+  one gives 401, and a guess while another one waits gives 429. Many Pis use plain HTTP, but HTTPS has to work too.
 
 ## The plan
 
@@ -158,6 +175,7 @@ Each step ends with something that can be used on the phone.
    presets.
 3. **Offline editing.** Edits survive closing the app. Done when a new preset can be built from nothing in airplane mode.
 4. **Sync with the pretend pedal.** Each row of the table [below](#sync) has a test, and so has a connection lost halfway.
+   This needs server work first: the pretend pedal can neither export nor import presets.
 5. **Sync with the real pedal.** First only into blank slots, after a full backup and with the owner's go-ahead. Then real
    presets.
 
@@ -207,7 +225,10 @@ None of this is approved. Agree on each with the owner first, and then with Fire
 3. **Knob values per snapshot**, decoded for the app.
 4. **A safe way to store an edited preset**, with the fingerprint it started from and an id against sending twice. For
    presets that are on the pedal already, change the stored bytes instead of building step by step. New presets still have
-   to be built, and `building.rs` lacks snapshots and assignments.
+   to be built, and `building.rs` lacks snapshots and assignments. The check after writing has to cover the knob values of
+   every snapshot.
+5. **A pretend pedal that can export and import presets.** With `--simulate`, `/presets/{index}` gives 409, `/setlist`
+   gives a `problem`, and import is refused. Step 4 of the plan cannot be tested without this.
 
 ## Open points
 
