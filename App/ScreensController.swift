@@ -67,9 +67,6 @@ final class ScreensController: UIViewController {
     /// What the bridge says on the start page.
     private func about() -> String {
         var notes: [String] = []
-        if let origin = Screens.origin {
-            notes.append("Screens from Firewalker \(origin.version), build \(origin.commit.prefix(7))")
-        }
         let validity = Validity.inWords(Validity.end)
         if let validity { notes.append(validity.words) }
         let about: [String: Any] = [

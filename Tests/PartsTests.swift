@@ -41,7 +41,6 @@ final class PartsTests: XCTestCase {
 
     @MainActor
     func testTheScreensAreInTheApp() throws {
-        XCTAssertEqual(Screens.origin?.commit.count, 40)
         let page = try XCTUnwrap(Screens.file("/"))
         let text = String(decoding: page.data, as: UTF8.self)
         // Whatever the page itself loads has to be there, as nothing else would have it.

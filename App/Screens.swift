@@ -1,21 +1,17 @@
 import Foundation
 import WebKit
 
-/// Answers what the screens ask for: with files from the app, or by asking the Pi.
+/// Answers what the screens ask for, by asking the Pi.
+///
+/// The screens themselves are the Pi's own too, as those of another version may not fit it: the ones of 1.2.2 and
+/// the ones after it do not go together.
 @MainActor
 final class Screens: NSObject, WKURLSchemeHandler {
     nonisolated static let scheme = "firewalker"
     nonisolated static let start = URL(string: "firewalker://pi/")!
 
-    /// Which version of Firewalker the screens are from.
-    struct Origin: Decodable {
-        let commit: String
-        let version: String
-    }
-
+    /// The screens that come with the app, for when the Pi cannot give its own.
     nonisolated static let folder = Bundle.main.bundleURL.appending(path: "Web/screens")
-    nonisolated static let origin: Origin? = (try? Data(contentsOf: folder.appending(path: "from.json")))
-        .flatMap { try? JSONDecoder().decode(Origin.self, from: $0) }
 
     private static let kinds = [
         "html": "text/html; charset=utf-8", "css": "text/css; charset=utf-8", "js": "text/javascript; charset=utf-8",
@@ -26,6 +22,8 @@ final class Screens: NSObject, WKURLSchemeHandler {
 
     private let address: PiAddress
     private let session: URLSession
+    /// Whether the page that is open came with the app. All of its files are then from there.
+    private var isOurs = false
     private var running: [ObjectIdentifier: Task<Void, Never>] = [:]
     /// Called when the Pi turns out to have no list of amps and effects.
     var onNeedsFiles: () -> Void = {}
@@ -64,14 +62,13 @@ final class Screens: NSObject, WKURLSchemeHandler {
 
     private func answer(_ request: URLRequest) async -> Result<(HTTPURLResponse, Data), Error> {
         guard let url = request.url else { return .failure(URLError(.badURL)) }
-        let own = Self.file(url.path())
-        // Somebody can have stripes of their own on the Pi.
-        if let own, !url.path().hasPrefix("/stripes") { return .success((Self.response(url, 200, own.headers), own.data)) }
-        let theirs = await askPi(request, url)
-        if let own, (try? theirs.get().0.statusCode) != 200 {
-            return .success((Self.response(url, 200, own.headers), own.data))
+        if url.path() == "/" {
+            let theirs = await askPi(request, url)
+            isOurs = (try? theirs.get().0.statusCode) != 200
+            if !isOurs { return theirs }
         }
-        return theirs
+        if isOurs, let (data, headers) = Self.file(url.path()) { return .success((Self.response(url, 200, headers), data)) }
+        return await askPi(request, url)
     }
 
     /// One of the files in the app.

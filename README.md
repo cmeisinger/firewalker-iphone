@@ -27,9 +27,9 @@ that. Do not delete the app first: what it keeps would be gone.
 
 | File | Job |
 |---|---|
-| `Web/screens/` | Firewalker's screens, unchanged. `from.json` says which commit they are from |
+| `Web/screens/` | A copy of Firewalker's screens, unchanged, for when the Pi cannot give its own. `from.json` says which commit they are from |
 | `Web/bridge.js` | What the screens need from the app: the live link, keeping the screen on, choosing another Pi |
-| `App/Screens.swift` | Answers what the screens ask for, with files from the app or by asking the Pi |
+| `App/Screens.swift` | Gets the screens and all they ask for from the Pi. They always fit the version that runs there |
 | `App/LiveLinks.swift` | The live links to the Pi, for the pedal and the tuner |
 | `App/ScreensController.swift` | Shows the screens |
 | `App/Finder.swift`, `App/ConnectView.swift` | Look for the Pi, and ask for its address |
