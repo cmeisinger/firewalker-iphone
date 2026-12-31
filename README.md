@@ -51,6 +51,7 @@ starts Firewalker's own server with its pretend pedal, and uses the app in a sim
 ## What comes next
 
 Looking through your presets away from the Pi, changing them there, and sending the changes to the pedal later.
+[Where the app stands](docs/handover.md) has the plan, the decisions so far, and what is still open.
 
 ## License
 
