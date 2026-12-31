@@ -1,0 +1,219 @@
+# Where the app stands, and how to go on
+
+Everything that is known about this app, for whoever picks it up with no other context, a person or a new Claude
+session. Written on December 31, 2026. Update it when something here stops being true.
+
+## The goal
+
+An iPhone app for [Firewalker](https://github.com/cmeisinger/firewalker), a Rust service on a Raspberry Pi that controls
+a Line 6 HX Stomp XL.
+
+- **Near the Pi:** control the pedal live.
+- **Away from it:** edit pedals, amps and presets in a copy on the phone, and sync the changes when the Pi can be
+  reached again.
+
+## Where it stands
+
+**Work is paused.** The owner stopped it on December 31, 2026, at 17:25 US Central. Ask before you go on with the app,
+the owner's Mac or the phone. This write-up was asked for after that, and changed nothing in the app.
+
+| What | State |
+|---|---|
+| Step 1, the live app | Written, in [pull request 1](https://github.com/cmeisinger/firewalker-iphone/pull/1), branch `claude/project-thread-4oxrj2`. Not merged |
+| Does it compile? | Yes, for the simulator, with Xcode 26.6 on GitHub |
+| Do the tests pass? | **No.** `LiveTests.testPlayingLive` fails, and the cause is not known. The test run lists no other failure |
+| `install.sh` | Never run |
+| On a real iPhone, a real Pi or a real pedal | Never tried |
+| Steps 2 to 5, offline and sync | Not started. Only the design below exists |
+| Changes in Firewalker's server | None made, and none approved |
+| `main` | The default branch. Until pull request 1 is merged, it holds only the license and these notes. The app, the README and the tools are on the branch above |
+| The owner's Mac | Apple silicon, macOS 27. The owner says Xcode is installed. Not checked: Xcode's first launch, an Apple ID in Xcode, a connected iPhone. A first check was cut off within seconds, so a partial `firewalker-iphone` folder may be there |
+
+### The failing test
+
+- [This run](https://github.com/cmeisinger/firewalker-iphone/actions/runs/53054813192) tested commit `392222c`, the last
+  one that changed the app. An [earlier run](https://github.com/cmeisinger/firewalker-iphone/actions/runs/53054394249), of
+  `0f9e67d`, also failed `testAnotherPi`.
+- `testPlayingLive` opens the app, reads the start page, taps Continue, taps a snapshot, asks the server whether the
+  snapshot changed, sends the app away, brings it back and taps another snapshot. The log does not say which of these
+  failed, as `tools/test.sh` runs `xcodebuild` with `-quiet`.
+- The run's artifact, `result`, does say it, and has screenshots. Download it, and open `result.xcresult` in Xcode. GitHub
+  deletes it after 7 days. After that, run the test again.
+- The compiler also warns that `testPlayingLive` calls main actor methods from outside that actor. The test class or the
+  test may need `@MainActor`. Whether that has to do with the failure is not known.
+
+### What to do next, once the owner says so
+
+1. Find out why `testPlayingLive` fails, fix it, and get pull request 1 green.
+2. On the Mac, check Xcode, the Apple ID and the connected iPhone. Then run `./install.sh`. The
+   [README](../README.md#put-it-on-your-phone) has the steps that only the owner can do.
+3. Play a session with the app instead of Safari. That is what "done" means for step 1.
+4. Merge pull request 1 when the owner says so.
+5. Go on with step 2 below.
+
+## Decisions
+
+The owner's:
+
+- **Reuse Firewalker's screens** in a native Swift app. Do not rebuild them in SwiftUI. They already fit phones, and every
+  later Firewalker feature would otherwise be built twice.
+- **Install with free signing, from the Mac.** Not TestFlight, not the App Store. iOS stops opening the app after 7 days,
+  and `./install.sh` puts it on again. Installing over the old app should keep unsent edits. Deleting the app loses them.
+- **Server changes belong to Firewalker's own repository**, its own Claude session and its pull requests, and each needs
+  the owner's go-ahead. The owner has turned down a general API before.
+
+Made during the work, and easy to change:
+
+- **The screens come from the Pi.** The copy in `Web/screens/` is only for when the Pi cannot give them. Screens and server
+  are released together, and their messages have no version. The screens of commit `e771e1b` were tried with a 1.2.2 server
+  and failed: `Cannot read properties of undefined (reading 'length')`.
+- **Presets sync with one tap**, not by themselves, as writing one can change the sound in the middle of a song. The owner
+  was asked about this and has not answered.
+- iOS 17 or later, UIKit, Swift 5 mode, bundle id `com.cmeisinger.firewalker`.
+
+## Rules that must hold
+
+- **Anything that writes to the real pedal needs the owner's yes for that run.** Build and test with the pretend pedal,
+  `firewalker --simulate`.
+- **Never put Line 6's files in the app or this repository.** Users supply their own, on the Pi.
+- Leave the gear photos out until their licenses are checked. Firewalker's `docs/photo-credits.md` lists them.
+- Never change a file in `Web/screens/` here. See the [README](../README.md#how-it-fits-together).
+- This repository is public. Keep personal details, addresses, passcodes and `team.txt` out of it.
+
+## How the live app works
+
+The README has the [list of files](../README.md#how-it-fits-together). What is not obvious from them:
+
+- **Page address.** The web view opens `firewalker://pi/`. `Screens.swift` answers each request by asking the Pi with
+  `URLSession`. If the Pi does not give `/`, all files of that page come from the copy in the app.
+- **No `Origin`.** The server refuses an `Origin` that does not match its host, and a page on a custom scheme never
+  matches. Native requests send none, so everything goes through Swift: `bridge.js` replaces `WebSocket` with a link that
+  `LiveLinks.swift` holds.
+- **Other work of `bridge.js`.** It turns `Blob` bodies of `fetch` into bytes, keeps the screen on through the idle timer,
+  puts a button with the Pi's address on the start page, and corrects the address that the page shows as its own.
+- **Passcode.** The app sends `POST /passcode` with the code as plain text. It takes the key from `Set-Cookie`, keeps it in
+  the keychain for that address only, and sends it as a `Cookie` header, also with the live link.
+- **Finding the Pi.** The app asks the last address, `firewalker.local` and `10.73.71.1` (the Pi's own Wi-Fi), all at once.
+  The server announces no Bonjour service to search for. `GET /build` tells whether it is Firewalker. `GET /models` gives
+  404 when Line 6's files are missing, and 401 when a passcode is needed.
+- **Plain HTTP.** `Info.plist` allows it everywhere (`NSAllowsArbitraryLoads`), as a Pi can be at any address. It also
+  has the text for iOS's local network question.
+- **The project file** uses folders that follow the disk (`objectVersion` 77, Xcode 16 or later). New files in `App/`,
+  `Tests/` and `UITests/` are found without changing it.
+- `DEBUG` builds take the Pi's address from `FIREWALKER_ADDRESS`. The tests use that.
+
+iOS code cannot be built on Linux. Use a Mac, or the GitHub workflow, which runs for each push to a pull request.
+
+## What Firewalker's server does
+
+From its own session, which read `main` at `e771e1b`. "Not tried" means that nobody did it on a real pedal.
+
+### Reading presets
+
+- `GET /setlist` reads all 128 slots from the pedal as they are now, and `GET /presets/{index}` reads one. Without an
+  `x-firewalker` header, both give 403.
+- Each filled slot has its name in `data.meta.name`, and the pedal's exact bytes in `data.firewalker`, in base64. A
+  fingerprint can be made from those.
+- `/setlist` sends spaces while it reads. If it fails, it still gives 200, with `{"problem": ...}` as the body.
+- `look_inside` reads every slot too, but keeps only the gear. A cheap list of fingerprints would be new.
+- `/own-presets` has each snapshot's name and which blocks are on. It does not have the knob values per snapshot. They are
+  in the raw bytes, but the server does not decode them for the app.
+- `Param` in `src/device.rs` has numbers (value, min, max, step, unit, options) for blocks that are in a preset.
+  `/models/{id}` has only words. Numbers and defaults for other gear would be new.
+
+### Writing presets
+
+- Import is `POST /files`, and then the import command on `/live`. It refuses if there are unsaved changes, unless told to
+  discard them. It copies the old preset, checks that the slot did not change since that copy, writes, and reads back.
+- **Do not use import for sync as it is.** It does not know which version an edit started from, so it can overwrite a newer
+  save. It also has no id that makes sending twice harmless.
+- Import uses the exact bytes only if the readable part of the file still matches them and every value is in range.
+  Otherwise it rebuilds the preset from the readable part.
+- `building.rs` builds a preset step by step, without snapshots, assignments or footswitches. The new preset plays while it
+  is built.
+- Restore writes a whole preset into a slot without loading it (`write` in `src/pedal/restoring.rs`). If that slot is the
+  one that plays, the server loads it again afterwards, and that can be heard.
+- Changing a knob inside the stored bytes and storing them is probably possible, and is the way the server's session
+  recommends. **Not tried**, and the write itself may not be silent. Do it on the server, with its range check: some
+  pedals take a value that is out of range and then go silent. A knob that snapshots control has one value per snapshot,
+  so changing only the block's value is not enough.
+- A save on the pedal does not always make the server read that slot again. Read the slot fresh right before comparing.
+
+### The live connection
+
+- `/live` sends a tick every second. The web page gives up after about 3 seconds of silence, and tries again after 0.5
+  seconds, doubling up to 5.
+- Each new connection gets the full state. So connect again when the app comes back to the front.
+- Commands have at most 32 KB. Most edits carry the `epoch` of the latest state, so never queue them to replay them later.
+- Closing `/tuner` turns the sound back on.
+- The server answers only to an IP address, a name without dots, a `.local` name, or the name given with `--name`.
+- The passcode is optional, and its cookie lasts a year. Many Pis use plain HTTP, but HTTPS has to work too.
+
+## The plan
+
+Each step ends with something that can be used on the phone.
+
+1. **Live app.** Done when a session can be played with it instead of Safari.
+2. **Offline copy.** The phone keeps the presets and the gear list. Done when the app opens in airplane mode with the real
+   presets.
+3. **Offline editing.** Edits survive closing the app. Done when a new preset can be built from nothing in airplane mode.
+4. **Sync with the pretend pedal.** Each row of the table [below](#sync) has a test, and so has a connection lost halfway.
+5. **Sync with the real pedal.** First only into blank slots, after a full backup and with the owner's go-ahead. Then real
+   presets.
+
+### What works where, when all is done
+
+| Feature | With the Pi | Away from it |
+|---|---|---|
+| Knobs, blocks on and off, tempo, snapshots | Live | Edited in the copy, then synced |
+| Add, change, move or remove amps and effects | Live | Edited in the copy, then synced |
+| Footswitch, expression pedal and MIDI assignments | Live | Edited in the copy, then synced |
+| New, copied, renamed and deleted presets | Live | Queued, then synced |
+| Moving presets to other slots | Live | Not in the first version |
+| Stars, notes, kept blocks and set lists | Shared by all phones | Edited, then synced |
+| Browsing gear, with notes and photos | Yes | Yes, from the copy |
+| Hearing a change | Yes | No, there is no sound without the pedal |
+| Tuner, tracks, backups, impulse responses, pedal settings | Yes | No |
+
+The phone has to reach the Pi once before offline editing works, as the gear list comes from Line 6's files there.
+Firewalker's screens have a small offline mode already. It edits a copy of the newest backup, and forgets all changes when
+it closes. The plan is to build on that.
+
+### Sync
+
+The phone sends each edited preset as a whole, with a fingerprint of the version that the edit started from. The server
+reads the slot fresh, compares, copies the old preset, writes, and reads back. An edit leaves the phone's queue only after
+that. The old version stays under **Earlier versions**. An id for each edit makes sending twice harmless.
+
+| What the server finds | What happens |
+|---|---|
+| The slot is as it was | The phone's version is written |
+| The preset is as it was, but in another slot | The phone's version follows it there |
+| The preset was changed on the pedal too | The app shows both, and the user keeps theirs, the pedal's or both. "Both" puts the phone's in a blank slot |
+| It was deleted on the phone, but changed on the pedal | It stays, and the app asks |
+| The slot for a new preset is taken | It goes in the next blank slot, and the app says which |
+| No blank slot is left | It waits on the phone |
+| The pedal is off or has unsaved changes | Sync waits, and nothing is written |
+
+Sync starts when the app is opened, as iOS does not reliably wake an app when the phone comes home. Stars, notes, kept
+blocks and set lists never touch the pedal, so they sync without a tap.
+
+### What the server would need
+
+None of this is approved. Agree on each with the owner first, and then with Firewalker's own session.
+
+1. **Fingerprints of all presets**, cheap to ask for. The presets themselves can already be read with `GET /setlist`.
+2. **The gear list with numbers:** ranges and starting values for gear that is not in a preset yet.
+3. **Knob values per snapshot**, decoded for the app.
+4. **A safe way to store an edited preset**, with the fingerprint it started from and an id against sending twice. For
+   presets that are on the pedal already, change the stored bytes instead of building step by step. New presets still have
+   to be built, and `building.rs` lacks snapshots and assignments.
+
+## Open points
+
+- Can stored bytes be changed on a real pedal without a sound? Nobody knows yet.
+- Is one tap to sync right for the owner?
+- Does iOS allow plain HTTP to the Pi, by name and by IP address, on a real phone? The simulator does not prove it.
+- If the app's 7 days end away from the Mac, it cannot be opened until it is installed again. A paid Apple membership would
+  avoid that.
+- The App Store may refuse an app that mostly shows web screens. This matters only if the owner wants to go there.
