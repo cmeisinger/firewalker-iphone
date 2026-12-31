@@ -1,0 +1,20 @@
+# Tells editors how the files are laid out. docs/style-code.md says the rest.
+root = true
+
+[*]
+charset = utf-8
+indent_style = space
+indent_size = 2
+insert_final_newline = true
+trim_trailing_whitespace = true
+max_line_length = 120
+
+[*.{rs,py}]
+indent_size = 4
+max_line_length = 100
+
+# The licenses of others stay as they are.
+[{LICENSE,THIRD-PARTY-LICENSES}]
+indent_style = unset
+indent_size = unset
+max_line_length = off

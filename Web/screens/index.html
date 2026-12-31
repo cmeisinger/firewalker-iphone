@@ -1,0 +1,1342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Firewalker</title>
+  <meta name="theme-color" content="#15181c">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Firewalker">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icon-180.png">
+  <link rel="icon" href="/icon-180.png">
+  <link rel="stylesheet" href="/app.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <p id="link" class="link" role="status" hidden></p>
+
+  <section id="start" class="start" aria-labelledby="start-title">
+    <img src="/logo.svg" alt="" width="168" height="168">
+    <h1 id="start-title">Firewalker</h1>
+    <div class="about">
+      <p class="build">Version <span id="version">…</span>, build <span id="build">…</span></p>
+      <p id="uptime" class="build" hidden></p>
+    </div>
+    <div class="usb">
+      <h2>USB connection</h2>
+      <p id="usb" role="status">Connecting to the server…</p>
+      <button id="switch-usb" type="button" disabled>Reconnect</button>
+    </div>
+    <div class="ways">
+      <button id="proceed" type="button" disabled>Continue</button>
+      <button id="go-offline" class="offline" type="button" disabled>Offline</button>
+    </div>
+    <p id="offline-shows" class="build">Offline shows placeholder presets, to look around without the pedal.</p>
+  </section>
+
+  <main id="app" hidden>
+    <div id="sound" class="page">
+      <div id="live" class="live">
+        <p id="viewing" class="viewing" hidden>Viewing only. Make changes on the pedal and they show up here.</p>
+        <button id="backups-stopped" class="stopped" type="button" hidden></button>
+        <button id="live-track" class="note-now" type="button" hidden></button>
+
+        <section id="damaged" class="unsaved" aria-label="Damaged files" hidden>
+          <p id="damaged-text" role="status"></p>
+          <div class="pair">
+            <button id="damaged-storage" class="go" type="button">Remote storage</button>
+            <button id="damaged-seen" type="button">Hide</button>
+          </div>
+        </section>
+
+        <section id="unsaved" class="unsaved" aria-label="Changes that were not saved" hidden>
+          <p id="unsaved-text" role="status"></p>
+          <div class="pair">
+            <button id="leave-unsaved" type="button">Leave them</button>
+            <button id="bring-back" class="go" type="button">Bring back</button>
+          </div>
+        </section>
+
+        <div class="stage">
+          <div class="on-stage">
+            <button id="switch-stage" type="button">Edit sound</button>
+            <button id="tap-tempo" type="button">Tap</button>
+          </div>
+          <header class="preset">
+            <button id="previous" class="step" aria-label="Previous preset">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+            </button>
+            <button id="open-presets" class="current">
+              <span class="slot"><span id="slot"></span><span id="edited" hidden> · Edited</span></span>
+              <span id="name" class="name"></span>
+            </button>
+            <button id="next" class="step" aria-label="Next preset">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+            </button>
+          </header>
+
+          <section id="set-now" class="set-now" aria-label="Set list" hidden>
+            <button id="set-back" type="button" aria-label="Previous song">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+            </button>
+            <button id="open-set" type="button">
+              <span id="set-song">Set list</span>
+              <span id="set-next" class="what"></span>
+            </button>
+            <button id="set-on" type="button" aria-label="Next song">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+            </button>
+          </section>
+
+          <button id="open-note" class="note-now" aria-haspopup="dialog" hidden></button>
+
+          <section class="scenes" aria-label="Snapshots">
+            <div id="snapshots" class="snapshots"></div>
+          </section>
+
+          <section id="tries" class="tries" aria-labelledby="tries-name" hidden>
+            <span id="tries-name">Tries</span>
+            <div id="try-list"></div>
+            <button id="keep-try" aria-label="Keep this as another try">+</button>
+            <button id="open-tries" aria-haspopup="dialog" aria-label="Compare the tries">…</button>
+          </section>
+
+          <section class="tempo" aria-label="Tempo">
+            <div id="tempo"></div>
+          </section>
+
+          <div class="keep">
+            <button id="open-rename" aria-haspopup="dialog">Rename</button>
+            <button id="open-delete" aria-haspopup="dialog" aria-label="Delete this preset">Delete…</button>
+          </div>
+          <div class="more">
+            <button id="keep-first">Keep this as a try</button>
+            <button id="surprise">Surprise me</button>
+            <button id="open-versions" aria-haspopup="dialog">Earlier versions…</button>
+            <button id="open-copy" aria-haspopup="dialog" aria-label="Copy to another slot">Copy to…</button>
+            <button id="open-snapshot" aria-haspopup="dialog" aria-label="Rename snapshot, or copy it">Rename
+              snapshot…</button>
+            <button id="open-paths" aria-haspopup="dialog" hidden></button>
+            <button id="add-note" aria-haspopup="dialog">Add a note…</button>
+          </div>
+        </div>
+
+        <div id="steps" class="steps" hidden>
+          <button id="step-back" type="button">Previous</button>
+          <button id="step-on" type="button">Next</button>
+        </div>
+
+        <section id="quick" class="quick" aria-labelledby="quick-title" hidden>
+          <h2 id="quick-title">Favorites</h2>
+          <div id="quick-list"></div>
+          <p id="quick-none">Star a preset on the Presets page to have it here.</p>
+        </section>
+
+        <div class="rig">
+          <section aria-label="Signal chain">
+            <div id="moving" class="moving-bar" hidden>
+              <p id="moving-text" role="status"></p>
+              <button id="cancel-move">Cancel</button>
+            </div>
+            <div id="chain" class="chain"></div>
+            <p id="full" class="full" hidden>The pedal has room for 8 blocks, and all are in use. Remove one to add
+              another.</p>
+            <p id="empty" class="empty" hidden>This preset has no blocks.</p>
+          </section>
+
+          <section id="pieces" class="pieces" aria-label="Amps and effects in this preset"></section>
+        </div>
+
+      </div>
+
+      <section id="simulator" class="simulator" hidden>
+        <h2>Simulated pedal</h2>
+        <p>No real pedal is connected. These act like someone using the pedal itself. If you chose this on
+          the page for Line 6's files, switch the server off and on to get back there.</p>
+        <div class="pair">
+          <button data-panel="next_preset">Next preset</button>
+          <button data-panel="next_snapshot">Next snapshot</button>
+        </div>
+      </section>
+
+      <div id="afloat" class="afloat" hidden>
+        <button id="undo" class="step" type="button" aria-label="Undo">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5L4 10l5 5M4 10h10a6 6 0 0 1 0 12h-3"/></svg>
+        </button>
+        <button id="compare" type="button" hidden></button>
+        <button id="open-save" class="save" aria-haspopup="dialog" hidden></button>
+        <button id="redo" class="step" type="button" aria-label="Redo">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l5 5-5 5M20 10H10a6 6 0 0 0 0 12h3"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <section id="presets" class="page" aria-labelledby="presets-title" hidden>
+      <div id="presets-head" class="presets-head">
+        <div class="with-button">
+          <h1 id="presets-title">Presets</h1>
+          <div class="buttons">
+            <button id="choose-moved" type="button">Move…</button>
+            <button id="choose-deleted" type="button">Delete…</button>
+          </div>
+        </div>
+        <p id="moving-preset" class="helix" role="status" hidden></p>
+        <p id="move-status" class="helix" role="status" hidden></p>
+        <p id="deleting" class="helix" role="status" hidden>Tap a preset to delete it.</p>
+        <input id="search" class="search" type="search" placeholder="Name or slot"
+               aria-label="Find a preset" autocomplete="off" autocapitalize="off" autocorrect="off"
+               spellcheck="false" enterkeyhint="search">
+        <div class="which" role="group" aria-label="Presets to show">
+          <button id="show-all" type="button">All</button>
+          <button id="show-favorites" type="button">Favorites</button>
+        </div>
+      </div>
+      <div id="preset-list" class="banks"></div>
+      <p id="no-match" class="empty" hidden></p>
+      <button id="toggle-new" type="button" hidden></button>
+    </section>
+
+    <section id="gear" class="page" aria-labelledby="gear-title" hidden>
+      <div class="presets-head">
+        <h1 id="gear-title">Amps and effects</h1>
+        <div class="narrow">
+          <select id="gear-type" class="search" aria-label="Type"></select>
+          <select id="gear-subtype" class="search" aria-label="Subtype" hidden></select>
+          <input id="gear-search" class="search" type="search" placeholder="Search by name"
+                 aria-label="Find an amp or effect" autocomplete="off" autocapitalize="off"
+                 autocorrect="off" spellcheck="false" enterkeyhint="search">
+        </div>
+      </div>
+      <div class="which" role="group" aria-label="Names and pictures in the whole app">
+        <button id="names-real" type="button">Real gear</button>
+        <button id="names-line6" type="button">Line 6 names</button>
+      </div>
+      <div id="gear-list" class="gear-list"></div>
+    </section>
+
+    <section id="tracks" class="page backups tracks" aria-labelledby="tracks-title" hidden>
+      <h1 id="tracks-title">Tracks</h1>
+      <p id="tracks-note"></p>
+      <div id="player" class="player" role="group" aria-labelledby="track-name" hidden>
+        <h2 id="track-name"></h2>
+        <div id="track-place"></div>
+        <div class="play-from">
+          <button id="play-track" class="go" type="button">Play</button>
+          <button id="restart-track" type="button">From the start</button>
+        </div>
+        <p id="track-problem" role="status"></p>
+        <div class="pair">
+          <button id="loop-from" type="button">Loop from here</button>
+          <button id="loop-to" type="button">Loop to here</button>
+        </div>
+        <div id="loop-now" class="loop-now" hidden>
+          <span id="loop-text"></span>
+          <button id="loop-off" type="button">Remove loop</button>
+        </div>
+        <div id="track-volume"></div>
+        <div id="track-tempo"></div>
+        <div id="trainer" class="trainer" hidden>
+          <button id="trainer-on" class="option-row" type="button" role="switch">
+            <span>Speed trainer
+              <span class="what">The loop begins slower and gets faster each time around.</span></span>
+            <span id="trainer-state" class="on-off" aria-hidden="true"></span>
+          </button>
+          <div id="trainer-choices" class="stack">
+            <div class="pair">
+              <label>Begins at <select id="trainer-from" class="search"></select></label>
+              <label>Each time <select id="trainer-step" class="search"></select></label>
+            </div>
+            <p id="trainer-text"></p>
+          </div>
+        </div>
+      </div>
+      <div id="track-list" class="backup-list"></div>
+      <div id="add-tracks" class="backup-now">
+        <button id="choose-tracks" type="button">Add tracks</button>
+        <progress id="tracks-progress" max="1" aria-label="Progress" hidden></progress>
+        <p id="tracks-status" role="status"></p>
+        <input id="track-files" type="file" accept="audio/*,.mp3,.m4a,.flac,.wav,.aif,.aiff,.ogg" aria-label="Songs"
+          multiple hidden>
+      </div>
+    </section>
+
+    <section id="setlists" class="page backups" aria-labelledby="setlists-title" hidden>
+      <h1 id="setlists-title">Set lists</h1>
+      <p id="setlists-note"></p>
+      <div id="setlist-list" class="backup-list"></div>
+      <button id="new-setlist" type="button" aria-haspopup="dialog">New set list…</button>
+    </section>
+
+    <section id="setlist" class="page backups" aria-labelledby="setlist-title" hidden>
+      <a class="back" href="#setlists"><span aria-hidden="true">‹</span> Set lists</a>
+      <h1 id="setlist-title">Set list</h1>
+      <p id="setlist-note"></p>
+      <div id="song-list" class="backup-list"></div>
+      <button id="add-songs" type="button" aria-haspopup="dialog">Add songs…</button>
+      <button id="stop-set" type="button" hidden>Stop playing this set list</button>
+      <div id="change-setlist" class="pair">
+        <button id="rename-setlist" type="button" aria-haspopup="dialog">Rename…</button>
+        <button id="delete-setlist" type="button" aria-haspopup="dialog">Delete…</button>
+      </div>
+    </section>
+
+    <section id="tuner" class="page tuner" aria-labelledby="tuner-title" hidden>
+      <h1 id="tuner-title">Tuner</h1>
+      <div class="face">
+        <p id="tuner-note" class="tone" aria-hidden="true"></p>
+        <div id="tuner-scale" class="scale" aria-hidden="true"><span class="needle"></span></div>
+        <div class="strobe" aria-hidden="true">
+          <div id="stripes" class="stripes"><span></span><span></span><span></span></div>
+        </div>
+        <div class="boxes fine" aria-hidden="true"><span class="light"></span></div>
+        <div class="boxes coarse" aria-hidden="true"><span class="light"></span></div>
+        <p id="tuner-words" class="how" role="status"></p>
+      </div>
+      <div id="tuner-views" class="choices" role="group" aria-label="How the tuner looks">
+        <button type="button" data-view="needle">Needle</button>
+        <button type="button" data-view="strobe">Strobe</button>
+        <button type="button" data-view="pedal">Like the pedal</button>
+      </div>
+      <button id="mute" class="option-row" type="button" role="switch">
+        <span>Mute the pedal <span class="what">Opens the pedal's own tuner, which silences it.</span></span>
+        <span id="mute-state" class="on-off" aria-hidden="true"></span>
+      </button>
+      <p id="mute-note" role="status"></p>
+    </section>
+
+    <section id="system" class="page system" aria-labelledby="system-title" hidden>
+      <h1 id="system-title">Settings</h1>
+      <a id="open-backups" class="option-row" href="#backups">
+        <span>Backups <span id="backup-summary" class="what"></span></span>
+        <span aria-hidden="true">›</span>
+      </a>
+      <a id="open-remote" class="option-row" href="#remote">
+        <span>Remote storage <span class="what">Copy everything the server keeps to S3, in the background.</span></span>
+        <span aria-hidden="true">›</span>
+      </a>
+      <a id="open-files" class="option-row" href="#files">
+        <span>Files <span class="what">Save presets as a file, or add some from one, also from HX Edit.</span></span>
+        <span aria-hidden="true">›</span>
+      </a>
+      <a id="open-settings" class="option-row" href="#settings">
+        <span>Device settings <span class="what">Footswitches, the EXP/FS jack, preset numbers and IRs.</span></span>
+        <span aria-hidden="true">›</span>
+      </a>
+      <a id="open-responses" class="option-row" href="#responses">
+        <span>Impulse responses <span class="what">Add, rename and delete the IRs on the pedal.</span></span>
+        <span aria-hidden="true">›</span>
+      </a>
+      <button id="stereo" class="option-row" type="button" role="switch">
+        <span>Tracks in stereo <span class="what">For headphones or two speakers. Leave it off for one speaker, or you
+          may miss half of the song.</span></span>
+        <span id="stereo-state" class="on-off" aria-hidden="true"></span>
+      </button>
+      <a id="open-look" class="option-row" href="#look">
+        <span>Look
+          <span class="what"><span id="look-summary"></span>, <span id="palette-summary"></span></span></span>
+        <span aria-hidden="true">›</span>
+      </a>
+      <a id="open-wifi" class="option-row" href="#wifi">
+        <span>Wi-Fi <span class="what">Your home network, or the Pi's own for playing somewhere else.</span></span>
+        <span aria-hidden="true">›</span>
+      </a>
+      <a id="open-firmware" class="option-row" href="#firmware">
+        <span>Firmware <span class="what">Which version the pedal has, and whether there is a newer one.</span></span>
+        <span aria-hidden="true">›</span>
+      </a>
+      <a id="open-updates" class="option-row" href="#updates">
+        <span>Updates
+          <span id="update-summary" class="what">Newer versions of this app, and a check of its files.</span></span>
+        <span aria-hidden="true">›</span>
+      </a>
+      <a id="open-usage" class="option-row" href="#usage">
+        <span>Processor and memory
+          <span class="what">How much of them the app and the whole computer use, for up to a month.</span></span>
+        <span aria-hidden="true">›</span>
+      </a>
+      <button id="open-credits" class="quiet" aria-haspopup="dialog" hidden>Photo credits</button>
+      <p class="build">Not made, endorsed or supported by Line 6 or Yamaha Guitar Group.</p>
+    </section>
+
+    <section id="settings" class="page backups" aria-labelledby="settings-title" hidden>
+      <a class="back" href="#system"><span aria-hidden="true">‹</span> Settings</a>
+      <div class="backup-now">
+        <h1 id="settings-title">Device settings</h1>
+        <p id="settings-status" role="status"></p>
+      </div>
+      <a id="open-preferences" class="option-row" href="#preferences">
+        <span>Presets and IRs <span class="what">How presets are numbered, and what to use of a stereo IR.</span></span>
+        <span aria-hidden="true">›</span>
+      </a>
+      <div id="settings-list" class="settings"></div>
+    </section>
+
+    <section id="preferences" class="page backups" aria-labelledby="preferences-title" hidden>
+      <a class="back" href="#settings"><span aria-hidden="true">‹</span> Device settings</a>
+      <div class="backup-now">
+        <h1 id="preferences-title">Presets and IRs</h1>
+      </div>
+      <div class="settings">
+        <div id="preferences-list"></div>
+        <label>Stereo IR import
+          <span class="what">The pedal keeps one side of an IR. This is what it gets of a stereo file.</span>
+          <select id="stereo-side" class="search">
+            <option value="mix">Mix both channels</option>
+            <option value="left" selected>Use left channel</option>
+            <option value="right">Use right channel</option>
+          </select>
+        </label>
+      </div>
+    </section>
+
+    <section id="responses" class="page backups" aria-labelledby="responses-title" hidden>
+      <a class="back" href="#system"><span aria-hidden="true">‹</span> Settings</a>
+      <div class="backup-now">
+        <h1 id="responses-title">Impulse responses</h1>
+        <p id="responses-status" role="status"></p>
+        <progress id="responses-progress" max="100" aria-label="Progress" hidden></progress>
+        <button id="choose-responses">Add IRs</button>
+        <input id="response-files" type="file" accept=".wav,audio/wav" aria-label="Sound files" multiple hidden>
+      </div>
+      <form id="new-responses" hidden>
+        <h2>Put on the pedal</h2>
+        <div id="new-list"></div>
+        <p id="new-text"></p>
+        <div class="pair">
+          <button id="cancel-new" type="button">Cancel</button>
+          <button id="install-new" class="go">Install</button>
+        </div>
+      </form>
+      <div id="response-list" class="backup-list"></div>
+    </section>
+
+    <section id="remote" class="page backups" aria-labelledby="remote-title" hidden>
+      <a class="back" href="#system"><span aria-hidden="true">‹</span> Settings</a>
+      <div class="backup-now">
+        <h1 id="remote-title">Remote storage</h1>
+        <p id="remote-status" role="status"></p>
+        <button id="copy-now">Copy now</button>
+      </div>
+      <form id="remote-form" class="settings">
+        <label>Copy to S3
+          <span class="what">The backups, which have all presets, settings, IRs and favorite blocks. Also starred
+            presets, notes, kept blocks, set lists, backing tracks and the Pi's own setup, without keys, passwords
+            or certificates. Nothing is deleted there, except old backups if you chose how many to keep.</span>
+          <span id="remote-left-out" class="what" hidden></span>
+          <select id="remote-enabled" class="search">
+            <option value="no">Off</option>
+            <option value="yes">On</option>
+          </select>
+        </label>
+        <label>Bucket ARN <span class="what">In Amazon's console it is under the bucket's Properties.</span>
+          <input id="remote-bucket" class="search" autocapitalize="none" autocomplete="off" spellcheck="false"
+            maxlength="200" placeholder="arn:aws:s3:::my-pedal">
+        </label>
+        <label>Region
+          <input id="remote-region" class="search" autocapitalize="none" autocomplete="off" spellcheck="false"
+            maxlength="63" placeholder="us-east-1">
+        </label>
+        <label>Folder <span class="what">Leave it empty to use the whole bucket.</span>
+          <input id="remote-folder" class="search" autocapitalize="none" autocomplete="off" spellcheck="false"
+            maxlength="100">
+        </label>
+        <button id="save-remote" class="go">Save</button>
+      </form>
+      <div id="remote-keys">
+        <h2>Key</h2>
+        <p id="remote-keys-now"></p>
+        <p>It is kept on the server, and its secret is never shown again. The connection to the server is
+          not encrypted, so type it only on a network you trust.</p>
+        <form id="keys-form" class="settings">
+          <label>Access key ID
+            <input id="key-id" class="search" autocapitalize="none" autocomplete="off" autocorrect="off"
+              spellcheck="false" maxlength="128" placeholder="AKIA…" required>
+          </label>
+          <label>Secret access key
+            <input id="key-secret" class="search" type="password" autocomplete="off" maxlength="256" required>
+          </label>
+          <button id="save-keys" class="go">Save key</button>
+          <button id="remove-keys" type="button" class="danger" hidden>Remove key…</button>
+        </form>
+      </div>
+      <div class="backup-now">
+        <h2>Restore</h2>
+        <p>Brings back the backups and backing tracks that are missing here, and adds the starred presets,
+          notes, kept blocks and set lists. Nothing here is replaced, and nothing on the pedal changes.</p>
+        <p id="restore-setup" hidden>It does not set up the Pi. On a new one, run the installer first.</p>
+        <button id="restore-remote">Restore from S3</button>
+        <p id="remote-restored" role="status"></p>
+      </div>
+    </section>
+
+    <section id="firmware" class="page backups" aria-labelledby="firmware-title" hidden>
+      <a class="back" href="#system"><span aria-hidden="true">‹</span> Settings</a>
+      <div class="backup-now">
+        <h1 id="firmware-title">Firmware</h1>
+        <p id="firmware-now"></p>
+        <button id="check-firmware">Check for updates</button>
+        <p id="firmware-newest" role="status"></p>
+      </div>
+      <div id="firmware-steps" hidden>
+        <h2>How to update</h2>
+        <p>Line 6’s HX Edit installs it. This app cannot, as an update that goes wrong can leave the pedal
+          unable to start.</p>
+        <ol>
+          <li>Make a full system backup under <a href="#backups">Backups</a>.</li>
+          <li>Go to the start page and tap Disconnect, so that HX Edit can use the pedal.</li>
+          <li>If the pedal is plugged into a Raspberry Pi, move the USB cable to the computer with HX Edit.</li>
+          <li>Open HX Edit there. Update HX Edit first if it asks.</li>
+          <li>Follow its steps, and leave the pedal alone until it has started again.</li>
+          <li>Close HX Edit, move the cable back if you moved it, and tap Reconnect on the start page here.</li>
+          <li>If HX Edit was updated too, copy Line 6’s files again. Otherwise new amps and effects have no name here.
+            The manual says how.</li>
+        </ol>
+      </div>
+    </section>
+
+    <section id="updates" class="page backups" aria-labelledby="updates-title" hidden>
+      <a class="back" href="#system"><span aria-hidden="true">‹</span> Settings</a>
+      <div class="backup-now">
+        <h1 id="updates-title">Updates</h1>
+        <p id="version-now"></p>
+        <button id="look-for-update">Check for updates</button>
+        <p id="update-status" role="status"></p>
+      </div>
+      <div id="update-offer" hidden>
+        <h2 id="offer-title"></h2>
+        <button id="install-update" class="go">Install</button>
+        <p id="offer-notes"></p>
+      </div>
+      <p id="offer-link" hidden><a id="offer-page" target="_blank" rel="noopener">Read about it on GitHub</a></p>
+      <div id="installation">
+        <h2>Check the installed files</h2>
+        <p>Compares every file of the app with the checksum it came with. This finds damage and updates that were cut
+          off. It cannot rule out that somebody took over the Pi, as this page could then be wrong too.</p>
+        <button id="check-installation" class="option-row">Check the files</button>
+        <p id="check-status" role="status"></p>
+        <ul id="check-list"></ul>
+        <button id="repair" class="option-row" hidden></button>
+      </div>
+    </section>
+
+    <section id="wifi" class="page system" aria-labelledby="wifi-title" hidden>
+      <a class="back" href="#system"><span aria-hidden="true">‹</span> Settings</a>
+      <h1 id="wifi-title">Wi-Fi</h1>
+      <p id="wifi-status" role="status"></p>
+      <div id="networks" class="looks" role="group" aria-labelledby="wifi-title" hidden>
+        <button type="button" class="option-row" data-network="home">
+          <span><span id="home-network" class="look-name">Home network</span>
+            <span class="what">Your home network.</span></span>
+        </button>
+        <button type="button" class="option-row" data-network="own">
+          <span><span id="own-network" class="look-name">Own network</span>
+            <span class="what">The Pi's own, for playing somewhere else.</span></span>
+        </button>
+      </div>
+      <div id="near" hidden>
+        <h2>Internet for the Pi</h2>
+        <p>You can play without this. The Pi can also join a network nearby. A phone on the Pi's own Wi-Fi then gets the
+          internet through it, and the app opens from both networks.</p>
+        <div id="near-list" class="looks"></div>
+        <button id="look-near" class="option-row" type="button">Look again</button>
+        <button id="leave-network" class="option-row" type="button">Leave this network</button>
+      </div>
+      <div id="wifi-note" hidden>
+        <h2>Playing somewhere else</h2>
+        <ol>
+          <li>Switch the Pi on and wait about two minutes. You do not have to change anything here first.</li>
+          <li>Join <b id="own-name"></b> in your phone's Wi-Fi settings. Not in the list? Wait a minute. If your phone
+            says that there is no internet, stay on it.</li>
+          <li>Open <b id="own-address"></b>. If that does not work, open <b>http://10.73.71.1</b>.</li>
+        </ol>
+        <p>Back home, switch the Pi off and on. It looks for your home network first.</p>
+      </div>
+    </section>
+
+    <section id="usage" class="page system" aria-labelledby="usage-title" hidden>
+      <a class="back" href="#system"><span aria-hidden="true">‹</span> Settings</a>
+      <h1 id="usage-title">Processor and memory</h1>
+      <p id="usage-status" role="status"></p>
+      <div id="trends" hidden>
+        <div id="spans" class="which" role="group" aria-label="How far back">
+          <button type="button" data-span="hour">Hour</button>
+          <button type="button" data-span="day">Day</button>
+          <button type="button" data-span="week">Week</button>
+          <button type="button" data-span="month">Month</button>
+        </div>
+        <div id="trend-list" hidden>
+          <p id="usage-highest"></p>
+          <h2>Processor</h2>
+          <p id="usage-cores"></p>
+          <figure class="trend" data-of="app_busy">
+            <figcaption>App: <b class="trend-now"></b> <span class="trend-highest"></span></figcaption>
+            <div class="plot" aria-hidden="true">
+              <span class="trend-top"></span>
+              <svg viewBox="0 0 1000 100" preserveAspectRatio="none"><path/><path class="highs"/></svg>
+              <span class="trend-zero">0</span>
+              <span class="trend-from"></span>
+              <span class="trend-to">Now</span>
+            </div>
+          </figure>
+          <figure class="trend" data-of="all_busy">
+            <figcaption>Whole computer: <b class="trend-now"></b> <span class="trend-highest"></span></figcaption>
+            <div class="plot" aria-hidden="true">
+              <span class="trend-top"></span>
+              <svg viewBox="0 0 1000 100" preserveAspectRatio="none"><path/><path class="highs"/></svg>
+              <span class="trend-zero">0</span>
+              <span class="trend-from"></span>
+              <span class="trend-to">Now</span>
+            </div>
+          </figure>
+          <h2>Memory</h2>
+          <p id="usage-memory"></p>
+          <figure class="trend" data-of="app_memory">
+            <figcaption>App: <b class="trend-now"></b> <span class="trend-highest"></span></figcaption>
+            <div class="plot" aria-hidden="true">
+              <span class="trend-top"></span>
+              <svg viewBox="0 0 1000 100" preserveAspectRatio="none"><path/><path class="highs"/></svg>
+              <span class="trend-zero">0</span>
+              <span class="trend-from"></span>
+              <span class="trend-to">Now</span>
+            </div>
+          </figure>
+          <figure class="trend" data-of="all_memory">
+            <figcaption>Whole computer: <b class="trend-now"></b> <span class="trend-highest"></span></figcaption>
+            <div class="plot" aria-hidden="true">
+              <span class="trend-top"></span>
+              <svg viewBox="0 0 1000 100" preserveAspectRatio="none"><path/><path class="highs"/></svg>
+              <span class="trend-zero">0</span>
+              <span class="trend-from"></span>
+              <span class="trend-to">Now</span>
+            </div>
+          </figure>
+          <p id="usage-helpers"></p>
+          <p>A gap in a line means that the app was not running then.</p>
+        </div>
+      </div>
+      <button id="all-resources" class="option-row" type="button" role="switch" hidden>
+        <span>Everything about the computer <span class="what">Also each core, the temperature, the memory card and the
+          network.</span></span>
+        <span id="all-resources-state" class="on-off" aria-hidden="true"></span>
+      </button>
+      <div id="resources" hidden>
+        <p id="resources-status" role="status"></p>
+        <figure id="temperature" class="trend" data-of="temperature" hidden>
+          <figcaption>Temperature: <b class="trend-now"></b> <span class="trend-highest"></span></figcaption>
+          <div class="plot" aria-hidden="true">
+            <span class="trend-top"></span>
+            <svg viewBox="0 0 1000 100" preserveAspectRatio="none"><path/><path class="highs"/></svg>
+            <span class="trend-zero">0</span>
+            <span class="trend-from"></span>
+            <span class="trend-to">Now</span>
+          </div>
+        </figure>
+        <div id="facts">
+          <div class="facts">
+            <h2>Processor now</h2>
+            <dl>
+              <div data-fact="cores"><dt>Each core</dt><dd></dd></div>
+              <div data-fact="clock"><dt>Speed</dt><dd></dd></div>
+              <div data-fact="limit"><dt>Limit now</dt><dd></dd></div>
+              <div data-fact="power"><dt>Power supply</dt><dd></dd></div>
+            </dl>
+          </div>
+          <div class="facts">
+            <h2>Memory now</h2>
+            <dl>
+              <div data-fact="used"><dt>In use</dt><dd></dd></div>
+              <div data-fact="spare"><dt>Kept in case it is needed again</dt><dd></dd></div>
+              <div data-fact="free"><dt>Free</dt><dd></dd></div>
+              <div data-fact="swap"><dt>Swap in use</dt><dd></dd></div>
+            </dl>
+          </div>
+          <div class="facts">
+            <h2>Memory card</h2>
+            <dl>
+              <div data-fact="taken"><dt>In use</dt><dd></dd></div>
+              <div data-fact="left"><dt>Free</dt><dd></dd></div>
+              <div data-fact="read"><dt>Read</dt><dd></dd></div>
+              <div data-fact="written"><dt>Written</dt><dd></dd></div>
+            </dl>
+          </div>
+          <div class="facts">
+            <h2>Network</h2>
+            <dl>
+              <div data-fact="received"><dt>Came in</dt><dd></dd></div>
+              <div data-fact="sent"><dt>Went out</dt><dd></dd></div>
+            </dl>
+          </div>
+          <div class="facts">
+            <h2>Running for</h2>
+            <dl>
+              <div data-fact="up"><dt>Computer</dt><dd></dd></div>
+              <div data-fact="app"><dt>App</dt><dd></dd></div>
+            </dl>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="look" class="page system" aria-labelledby="look-title" hidden>
+      <a class="back" href="#system"><span aria-hidden="true">‹</span> Settings</a>
+      <h1 id="look-title">Look</h1>
+      <div id="looks" class="looks" role="group" aria-labelledby="look-title">
+        <button type="button" class="option-row" data-look="cards">
+          <span><span class="look-name">Cards</span>
+            <span class="what">A row of blocks, and a list with a card for each.</span></span>
+        </button>
+        <button type="button" class="option-row" data-look="board">
+          <span><span class="look-name">Pedalboard</span>
+            <span class="what">Pedals on a board. Tap one for its knobs, or its footswitch to switch it.</span></span>
+        </button>
+        <button type="button" class="option-row" data-look="stage">
+          <span><span class="look-name">Stage</span>
+            <span class="what">Large snapshots and presets, for playing. Edit sound shows the cards.</span></span>
+        </button>
+      </div>
+      <p>This is for the Live page.</p>
+      <a id="open-colors" class="option-row" href="#colors">
+        <span>Colors <span class="what">Dark, light or striped.</span></span>
+        <span aria-hidden="true">›</span>
+      </a>
+      <button id="movement" class="option-row" type="button" role="switch">
+        <span>Transitions <span id="movement-summary" class="what"></span></span>
+        <span id="movement-state" class="on-off" aria-hidden="true"></span>
+      </button>
+      <button id="stay-awake" class="option-row" type="button" role="switch">
+        <span>Keep the screen on <span id="awake-summary" class="what"></span></span>
+        <span id="awake-state" class="on-off" aria-hidden="true"></span>
+      </button>
+      <p>All of this is for this phone only.</p>
+    </section>
+
+    <section id="colors" class="page system" aria-labelledby="palettes-title" hidden>
+      <a class="back" href="#look"><span aria-hidden="true">‹</span> Look</a>
+      <h1 id="palettes-title">Colors</h1>
+      <div id="palettes" class="palettes" role="group" aria-labelledby="palettes-title">
+        <button type="button" data-palette="striped">
+          <span class="palette-name">Striped red</span>
+          <span class="dots" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        </button>
+        <button type="button" data-palette="striped-yellow">
+          <span class="palette-name">Striped yellow</span>
+          <span class="dots" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        </button>
+        <button type="button" data-palette="striped-white">
+          <span class="palette-name">Striped white</span>
+          <span class="dots" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        </button>
+        <button type="button" data-palette="ember">
+          <span class="palette-name">Ember</span>
+          <span class="dots" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        </button>
+        <button type="button" data-palette="midnight">
+          <span class="palette-name">Midnight</span>
+          <span class="dots" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        </button>
+        <button type="button" data-palette="tweed">
+          <span class="palette-name">Tweed</span>
+          <span class="dots" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        </button>
+        <button type="button" data-palette="surf">
+          <span class="palette-name">Surf</span>
+          <span class="dots" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        </button>
+        <button type="button" data-palette="blackout">
+          <span class="palette-name">Blackout</span>
+          <span class="dots" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        </button>
+        <button type="button" data-palette="oxblood">
+          <span class="palette-name">Oxblood</span>
+          <span class="dots" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        </button>
+        <button type="button" data-palette="violet">
+          <span class="palette-name">Violet</span>
+          <span class="dots" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        </button>
+        <button type="button" data-palette="pine">
+          <span class="palette-name">Pine</span>
+          <span class="dots" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        </button>
+        <button type="button" data-palette="neon">
+          <span class="palette-name">Neon</span>
+          <span class="dots" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        </button>
+        <button type="button" data-palette="daylight">
+          <span class="palette-name">Daylight</span>
+          <span class="dots" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        </button>
+        <button type="button" data-palette="mint">
+          <span class="palette-name">Mint</span>
+          <span class="dots" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        </button>
+        <button type="button" data-palette="rose">
+          <span class="palette-name">Rose</span>
+          <span class="dots" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        </button>
+      </div>
+    </section>
+
+    <section id="files" class="page backups" aria-labelledby="files-title" hidden>
+      <a class="back" href="#system"><span aria-hidden="true">‹</span> Settings</a>
+      <div class="backup-now">
+        <h1 id="files-title">Files</h1>
+        <h2>Export</h2>
+        <p id="export-status" role="status"></p>
+        <div id="export-choices" class="backup-now">
+          <select id="export-preset" class="search" aria-label="Preset"></select>
+          <div class="back-up">
+            <button id="export-one">Export this preset</button>
+            <button id="export-all">Export the whole setlist</button>
+          </div>
+        </div>
+        <p>A file has what is saved on the pedal, without edits that are not saved yet. This app reads it back
+          exactly. It is made in HX Edit's own format, but other programs may only take the blocks from it. Impulse
+          responses are not in it: a preset only says which slot it uses.</p>
+      </div>
+      <div class="backup-now">
+        <h2>Import</h2>
+        <p id="import-status" role="status"></p>
+        <progress id="import-progress" max="100" aria-label="Progress" hidden></progress>
+        <button id="choose-file">Choose a file</button>
+        <input id="import-file" type="file" aria-label="File to import" hidden>
+        <p>Takes presets (.hlx) and setlists (.hls), from this app or from HX Edit. You see what is in the file
+          before anything changes on the pedal.</p>
+      </div>
+      <div id="import-found" hidden>
+        <h2 id="import-name"></h2>
+        <p id="import-note"></p>
+        <button id="import-all" data-import>Import all</button>
+        <div id="import-list"></div>
+      </div>
+    </section>
+
+    <section id="backups" class="page backups" aria-labelledby="backups-title" hidden>
+      <a class="back" href="#system"><span aria-hidden="true">‹</span> Settings</a>
+      <div class="backup-now">
+        <h1 id="backups-title">Backups</h1>
+        <p id="backup-status" role="status"></p>
+        <progress id="backup-progress" max="100" aria-label="Progress" hidden></progress>
+        <div id="back-up" class="back-up">
+          <button id="back-up-presets">Back up presets</button>
+          <button id="back-up-all">Full system backup</button>
+        </div>
+        <p>Backups are kept on the server. A full system backup adds the pedal's global settings, impulse
+          responses and favorite blocks to the presets.</p>
+        <p>The server also makes one by itself each day, soon after the pedal is switched on and while nobody touches
+          it. It keeps that one only if something is new, and for about a month.</p>
+      </div>
+      <div id="keep-most" class="settings" hidden>
+        <label>Keep at most
+          <span class="what">When there are more, the oldest go, also those you made yourself. The newest full one
+            always stays. Copies made before saving a preset do not count.</span>
+          <select id="most-backups" class="search">
+            <option value="">All of them</option>
+            <option value="5">5 backups</option>
+            <option value="10">10 backups</option>
+            <option value="20">20 backups</option>
+            <option value="50">50 backups</option>
+          </select>
+        </label>
+        <p id="keep-most-problem" hidden></p>
+      </div>
+      <div id="backup-list" class="backup-list"></div>
+    </section>
+  </main>
+
+  <div id="bottom-bar" class="bottom-bar" hidden>
+    <button id="to-start" type="button" aria-label="Start page">
+      <img src="/logo.svg" alt="" width="32" height="32">
+    </button>
+    <button id="open-menu" type="button" aria-label="Menu" aria-expanded="false" aria-controls="menu">
+      <span class="lines" aria-hidden="true"></span>
+    </button>
+  </div>
+
+  <div id="menu-back" class="menu-back" hidden></div>
+  <!-- A new page needs only a link here. -->
+  <nav id="menu" class="menu" aria-label="Pages" hidden>
+    <a id="menu-sound" href="#sound">Live</a>
+    <a id="menu-presets" href="#presets">Presets</a>
+    <a id="menu-tracks" href="#tracks">Tracks</a>
+    <a id="menu-tuner" href="#tuner">Tuner</a>
+    <a id="menu-setlists" href="#setlists">Set lists</a>
+    <a id="menu-gear" href="#gear" hidden>Gear</a>
+    <a id="menu-system" href="#system">Settings</a>
+  </nav>
+
+  <div id="offline" class="offline-bar" hidden>
+    <span id="offline-text" role="status"></span>
+    <button id="leave-offline" type="button">Start page</button>
+  </div>
+
+  <p id="message" class="message" role="alert" hidden></p>
+
+  <dialog id="models" class="sheet" aria-labelledby="models-title">
+    <div class="sheet-head">
+      <h2 id="models-title">Add a block</h2>
+      <button id="close-models">Cancel</button>
+    </div>
+    <div class="narrow">
+      <select id="model-type" class="search" aria-label="Type"></select>
+      <input id="model-search" class="search" type="search" placeholder="Search by name"
+             aria-label="Find an amp or effect" autocomplete="off" autocapitalize="off"
+             autocorrect="off" spellcheck="false" enterkeyhint="search">
+    </div>
+    <div id="model-shelf" class="which" role="group" aria-label="Kind of amp" hidden></div>
+    <label id="keep-knobs-row" class="keep-knobs" hidden>
+      <input id="keep-knobs" type="checkbox"> Keep my knob settings
+    </label>
+    <div id="model-list" class="list"></div>
+  </dialog>
+
+  <dialog id="assign" class="sheet" aria-labelledby="assign-title">
+    <div class="sheet-head">
+      <h2 id="assign-title"></h2>
+      <button id="close-assign">Done</button>
+    </div>
+    <div class="list">
+      <section id="bypass" aria-labelledby="bypass-title">
+        <h3 id="bypass-title">On and off</h3>
+        <div id="bypass-rows" class="assign-rows"></div>
+        <p id="bypass-pedal" class="what" hidden></p>
+      </section>
+      <section id="footswitches" aria-labelledby="footswitches-title">
+        <h3 id="footswitches-title">Footswitches</h3>
+        <p class="what">This goes for everything a footswitch does in this preset.</p>
+        <div id="footswitch-list"></div>
+      </section>
+      <section aria-labelledby="controls-title">
+        <h3 id="controls-title">Controls</h3>
+        <p class="what">Choose what moves each one, and how far.</p>
+        <div id="control-rows" class="assign-rows"></div>
+      </section>
+    </div>
+  </dialog>
+
+  <dialog id="details" class="sheet details" aria-labelledby="details-title">
+    <div class="sheet-head">
+      <h2 id="details-title"></h2>
+      <button id="close-details">Done</button>
+    </div>
+    <div id="details-body" class="list"></div>
+  </dialog>
+
+  <dialog id="backup" class="sheet" aria-labelledby="backup-title">
+    <div class="sheet-head">
+      <h2 id="backup-title"></h2>
+      <button id="close-backup">Done</button>
+    </div>
+    <button id="restore-all" hidden>Restore all</button>
+    <div class="list">
+      <div id="backup-parts"></div>
+      <div id="backup-presets"></div>
+    </div>
+  </dialog>
+
+  <dialog id="versions" class="sheet" aria-labelledby="versions-title">
+    <div class="sheet-head">
+      <h2 id="versions-title"></h2>
+      <button id="close-versions">Done</button>
+    </div>
+    <p id="versions-text"></p>
+    <div id="version-list" class="list backup-list"></div>
+  </dialog>
+
+  <dialog id="compare-tries" class="sheet" aria-labelledby="compare-title">
+    <div class="sheet-head">
+      <h2 id="compare-title">Compare the tries</h2>
+      <button id="close-tries">Done</button>
+    </div>
+    <p>Tap one to hear it. Below each is what would change from what is playing now. When you load another preset, this
+      list is emptied. Tries that were never saved are then still under Earlier versions.</p>
+    <div id="tries-compared" class="list backup-list"></div>
+  </dialog>
+
+  <dialog id="credits" class="sheet credits" aria-labelledby="credits-title">
+    <div class="sheet-head">
+      <h2 id="credits-title">Photo credits</h2>
+      <button id="close-credits">Done</button>
+    </div>
+    <p>Photos are shown smaller than the originals. Nearly all gear without a photo has a drawing made for this project.
+      It shows the kind of device, not every detail, and is not the maker's picture.</p>
+    <div id="credit-list" class="list"></div>
+  </dialog>
+
+  <dialog id="discard" class="ask" aria-labelledby="discard-title">
+    <h2 id="discard-title">Save your changes first?</h2>
+    <p id="discard-text"></p>
+    <button id="show-changes" aria-expanded="false" aria-controls="discard-changes">Show what changed</button>
+    <ul id="discard-changes" class="changes" aria-label="What changed" hidden></ul>
+    <p id="discard-note" role="status" hidden></p>
+    <div class="stack">
+      <button id="save-first" class="go">Save, then load</button>
+      <button id="lose" class="danger">Load without saving</button>
+      <button id="keep">Stay here</button>
+    </div>
+  </dialog>
+
+  <dialog id="confirm-update" class="ask" aria-labelledby="confirm-update-title">
+    <h2 id="confirm-update-title"></h2>
+    <p id="confirm-update-text"></p>
+    <div class="stack">
+      <button id="no-update">Not now</button>
+      <button id="yes-update" class="go">Install</button>
+    </div>
+  </dialog>
+
+  <dialog id="change-wifi" class="ask" aria-labelledby="change-wifi-title">
+    <h2 id="change-wifi-title"></h2>
+    <p id="change-wifi-text"></p>
+    <div class="stack">
+      <button id="stay-on-wifi">Stay here</button>
+      <button id="confirm-wifi" class="go">Switch</button>
+    </div>
+  </dialog>
+
+  <dialog id="join" class="ask" aria-labelledby="join-title">
+    <form id="join-form">
+      <h2 id="join-title"></h2>
+      <p>Everybody on that network can then open the app and change your sounds.</p>
+      <p>This phone may lose the Pi's own Wi-Fi for a moment. If it does not come back by itself, join it again. The
+        Pi forgets the password when it is switched off. A network with a page to sign in on, as in many hotels, does
+        not work.</p>
+      <input id="join-password" class="search" type="password" aria-label="Password of the network"
+        placeholder="Password" autocomplete="off" autocapitalize="none" spellcheck="false">
+      <label id="show-password-row" class="keep-knobs">
+        <input id="show-password" type="checkbox"> Show the password
+      </label>
+      <div class="stack">
+        <button id="cancel-join" type="button">Cancel</button>
+        <button class="go">Join</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="remove" class="ask" aria-labelledby="remove-title">
+    <h2 id="remove-title"></h2>
+    <p>Its settings go too, along with any footswitch, pedal or snapshot control of it. Undo brings
+      it back.</p>
+    <div class="pair">
+      <button id="cancel-remove">Keep it</button>
+      <button id="confirm-remove" class="danger">Remove</button>
+    </div>
+  </dialog>
+
+  <dialog id="forget" class="ask" aria-labelledby="forget-title">
+    <h2 id="forget-title">Remove the key?</h2>
+    <p>The server forgets it. Amazon does not show a secret key again, so you may need a new one.</p>
+    <div class="pair">
+      <button id="cancel-forget">Keep it</button>
+      <button id="confirm-forget" class="danger">Remove</button>
+    </div>
+  </dialog>
+
+  <dialog id="delete" class="ask" aria-labelledby="delete-title">
+    <h2 id="delete-title"></h2>
+    <p id="delete-text"></p>
+    <div class="pair">
+      <button id="cancel-delete">Keep it</button>
+      <button id="confirm-delete" class="danger">Delete</button>
+    </div>
+  </dialog>
+
+  <dialog id="move" class="ask" aria-labelledby="move-title">
+    <h2 id="move-title"></h2>
+    <p id="move-text"></p>
+    <div class="pair">
+      <button id="cancel-move-preset">Cancel</button>
+      <button id="confirm-move">Make room</button>
+      <button id="confirm-swap">Swap</button>
+    </div>
+  </dialog>
+
+  <dialog id="fewer-backups" class="ask" aria-labelledby="fewer-backups-title">
+    <h2 id="fewer-backups-title"></h2>
+    <p id="fewer-backups-text"></p>
+    <div class="pair">
+      <button id="cancel-fewer">Cancel</button>
+      <button id="confirm-fewer" class="danger">Delete</button>
+    </div>
+  </dialog>
+
+  <dialog id="fewer-copies" class="ask" aria-labelledby="fewer-copies-title">
+    <h2 id="fewer-copies-title">Old backups on S3 may be deleted</h2>
+    <p id="fewer-copies-text"></p>
+    <div class="pair">
+      <button id="cancel-copies">Cancel</button>
+      <button id="confirm-copies" class="danger">Save</button>
+    </div>
+  </dialog>
+
+  <dialog id="restore" class="ask" aria-labelledby="restore-title">
+    <h2 id="restore-title"></h2>
+    <p id="hear-text" hidden></p>
+    <p id="restore-text"></p>
+    <ul id="restore-changes" class="changes" aria-label="What it changes" hidden></ul>
+    <div class="pair">
+      <button id="cancel-restore">Cancel</button>
+      <button id="hear-version" hidden>Hear it</button>
+      <button id="confirm-restore" class="danger">Restore</button>
+    </div>
+  </dialog>
+
+  <dialog id="place" class="ask" aria-labelledby="place-title">
+    <h2 id="place-title"></h2>
+    <select id="place-slot" class="search" aria-label="Slot"></select>
+    <p id="place-text"></p>
+    <div class="pair">
+      <button id="cancel-place">Cancel</button>
+      <button id="confirm-place" class="danger">Import</button>
+    </div>
+  </dialog>
+
+  <dialog id="copy" class="ask" aria-labelledby="copy-title">
+    <h2 id="copy-title"></h2>
+    <select id="copy-slot" class="search" aria-label="Slot"></select>
+    <p id="copy-text"></p>
+    <div class="pair">
+      <button id="cancel-copy">Cancel</button>
+      <button id="confirm-copy" class="go">Copy</button>
+    </div>
+  </dialog>
+
+  <dialog id="keep-block" class="ask" aria-labelledby="keep-block-title">
+    <form id="keep-block-form">
+      <h2 id="keep-block-title"></h2>
+      <p>You will find it under “Kept blocks”, at the top of the list when you add or change a block. This preset stays
+        as it is.</p>
+      <input id="keep-block-name" class="search" aria-label="Name" maxlength="40" required autocomplete="off"
+             autocorrect="off" spellcheck="false" enterkeyhint="done">
+      <div class="pair">
+        <button id="cancel-keep-block" type="button">Cancel</button>
+        <button id="confirm-keep-block" class="go">Keep</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="forget-block" class="ask" aria-labelledby="forget-block-title">
+    <h2 id="forget-block-title"></h2>
+    <p>This removes it from “Kept blocks” on every phone. Presets that use it stay as they are.</p>
+    <div class="pair">
+      <button id="cancel-forget-block">Cancel</button>
+      <button id="confirm-forget-block" class="danger">Delete</button>
+    </div>
+  </dialog>
+
+  <dialog id="rename" class="ask" aria-labelledby="rename-title">
+    <form id="rename-form">
+      <h2 id="rename-title"></h2>
+      <p id="rename-text">Only the name changes. Your other edits still have to be saved.</p>
+      <input id="new-name" class="search" aria-label="Name" maxlength="16" required autocomplete="off"
+             autocorrect="off" spellcheck="false" enterkeyhint="done">
+      <div class="pair">
+        <button id="cancel-rename" type="button">Cancel</button>
+        <button id="confirm-rename" class="go">Rename</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- The mic is at the height of the speaker's middle, and goes from there to the rim. The knob next to it says the
+       same in words. -->
+  <template id="speaker">
+    <svg viewBox="0 0 400 200" aria-hidden="true">
+      <circle class="rim" cx="200" cy="145" r="198"/>
+      <circle class="cone" cx="200" cy="145" r="186"/>
+      <circle class="ring" cx="200" cy="145" r="155"/>
+      <circle class="ring" cx="200" cy="145" r="124"/>
+      <circle class="ring" cx="200" cy="145" r="93"/>
+      <circle class="cap" cx="200" cy="145" r="58"/>
+      <g class="mic">
+        <rect class="around" x="145" y="0" width="110" height="200"/>
+        <rect class="body" x="187" y="-20" width="26" height="140" rx="9"/>
+        <rect class="head" x="179" y="115" width="42" height="60" rx="15"/>
+        <path class="grille" d="M181 132h38M181 145h38M181 158h38"/>
+      </g>
+    </svg>
+  </template>
+
+  <dialog id="note" class="ask" aria-labelledby="note-title">
+    <form id="note-form">
+      <h2 id="note-title"></h2>
+      <p>Such as which pickup, or how to tune. It is kept on the server, and moves with the preset.</p>
+      <p id="note-draft" hidden>You typed this earlier, and it is not kept yet.</p>
+      <textarea id="note-text" class="search" aria-label="Note" maxlength="200" rows="3"></textarea>
+      <div class="pair">
+        <button id="cancel-note" type="button">Cancel</button>
+        <button id="confirm-note" class="go">Keep</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="response" class="ask" aria-labelledby="response-title">
+    <form id="response-form">
+      <h2 id="response-title"></h2>
+      <p>Presets find an IR by its number, not by its name.</p>
+      <div class="named">
+        <input id="response-name" class="search" aria-label="Name" maxlength="35" required autocomplete="off"
+               autocorrect="off" spellcheck="false" enterkeyhint="done">
+        <button id="rename-response" class="go">Rename</button>
+      </div>
+      <div class="stack">
+        <button id="replace-response" type="button">Replace with a file</button>
+        <button id="delete-response" type="button">Delete</button>
+        <button id="close-response" type="button" autofocus>Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="track" class="ask" aria-labelledby="track-title">
+    <form id="track-form">
+      <h2 id="track-title">Track</h2>
+      <div class="stack">
+        <label>Name <input id="track-new-name" class="search" maxlength="100" required autocomplete="off"
+                           autocorrect="off" spellcheck="false" enterkeyhint="done"></label>
+        <label>Preset <select id="track-sound" class="search" aria-describedby="track-sound-note"></select></label>
+      </div>
+      <p id="track-sound-note">If you choose a preset, starting the track on this page loads it first.</p>
+      <div class="stack">
+        <button id="save-track" class="go">Save</button>
+        <button id="delete-track" type="button">Delete…</button>
+        <button id="close-track" type="button" autofocus>Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="untrack" class="ask" aria-labelledby="untrack-title">
+    <h2 id="untrack-title"></h2>
+    <p>It is removed from the server. You can add it again from a file.</p>
+    <div class="pair">
+      <button id="cancel-untrack">Cancel</button>
+      <button id="confirm-untrack" class="danger">Delete</button>
+    </div>
+  </dialog>
+
+  <dialog id="name-setlist" class="ask" aria-labelledby="name-setlist-title">
+    <form id="name-setlist-form">
+      <h2 id="name-setlist-title"></h2>
+      <input id="setlist-name" class="search" aria-label="Name" maxlength="40" required autocomplete="off"
+             autocorrect="off" spellcheck="false" enterkeyhint="done">
+      <div class="pair">
+        <button id="cancel-name-setlist" type="button">Cancel</button>
+        <button id="confirm-name-setlist" class="go">Create</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="take-out" class="ask" aria-labelledby="take-out-title">
+    <h2 id="take-out-title"></h2>
+    <p id="take-out-text"></p>
+    <div class="pair">
+      <button id="cancel-take-out">Cancel</button>
+      <button id="confirm-take-out" class="danger">Remove</button>
+    </div>
+  </dialog>
+
+  <dialog id="add-song" class="ask" aria-labelledby="add-song-title">
+    <form id="add-song-form">
+      <h2 id="add-song-title">Add songs</h2>
+      <div class="stack">
+        <label>Preset <select id="new-song-preset" class="search"></select></label>
+        <label>Song's name, if not the preset's
+          <input id="new-song-name" class="search" maxlength="40" autocomplete="off"
+                                                   autocorrect="off" spellcheck="false" enterkeyhint="done"></label>
+      </div>
+      <p id="add-song-status" role="status"></p>
+      <div class="pair">
+        <button id="close-add-song" type="button">Done</button>
+        <button id="confirm-add-song" class="go">Add</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="song" class="ask" aria-labelledby="song-title">
+    <form id="song-form">
+      <h2 id="song-title"></h2>
+      <div class="stack">
+        <label>Preset <select id="song-preset" class="search"></select></label>
+        <label>Song's name, if not the preset's <input id="song-name" class="search" maxlength="40" autocomplete="off"
+                                                   autocorrect="off" spellcheck="false" enterkeyhint="done"></label>
+        <label>Place in the list <select id="song-place" class="search"></select></label>
+        <button id="save-song" class="go">Save</button>
+        <button id="remove-song" type="button">Remove…</button>
+        <button id="close-song" type="button" autofocus>Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="unload" class="ask" aria-labelledby="unload-title">
+    <h2 id="unload-title"></h2>
+    <p>Presets that use it lose its sound. It is copied to the server first, so you can put it back from Backups.</p>
+    <div class="pair">
+      <button id="cancel-unload">Cancel</button>
+      <button id="confirm-unload" class="danger">Delete</button>
+    </div>
+  </dialog>
+
+  <dialog id="snapshot" class="ask" aria-labelledby="snapshot-title">
+    <form id="snapshot-form">
+      <h2 id="snapshot-title"></h2>
+      <p>Save the preset to keep these changes.</p>
+      <div class="named">
+        <input id="snapshot-name" class="search" aria-label="Name" maxlength="10" required autocomplete="off"
+               autocorrect="off" spellcheck="false" enterkeyhint="done">
+        <button id="rename-snapshot" class="go">Rename</button>
+      </div>
+      <h3>Copy it over another</h3>
+      <p>The other snapshot will sound like this one, and keep its name.</p>
+      <div id="snapshot-copies" class="copies"></div>
+      <button id="close-snapshot" class="whole" type="button" autofocus>Cancel</button>
+    </form>
+  </dialog>
+
+  <dialog id="paths" class="ask" aria-labelledby="paths-title">
+    <form id="paths-form">
+      <h2 id="paths-title">Two signal paths</h2>
+      <p>The sound splits, goes through both paths side by side, and joins again. Tap a block to
+        change its path.</p>
+      <div id="paths-blocks" class="stack"></div>
+      <div id="paths-ends" class="ends">
+        <label>Splits <select id="paths-split" class="search"></select></label>
+        <label>Joins <select id="paths-join" class="search"></select></label>
+      </div>
+      <p id="paths-text" role="status"></p>
+      <div class="pair">
+        <button id="cancel-paths" type="button" autofocus>Cancel</button>
+        <button class="go">Done</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="save" class="ask" aria-labelledby="save-title">
+    <h2 id="save-title">Save your changes?</h2>
+    <p id="save-text"></p>
+    <ul id="save-changes" class="changes" aria-label="What changed"></ul>
+    <p id="save-note" role="status"></p>
+    <div class="pair">
+      <button id="cancel-save">Cancel</button>
+      <button id="open-save-as" aria-haspopup="dialog">Save as new…</button>
+      <button id="confirm-save" class="go">Save</button>
+    </div>
+  </dialog>
+
+  <dialog id="save-as" class="ask" aria-labelledby="save-as-title">
+    <form id="save-as-form">
+      <h2 id="save-as-title">Save as a new preset</h2>
+      <p id="save-as-text"></p>
+      <div id="save-as-fields" class="stack">
+        <label>Name <input id="save-as-name" class="search" maxlength="16" required autocomplete="off"
+                           autocorrect="off" spellcheck="false" enterkeyhint="done"></label>
+        <label>Slot <select id="save-as-slot" class="search"></select></label>
+      </div>
+      <div class="pair">
+        <button id="cancel-save-as" type="button">Cancel</button>
+        <button id="confirm-save-as" class="go">Save</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

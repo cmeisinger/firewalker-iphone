@@ -1,0 +1,174 @@
+import UIKit
+import WebKit
+
+/// Shows Firewalker's screens, for one Pi.
+@MainActor
+final class ScreensController: UIViewController {
+    private let address: PiAddress
+    private let screens: Screens
+    private var links: LiveLinks!
+    private var web: WKWebView!
+    private var watching: NSKeyValueObservation?
+    private var downloaded: URL?
+    /// Somebody wants another Pi.
+    var onChoose: () -> Void = {}
+    var onNeedsFiles: () -> Void = {}
+
+    init(address: PiAddress) {
+        self.address = address
+        screens = Screens(address: address)
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("made in code only") }
+
+    override func loadView() {
+        links = LiveLinks(address: address) { [weak self] id, news in self?.pass(id, news) }
+        screens.onNeedsFiles = { [weak self] in self?.onNeedsFiles() }
+        let settings = WKWebViewConfiguration()
+        settings.setURLSchemeHandler(screens, forURLScheme: Screens.scheme)
+        settings.userContentController.add(Listener(self), name: "firewalker")
+        for source in [about(), bridge()] {
+            let script = WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true)
+            settings.userContentController.addUserScript(script)
+        }
+        web = WKWebView(frame: .zero, configuration: settings)
+        web.navigationDelegate = self
+        web.uiDelegate = self
+        // The screens keep clear of the notch themselves.
+        web.scrollView.contentInsetAdjustmentBehavior = .never
+        web.isOpaque = false
+        web.backgroundColor = UIColor(named: "Ground")
+        #if DEBUG
+            web.isInspectable = true
+        #endif
+        view = web
+        // Each palette has its own background, and the clock has to be readable on it.
+        watching = web.observe(\.themeColor) { [weak self] _, _ in
+            Task { @MainActor in self?.setNeedsStatusBarAppearanceUpdate() }
+        }
+        web.load(URLRequest(url: Screens.start))
+    }
+
+    /// Let go of the Pi.
+    func finish() {
+        links.finish()
+        UIApplication.shared.isIdleTimerDisabled = false
+        web.configuration.userContentController.removeAllScriptMessageHandlers()
+    }
+
+    override var preferredStatusBarStyle: UIStatusBarStyle {
+        var brightness: CGFloat = 0
+        web?.themeColor?.getWhite(&brightness, alpha: nil)
+        return brightness > 0.5 ? .darkContent : .lightContent
+    }
+
+    /// What the bridge says on the start page.
+    private func about() -> String {
+        var notes: [String] = []
+        if let origin = Screens.origin {
+            notes.append("Screens from Firewalker \(origin.version), build \(origin.commit.prefix(7))")
+        }
+        let validity = Validity.inWords(Validity.end)
+        if let validity { notes.append(validity.words) }
+        let about: [String: Any] = [
+            "address": address.shown, "notes": notes, "isUrgent": validity?.isUrgent ?? false,
+        ]
+        let json = try! JSONSerialization.data(withJSONObject: about)
+        return "window.firewalkerApp = \(String(decoding: json, as: UTF8.self));"
+    }
+
+    private func bridge() -> String {
+        try! String(contentsOf: Bundle.main.bundleURL.appending(path: "Web/bridge.js"), encoding: .utf8)
+    }
+
+    /// Tell the page about one of its links.
+    private func pass(_ id: Int, _ news: LiveLinks.News) {
+        let words = switch news {
+        case .open: "\"open\""
+        case let .message(text): "\"message\", \(Self.quoted(text))"
+        case .closed: "\"closed\""
+        }
+        web.evaluateJavaScript("firewalkerLink(\(id), \(words)); null")
+    }
+
+    /// Text as JavaScript would write it.
+    static func quoted(_ text: String) -> String {
+        String(decoding: try! JSONEncoder().encode(text), as: UTF8.self)
+    }
+
+    fileprivate func hear(_ message: [String: Any]) {
+        let id = message["id"] as? Int ?? 0
+        switch message["type"] as? String {
+        case "start": links.closeAll()
+        case "open": links.open(id, message["path"] as? String ?? "/live")
+        case "send": links.send(id, message["data"] as? String ?? "")
+        case "close": links.close(id)
+        case "awake": UIApplication.shared.isIdleTimerDisabled = message["on"] as? Bool ?? false
+        case "choose": onChoose()
+        default: break
+        }
+    }
+}
+
+/// The page's messages. The web view holds on to whoever listens, and this does not hold on to the controller.
+private final class Listener: NSObject, WKScriptMessageHandler {
+    private weak var controller: ScreensController?
+
+    init(_ controller: ScreensController) { self.controller = controller }
+
+    func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, let body = message.body as? [String: Any] else { return }
+        controller?.hear(body)
+    }
+}
+
+extension ScreensController: WKNavigationDelegate, WKUIDelegate {
+    func webView(
+        _: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+    ) {
+        if action.shouldPerformDownload { return decisionHandler(.download) }
+        if action.request.url?.scheme == Screens.scheme { return decisionHandler(.allow) }
+        // Links that ask for a window of their own come below. Nothing else may take the place of the screens.
+        decisionHandler(action.targetFrame == nil ? .allow : .cancel)
+    }
+
+    func webView(
+        _: WKWebView, createWebViewWith _: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures _: WKWindowFeatures
+    ) -> WKWebView? {
+        if let url = action.request.url, ["http", "https"].contains(url.scheme) { UIApplication.shared.open(url) }
+        return nil
+    }
+
+    func webView(_: WKWebView, navigationAction _: WKNavigationAction, didBecome download: WKDownload) {
+        download.delegate = self
+    }
+
+    func webViewWebContentProcessDidTerminate(_ web: WKWebView) {
+        links.closeAll()
+        web.load(URLRequest(url: Screens.start))
+    }
+}
+
+/// Presets and setlists that are saved as a file: iOS asks where to put them.
+extension ScreensController: WKDownloadDelegate {
+    func download(
+        _: WKDownload, decideDestinationUsing _: URLResponse, suggestedFilename name: String,
+        completionHandler: @escaping (URL?) -> Void
+    ) {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        downloaded = folder.appending(path: name)
+        completionHandler(downloaded)
+    }
+
+    func downloadDidFinish(_: WKDownload) {
+        guard let downloaded else { return }
+        let sheet = UIActivityViewController(activityItems: [downloaded], applicationActivities: nil)
+        // An iPad wants to know where it comes from.
+        sheet.popoverPresentationController?.sourceView = view
+        sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+        present(sheet, animated: true)
+    }
+}
