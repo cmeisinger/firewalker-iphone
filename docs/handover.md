@@ -26,7 +26,7 @@ comes first.
 | `install.sh` | Never run |
 | On a real iPhone or iPad, a real Pi or a real pedal | Never tried |
 | Steps 2 to 5, offline and sync | Not started. Only the design below exists |
-| Changes in Firewalker's server | None in the app on the Pi, and none approved. The [test server](#a-pretend-pedal-for-sync) is approved, and being built in Firewalker's repository |
+| Changes in Firewalker's server | None in the app on the Pi, and none approved. The [test server](#a-pretend-pedal-for-sync) is merged in Firewalker's repository, and is not part of that app |
 | `main` | The default branch. Until pull request 1 is merged, it holds only the license and these notes. The app, the README and the tools are on the branch above |
 | The owner's Mac | Apple silicon, macOS 27, Xcode 27.3 with its license accepted and an iOS 27.3 simulator. Git over SSH and `gh` work. Rust is there, and `tools/test.sh` runs. Not checked: an Apple ID in Xcode, a connected iPhone |
 
@@ -233,26 +233,31 @@ None of this is approved. Agree on each with the owner first, and then with Fire
 
 ### A pretend pedal for sync
 
-**Only part A is approved.** The owner said so in Firewalker's own session on December 31, 2026, and it is being built
-there, on the branch `pretend-xl-server`. B and C are proposed, not approved. That session made this plan by reading
-`e771e1b`, and the main claims were checked against the code from here. Do not point `tools/test.sh` at the test server
-before it is merged.
+**Part A is built. B and C are proposed, not approved.** The owner approved A in Firewalker's own session on December 31,
+2026, and it is in Firewalker's `main` since `4f4d9cd`. That session made this plan by reading `e771e1b`, and the main
+claims were checked against the code from here.
+
+Start it in a clone of Firewalker with `cargo run --locked --example pretend_xl`, or with `-- 9000` for another port. It
+is at `http://127.0.0.1:8089`, for the same computer only and without a passcode, so a simulator can use it and a real
+iPhone cannot. Wait until `GET /presets/0` gives 200, as the pedal is found later than the page. It has presets in 01A to
+01D and 03B, and forgets every change when it stops. It was tried on the owner's Mac: `/setlist` gives 128 slots, five of
+them filled. The app was not tried with it. Keep `--simulate` for the tuner, tracks, Wi-Fi and updates.
 
 With `--simulate`, `/presets/{index}` gives 409, `/setlist` gives a `problem`, and import is refused. Leave that as it is.
 Firewalker's tests have a better one in `tests/fake/mod.rs`: a pretend HX Stomp XL at the end of a pretend USB cable. The
 real driver code runs against it, with import and export, sample presets that are public already, and the practice set in
-`sample-data` in place of Line 6's files. Only Rust tests can start and steer it so far.
+`sample-data` in place of Line 6's files. Part A starts it for other programs. Only Rust tests can steer it so far.
 
 | Part, in `firewalker` | What it adds | Lines, a guess | When |
 |---|---|---|---|
-| A. Test server | A separate program that serves the pretend XL on 127.0.0.1 | 200 to 300 | When step 2 starts |
+| A. Test server | A separate program that serves the pretend XL on 127.0.0.1 | | Done |
 | B. Controls | Scenes such as a slot changed on the pedal, no blank slot, a pulled cable, a phone cut off, a restart | 250 to 400 | When sync work starts |
 | C. Safe store | Point 4 above | 500 to 800 | After A and B, and before the phone syncs |
 
 - A and B must never be in the app that runs on the Pi. C is the only part that changes that app, and needs its own plan.
 - Do not build the phone's sync on today's import. It has no base and no id, so the work would be lost.
-- `tools/test.sh` builds the server from the commit in `Web/screens/from.json`. The screens have to move to a commit with
-  the test server before the app's tests can use it.
+- `tools/test.sh` builds the server from the commit in `Web/screens/from.json`. The screens have to move to `4f4d9cd`
+  or later before the app's tests can use the test server. Nothing in `src/` or `web/` changed from `e771e1b` to that.
 - C can share much of `src/pedal/restoring.rs`. Its stricter check needs new work: `elsewhere` in `src/edits.rs` compares
   other snapshots, but skips those that never played and, for knobs, the one that played when the preset was saved.
 - C should answer with the fingerprint of what it read back, not of what was sent, as a real pedal may rewrite parts.
