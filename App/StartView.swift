@@ -66,7 +66,11 @@ struct PagesView: View {
         if let sending = model.sending {
             SendingView(state: sending) { model.onSending(sending.number, $0, $1, $2) }
         } else if let presets = model.presets {
-            PresetsView(state: presets, onAction: model.onPresets)
+            if let link = model.link {
+                LivePresetsView(link: link) { model.onPresets($0, $1, $2) }
+            } else {
+                PresetsView(state: presets, onAction: model.onPresets)
+            }
         } else if let link = model.link {
             if model.state.wantsPasscode {
                 PasscodeView(link: link, address: model.address, onSignedIn: model.onSignedIn, onChoose: model.onChoose)

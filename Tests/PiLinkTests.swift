@@ -5,7 +5,7 @@ import XCTest
 @MainActor
 final class PiLinkTests: XCTestCase {
     private func state(_ more: String = #""problem":null,"released":false"#) -> String {
-        #"{"type":"state","device":"HX Stomp XL","simulated":false,\#(more),"blocks":[],"epoch":2}"#
+        #"{"type":"state","device":"HX Stomp XL","simulated":false,\#(more),"blocks":[],"epoch":2,"read_only":false,"preset":0,"edited":false}"#
     }
 
     func testWhatThePiSays() throws {

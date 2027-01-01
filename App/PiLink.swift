@@ -9,6 +9,47 @@ struct PedalState: Decodable, Equatable {
     var problem: String?
     /// Somebody disconnected it in the app, so it is not looked for.
     var released: Bool
+    /// The pedal can be looked at but not changed.
+    var readOnly: Bool
+    /// Goes up each time a preset is loaded.
+    var epoch: Int
+    /// The slot that plays.
+    var preset: Int
+    /// It has changes that are not saved.
+    var edited: Bool
+    /// `nil` with the pretend pedal.
+    var backups: Backups?
+    /// How the pedal itself is set up, as far as the app follows it.
+    var settings: Settings?
+
+    struct Backups: Decodable, Equatable {
+        /// How far a restore or a move is, in percent.
+        var restoring: Int?
+        var problem: String?
+        var restored: String?
+        /// Goes up when something that was asked for is done.
+        var version: Int
+        /// How often unsaved changes were let go of, and kept.
+        var dropped: Int
+    }
+
+    struct Settings: Decodable, Equatable {
+        var presetNumbering: Int?
+        enum CodingKeys: String, CodingKey { case presetNumbering = "27" }
+
+        init(from decoder: Decoder) {
+            let all = try? decoder.container(keyedBy: CodingKeys.self)
+            presetNumbering = try? all?.decode(Int.self, forKey: .presetNumbering)
+        }
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case device, simulated, problem, released, epoch, preset, edited, backups, settings
+        case readOnly = "read_only"
+    }
+
+    /// The pedal shows `000` in place of `01A`.
+    var isNumbered: Bool { settings?.presetNumbering == 1 }
 }
 
 /// The app's own connection to the Pi, without a page. It keeps to the same rules as Firewalker's page.
@@ -33,6 +74,9 @@ final class PiLink: ObservableObject {
     }
 
     @Published private(set) var state: PedalState?
+    @Published private(set) var presets: [PresetEntry] = []
+    /// The slots with a star.
+    @Published private(set) var favorites: Set<Int> = []
     @Published private(set) var isOnline = false
     /// What is sent now could be carried out much later.
     @Published private(set) var isLate = false
@@ -49,6 +93,8 @@ final class PiLink: ObservableObject {
     private let session: URLSession
     private lazy var links = LiveLinks(address: address) { [weak self] id, news in self?.hear(id, news) }
     private var link = 0
+    /// The preset load whose unsaved changes somebody let go of, and how many the Pi had kept by then.
+    private var dropping: (epoch: Int, count: Int)?
     private var isOpen = false
     private var lastHeard = Date.now
     private var tries = 0
@@ -108,6 +154,9 @@ final class PiLink: ObservableObject {
                 : "There is no connection right now, so nothing was changed. Try again.")
             return false
         }
+        if values["discard"] as? Bool == true, let state, state.edited, let backups = state.backups {
+            dropping = (state.epoch, backups.dropped)
+        }
         links.send(link, String(decoding: data, as: UTF8.self))
         return true
     }
@@ -143,6 +192,7 @@ final class PiLink: ObservableObject {
         links.close(link)
         link += 1
         isOpen = false
+        dropping = nil // what was not answered by now never will be
         lastHeard = .now
         links.open(link, "/live")
     }
@@ -179,15 +229,37 @@ final class PiLink: ObservableObject {
         let (data, reader) = (Data(text.utf8), JSONDecoder())
         let kind = try? reader.decode(Kind.self, from: data)
         // Only whoever sent the command hears this.
-        if kind?.type == "error", let words = kind?.message { say(words) }
-        guard kind?.type == "state",
-              let now = try? reader.decode(PedalState.self, from: data)
-        else { return }
+        switch kind?.type {
+        case "error":
+            dropping = nil
+            say(kind?.message ?? "That did not work.")
+        case "presets":
+            struct All: Decodable { var presets: [PresetEntry] }
+            if let all = try? reader.decode(All.self, from: data).presets, all != presets { presets = all }
+        case "favorites":
+            struct All: Decodable { var presets: Set<Int> }
+            if let all = try? reader.decode(All.self, from: data).presets, all != favorites { favorites = all }
+        case "state": if let now = try? reader.decode(PedalState.self, from: data) { take(now) }
+        default: break
+        }
+    }
+
+    private func take(_ now: PedalState) {
         tries = 0
         if needsPasscode { needsPasscode = false }
         // It comes with each turn of a knob, and most of that is nothing new here.
         if state != now { state = now }
         if !isOnline { isOnline = true }
+        tellDropped(now)
+    }
+
+    /// Say so if the Pi could not keep what was let go of. Whoever did that was told otherwise.
+    private func tellDropped(_ now: PedalState) {
+        guard let before = dropping, now.epoch != before.epoch || !now.edited || now.problem != nil else { return }
+        dropping = nil
+        if now.problem == nil, now.backups?.dropped == before.count {
+            say("Your unsaved changes could not be kept. The server's disk may be full.")
+        }
     }
 
     private func lookAtTheClock() {

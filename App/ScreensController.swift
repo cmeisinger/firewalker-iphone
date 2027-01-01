@@ -90,7 +90,8 @@ final class ScreensController: UIViewController {
         pages.onAction = { [weak self] in self?.tellPage("firewalkerStart", [$0.rawValue]) }
         pages.onAnswer = { [weak self] in self?.tellPage("firewalkerStart", ["answer", $0]) }
         pages.onSending = { [weak self] in self?.tellPage("firewalkerSending", [$0, $1.rawValue, $2, $3]) }
-        pages.onPresets = { [weak self] in self?.tellPage("firewalkerPresets", [$0.rawValue, $1, $2]) }
+        let function = copy == nil ? "firewalkerPlay" : "firewalkerPresets"
+        pages.onPresets = { [weak self] in self?.tellPage(function, [$0.rawValue, $1, $2]) }
         // The page has to ask again for all that it was refused.
         pages.onSignedIn = { [weak self] in self?.web.load(URLRequest(url: Screens.start)) }
         pages.onChoose = { [weak self] in self?.onChoose() }

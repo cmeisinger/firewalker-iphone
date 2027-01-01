@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The page's list of presets. `presetsNow` in `Web/bridge.js` reads it.
+/// The list of presets. `PresetBook` makes it, or offline the page, where `presetsNow` in `Web/bridge.js` reads it.
 struct PresetsState: Codable, Equatable {
     /// What a tap on a preset does.
     enum Mode: String, Codable { case play, move, delete }
@@ -38,14 +38,48 @@ struct PresetsState: Codable, Equatable {
     var question: Question?
 }
 
-/// All presets by bank: to play one, to find, star, move and delete. The page behind it does the work.
+/// The list with the Pi there. The page behind it only says when it is open, and plays what somebody taps.
+struct LivePresetsView: View {
+    @ObservedObject var link: PiLink
+    /// What the page has to do.
+    let onPage: (PresetsView.Action, _ at: Int, _ words: String) -> Void
+    @State private var book = PresetBook()
+    @AppStorage("showsUnusedPresets") private var showsUnused = false
+    @AppStorage("onlyFavorites") private var isOnlyFavorites = false
+
+    private var now: PresetBook {
+        var now = book
+        (now.presets, now.favorites, now.pedal) = (link.presets, link.favorites, link.state)
+        (now.showsUnused, now.isOnlyFavorites) = (showsUnused, isOnlyFavorites)
+        now.refresh()
+        return now
+    }
+
+    var body: some View {
+        let now = now
+        PresetsView(state: now.state, message: link.message) { action, at, words in
+            if action == .toStart || action == .menu { return onPage(action, at, words) }
+            if action == .preset, now.mode == .play, let preset = now.presets.first(where: { $0.index == at }) {
+                return onPage(.preset, at, preset.name)
+            }
+            var next = self.now
+            let command = next.tap(action, at, words)
+            (book, showsUnused, isOnlyFavorites) = (next, next.showsUnused, next.isOnlyFavorites)
+            if let command { link.send(command.type, command.values) }
+        }
+    }
+}
+
+/// All presets by bank: to play one, to find, star, move and delete.
 struct PresetsView: View {
-    /// What somebody can tap. `firewalkerPresets` in `Web/bridge.js` knows the same names.
+    /// What somebody can tap. Offline, `firewalkerPresets` in `Web/bridge.js` knows the same names.
     enum Action: String, CaseIterable {
         case preset, star, find, showAll, showFavorites, move, delete, unused, answer, toStart, menu
     }
 
     let state: PresetsState
+    /// What went wrong, for a few seconds.
+    var message = ""
     /// With the slot or the number of the answer, and the words that were on what somebody tapped, or that they typed.
     let onAction: (Action, _ at: Int, _ words: String) -> Void
     @State private var find = ""
@@ -72,6 +106,11 @@ struct PresetsView: View {
                 }
             }
             bottom
+        }
+        .overlay(alignment: .bottom) {
+            if !message.isEmpty {
+                Text(message).padding().background(.thickMaterial, in: .rect(cornerRadius: 12)).padding().padding(.bottom, 56)
+            }
         }
         .background(Color("Ground"))
         .tint(Color("Flames"))

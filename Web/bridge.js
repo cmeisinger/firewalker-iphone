@@ -239,6 +239,16 @@
     if (Object.hasOwn(targets, action) && (action === "answer" || !now.question)) targets[action]()?.click();
   };
 
+  /** The app calls this for what its own list of presets cannot do yet, as the Live page is still this page's. The page asks
+   *  about unsaved changes first. `name` is what the app listed there. */
+  window.firewalkerPlay = (action, at, name) => {
+    if (!presetsNow()) return;
+    if (action === "toStart") document.getElementById("to-start").click();
+    if (action === "menu") document.getElementById("open-menu").click();
+    // These are the page's own, and not in `window`.
+    if (action === "preset" && presets[at]?.name === name && !state.read_only) goTo(at);
+  };
+
   const followPages = () => {
     const get = (id) => document.getElementById(id);
     const start = get("start");
