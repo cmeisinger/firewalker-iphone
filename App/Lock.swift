@@ -98,10 +98,10 @@ struct LockView: View {
     let onUnlock: () -> Void
 
     var body: some View {
-        Column {
+        Column(hasHalvesOnPhone: true, isCentered: true) {
             Brand()
+            Text("Locked").font(.title3.weight(.semibold)).foregroundStyle(Look.muted)
         } content: {
-            Text("Firewalker is locked").font(.title2.bold()).multilineTextAlignment(.center)
             Button("Unlock", action: onUnlock).buttonStyle(BigButton(kind: .main))
         }
         .page()

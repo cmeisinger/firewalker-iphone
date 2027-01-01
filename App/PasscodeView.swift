@@ -21,7 +21,7 @@ struct PasscodeView: View {
             Text("Passcode").font(.title.bold()).accessibilityAddTraits(.isHeader)
             Text("It is in the file passcode.txt on your Pi.").foregroundStyle(Look.muted).multilineTextAlignment(.center)
         } content: {
-            TextField("Passcode", text: $typed)
+            TextField("Passcode", text: $typed, prompt: Text("Passcode").foregroundStyle(Look.muted))
                 .keyboardType(.numberPad)
                 .autocorrectionDisabled()
                 .focused($isTyping)

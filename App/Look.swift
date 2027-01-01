@@ -82,6 +82,10 @@ extension View {
 
 /// A page with its title and one column. On an iPad it is in the middle, and on its side the title is at the left.
 struct Column<Head: View, Content: View>: View {
+    /// On an iPhone on its side, the title goes to the left too. Not where somebody types, because of the keyboard.
+    var hasHalvesOnPhone = false
+    /// In the middle of an iPhone too, if nothing on the page grows.
+    var isCentered = false
     @ViewBuilder let head: Head
     @ViewBuilder let content: Content
     /// The size without a keyboard. If the page moved to another middle when that goes, a button would move from under a
@@ -91,22 +95,23 @@ struct Column<Head: View, Content: View>: View {
     var body: some View {
         GeometryReader { space in
             let isPad = UIDevice.current.userInterfaceIdiom == .pad
-            let hasHalves = isPad && space.size.width >= 1100 // on its side
+            let isLow = !isPad && space.size.width > space.size.height
+            let hasHalves = isPad ? space.size.width >= 1100 : isLow && hasHalvesOnPhone // on its side
             ScrollView {
                 Group {
                     if hasHalves {
-                        HStack(spacing: 48) {
-                            VStack(spacing: 16) { head }.frame(width: 400)
-                            VStack(spacing: 16) { content }.frame(width: 400)
+                        HStack(spacing: isPad ? 48 : 32) {
+                            VStack(spacing: 16) { head }.frame(width: isPad ? 400 : 240)
+                            VStack(spacing: 16) { content }.frame(maxWidth: 400)
                         }
                     } else {
                         VStack(spacing: 16) { head; content }.frame(maxWidth: 480)
                     }
                 }
                 .padding(.horizontal, isPad ? 24 : 16)
-                .padding(.vertical, 20)
+                .padding(.vertical, isLow ? 8 : 20)
                 // On a phone it starts at the top, so that nothing moves if it grows.
-                .frame(maxWidth: .infinity, minHeight: isPad ? max(full.height, space.size.height) : nil)
+                .frame(maxWidth: .infinity, minHeight: isPad || isCentered || hasHalves ? max(full.height, space.size.height) : nil)
             }
             .scrollBounceBehavior(.basedOnSize)
             .onChange(of: space.size, initial: true) { _, now in
@@ -125,7 +130,7 @@ struct Brand: View {
     var body: some View {
         let isPad = UIDevice.current.userInterfaceIdiom == .pad
         let size: CGFloat = textSize.isAccessibilitySize ? 56 : isPad ? 120 : isSmall ? 72 : 112
-        let layout = isSmall && !isPad ? AnyLayout(HStackLayout(spacing: 16)) : AnyLayout(VStackLayout(spacing: 12))
+        let layout = isSmall && !isPad ? AnyLayout(HStackLayout(spacing: 4)) : AnyLayout(VStackLayout(spacing: 12))
         layout {
             Image("Flame").resizable().scaledToFit().frame(width: size, height: size)
                 .clipShape(.rect(cornerRadius: size * 0.19)).accessibilityHidden(true)

@@ -104,7 +104,7 @@ struct StartView: View {
     }
 
     var body: some View {
-        Column {
+        Column(hasHalvesOnPhone: true) {
             Brand(isSmall: true)
         } content: {
             if let validity = model.validity, validity.isUrgent { Text(validity.words).multilineTextAlignment(.center) }

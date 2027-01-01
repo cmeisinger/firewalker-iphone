@@ -34,33 +34,37 @@ struct AboutView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    LabeledContent("Version", value: version)
-                    SwiftUI.Text(Self.independence)
-                }
-                if !pi.isEmpty {
-                    Section("Your Pi") { ForEach(pi, id: \.what) { LabeledContent($0.what, value: $0.value) } }
-                }
-                Section {
-                    LockSwitch()
-                } footer: {
-                    SwiftUI.Text("Before the app opens, and after 5 minutes in another app.")
-                }
-                Section {
-                    ForEach(Text.allCases, id: \.self) { text in
-                        NavigationLink(text.title) { TextView(text: text) }
+                Group {
+                    Section {
+                        LockSwitch()
+                    } footer: {
+                        SwiftUI.Text("Before the app opens, and after 5 minutes in another app.")
                     }
-                } footer: {
-                    SwiftUI.Text("Who made the photos of the gear is in the menu of the screens, under Settings, Photo credits.")
+                    Section("Before you play") {
+                        ForEach(NoticeView.points) { SwiftUI.Text($0.words) }
+                    }
+                    if !pi.isEmpty {
+                        Section("Your Pi") { ForEach(pi, id: \.what) { LabeledContent($0.what, value: $0.value) } }
+                    }
+                    Section {
+                        ForEach(Text.allCases, id: \.self) { text in
+                            NavigationLink(text.title) { TextView(text: text) }
+                        }
+                        Link("Help and questions", destination: Self.project.appending(path: "issues"))
+                        Link("Source code", destination: Self.project)
+                    } footer: {
+                        SwiftUI.Text("Who made the photos of the gear is in the menu of the screens, under Settings, Photo credits.")
+                    }
+                    Section {
+                        LabeledContent("Version", value: version)
+                        SwiftUI.Text(Self.independence).font(.footnote).foregroundStyle(Look.muted)
+                    }
                 }
-                Section("Before you play") {
-                    ForEach(NoticeView.points) { SwiftUI.Text($0.words) }
-                }
-                Section {
-                    Link("Help and questions", destination: Self.project.appending(path: "issues"))
-                    Link("Source code", destination: Self.project)
-                }
+                .listRowBackground(Look.raised)
+                .listRowSeparatorTint(Look.line)
             }
+            .scrollContentBackground(.hidden)
+            .background(Look.ground)
             .navigationTitle("Settings and privacy")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Done") { dismiss() } }
@@ -98,6 +102,7 @@ private struct TextView: View {
             .padding()
             .textSelection(.enabled)
         }
+        .background(Look.ground)
         .navigationTitle(text.title)
     }
 

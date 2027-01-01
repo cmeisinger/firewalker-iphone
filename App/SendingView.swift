@@ -55,6 +55,9 @@ struct SendingView: View {
     let state: SendingState
     let onAction: (Action, _ row: String, _ answer: Int) -> Void
 
+    /// Somebody tapped Done while the page was still busy with the end.
+    @State private var isClosing = false
+
     private var open: Int { state.rows.filter(\.isOpen).count }
     private var sent: Int { state.rows.filter(\.isSent).count }
     private var isDone: Bool { sent > 0 && sent == state.rows.count }
@@ -75,6 +78,10 @@ struct SendingView: View {
         }
         .page()
         .onChange(of: state.text) { _, text in UIAccessibility.post(notification: .announcement, argument: text) }
+        .onChange(of: state.canClose) { _, canClose in
+            if canClose, isClosing, isDone { onAction(.close, "", 0) }
+            isClosing = false
+        }
         .sensoryFeedback(.success, trigger: sent) { $1 > $0 }
         .sensoryFeedback(.warning, trigger: open) { $1 > $0 }
     }
@@ -82,7 +89,7 @@ struct SendingView: View {
     @ViewBuilder
     private var bottom: some View {
         if isDone {
-            Button("Done") { onAction(.close, "", 0) }.disabled(!state.canClose)
+            Button("Done") { if state.canClose { onAction(.close, "", 0) } else { isClosing = true } }
         } else {
             // While it sends, the page says so on the button.
             let isWaiting = open > 0 && !state.canSend && state.canClose
@@ -122,7 +129,9 @@ struct SendingView: View {
                     .accessibilityLabel("Send \(row.title)")
                     .accessibilityHint(row.what)
             }
-            ForEach(Array(row.parts.enumerated()), id: \.offset) { _, part in
+            // The page has the answers before the changes. Here somebody sees first what it is about.
+            let parts = row.parts.filter { $0.answers == nil } + row.parts.filter { $0.answers != nil }
+            ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
                 self.part(part, of: row).foregroundStyle(row.isSent ? Look.muted : Look.text)
             }
         }

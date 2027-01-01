@@ -120,7 +120,7 @@ struct ConnectView: View {
         } content: {
             Text("Type its address").font(.headline).frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityAddTraits(.isHeader)
-            TextField("Address of your Pi", text: $connecting.typed)
+            TextField("Address of your Pi", text: $connecting.typed, prompt: Text("Address of your Pi").foregroundStyle(Look.muted))
                 .keyboardType(.URL)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()

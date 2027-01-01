@@ -87,6 +87,9 @@ struct PresetsView: View {
     @State private var find = ""
     @State private var taps = 0
     @FocusState private var isFinding: Bool
+    /// An iPhone on its side.
+    @Environment(\.verticalSizeClass) private var height
+    private var isLow: Bool { height == .compact }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -95,14 +98,15 @@ struct PresetsView: View {
                 // On an iPad on its side, a bank is a line.
                 let columns = space.size.width < 600 ? 1 : space.size.width < 1000 ? 2 : 4
                 VStack(spacing: 0) {
-                    header.padding(.horizontal, margin).frame(maxWidth: 1100)
+                    Group { if isLow { lowHeader } else { header } }
+                        .padding(.horizontal, margin).frame(maxWidth: 1100 + 2 * margin)
                     list(columns).contentMargins(.horizontal, margin, for: .scrollContent)
                 }
                 .frame(maxWidth: .infinity)
             }
             bottom
         }
-        .notice(message, above: 64)
+        .notice(message, above: isLow ? 44 : 64)
         .page()
         .onAppear { find = state.find }
         .onChange(of: find) { _, words in if words != state.find { onAction(.find, 0, words) } }
@@ -115,42 +119,72 @@ struct PresetsView: View {
             HStack {
                 Text(title).font(.title.bold()).accessibilityAddTraits(.isHeader)
                 Spacer()
-                if state.mode != .play {
-                    Button("Done") { onAction(state.mode == .move ? .move : .delete, 0, "") }
-                        .bold().frame(minWidth: 44, minHeight: 44)
-                } else if state.canMove || state.canDelete {
-                    Menu("Edit") {
-                        if state.canMove { Button("Move presets", systemImage: "arrow.up.arrow.down") { onAction(.move, 0, "") } }
-                        if state.canDelete {
-                            Button("Delete presets…", systemImage: "trash", role: .destructive) { onAction(.delete, 0, "") }
-                        }
-                    }
-                    .frame(minWidth: 44, minHeight: 44)
-                }
+                edit
             }
             ForEach(state.notes, id: \.self) { note in
                 Text(note).frame(maxWidth: .infinity, alignment: .leading).padding(12)
                     .background(Look.raised, in: .rect(cornerRadius: 12))
             }
-            HStack {
-                Image(systemName: "magnifyingglass").foregroundStyle(Look.muted).accessibilityHidden(true)
-                TextField("Find by name or slot", text: $find).focused($isFinding).submitLabel(.search)
-                    .autocorrectionDisabled().textInputAutocapitalization(.never).accessibilityLabel("Find a preset")
-                if !find.isEmpty {
-                    Button { find = "" } label: { Image(systemName: "xmark.circle.fill") }
-                        .frame(minWidth: 44, minHeight: 44).accessibilityLabel("Clear")
-                }
-            }
-            .field()
-            Picker("Presets to show", selection: Binding(
-                get: { state.isOnlyFavorites }, set: { onAction($0 ? .showFavorites : .showAll, 0, "") }
-            )) {
-                Text("All").tag(false)
-                Text("Favorites").tag(true)
-            }
-            .pickerStyle(.segmented)
+            search.field()
+            which
         }
         .padding(.vertical, 8)
+    }
+
+    /// All in one line, so that there is room for the presets.
+    private var lowHeader: some View {
+        HStack(spacing: 12) {
+            if state.notes.isEmpty {
+                Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+            } else {
+                Text(state.notes.joined(separator: " ")).font(.subheadline).lineLimit(2).minimumScaleFactor(0.7)
+                    .frame(maxWidth: 240, alignment: .leading)
+            }
+            search.padding(.horizontal, 12).frame(height: 44).background(Look.raised, in: .rect(cornerRadius: 12))
+                .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Look.line) }
+            which.frame(width: 168)
+            edit
+        }
+        .padding(.vertical, 4)
+    }
+
+    @ViewBuilder
+    private var edit: some View {
+        if state.mode != .play {
+            Button("Done") { onAction(state.mode == .move ? .move : .delete, 0, "") }
+                .bold().frame(minWidth: 44, minHeight: 44)
+        } else if state.canMove || state.canDelete {
+            Menu("Edit") {
+                if state.canMove { Button("Move presets", systemImage: "arrow.up.arrow.down") { onAction(.move, 0, "") } }
+                if state.canDelete {
+                    Button("Delete presets…", systemImage: "trash", role: .destructive) { onAction(.delete, 0, "") }
+                }
+            }
+            .frame(minWidth: 44, minHeight: 44)
+        }
+    }
+
+    private var search: some View {
+        HStack {
+            Image(systemName: "magnifyingglass").foregroundStyle(Look.muted).accessibilityHidden(true)
+            TextField("Find by name or slot", text: $find, prompt: Text("Find by name or slot").foregroundStyle(Look.muted))
+                .focused($isFinding).submitLabel(.search)
+                .autocorrectionDisabled().textInputAutocapitalization(.never).accessibilityLabel("Find a preset")
+            if !find.isEmpty {
+                Button { find = "" } label: { Image(systemName: "xmark.circle.fill") }
+                    .frame(minWidth: 44, minHeight: 44).accessibilityLabel("Clear")
+            }
+        }
+    }
+
+    private var which: some View {
+        Picker("Presets to show", selection: Binding(
+            get: { state.isOnlyFavorites }, set: { onAction($0 ? .showFavorites : .showAll, 0, "") }
+        )) {
+            Text("All").tag(false)
+            Text("Favorites").tag(true)
+        }
+        .pickerStyle(.segmented)
     }
 
     private var title: String {
@@ -255,13 +289,14 @@ struct PresetsView: View {
     }
 
     private func place(_ words: String, icon: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 2) {
+        let layout = isLow ? AnyLayout(HStackLayout(spacing: 6)) : AnyLayout(VStackLayout(spacing: 2))
+        return Button(action: action) {
+            layout {
                 Image(systemName: icon).font(.title3).frame(height: 24)
                 Text(words).font(.caption)
             }
             .foregroundStyle(Look.text)
-            .frame(minWidth: 64, minHeight: 56)
+            .frame(minWidth: 64, minHeight: isLow ? 44 : 56)
             .contentShape(.rect)
         }
         .buttonStyle(Pressed())
