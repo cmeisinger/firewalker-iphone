@@ -1,0 +1,258 @@
+import Foundation
+import UIKit
+
+/// What the Pi says about the pedal, as far as the app's own pages need it. `State` in Firewalker's `src/device.rs` has all.
+struct PedalState: Decodable, Equatable {
+    var device: String
+    var simulated: Bool
+    /// What is wrong, if the pedal cannot be shown.
+    var problem: String?
+    /// Somebody disconnected it in the app, so it is not looked for.
+    var released: Bool
+}
+
+/// The app's own connection to the Pi, without a page. It keeps to the same rules as Firewalker's page.
+@MainActor
+final class PiLink: ObservableObject {
+    /// Without news for this long, the Pi may not hear the app either. It says something every second.
+    nonisolated static let quiet: TimeInterval = 2
+    /// After this long the connection is given up, and made anew.
+    nonisolated static let silence: TimeInterval = 10
+
+    enum SignIn: Equatable {
+        case right, wrong, busy, silent
+
+        init(status: Int) {
+            self = switch status {
+            case 200..<300: .right
+            case 401: .wrong
+            case 429: .busy
+            default: .silent
+            }
+        }
+    }
+
+    @Published private(set) var state: PedalState?
+    @Published private(set) var isOnline = false
+    /// What is sent now could be carried out much later.
+    @Published private(set) var isLate = false
+    @Published private(set) var needsPasscode = false
+    @Published private(set) var build = ""
+    /// How many seconds the Pi has been on, if it knows.
+    @Published private(set) var uptime: Int?
+    /// What the Pi refused, or could not be told. It goes away after a few seconds.
+    @Published private(set) var message = ""
+    /// The Pi has no list of amps and effects, and so nothing of what the app needs.
+    var onNeedsFiles: () -> Void = {}
+
+    private let address: PiAddress
+    private let session: URLSession
+    private lazy var links = LiveLinks(address: address) { [weak self] id, news in self?.hear(id, news) }
+    private var link = 0
+    private var isOpen = false
+    private var lastHeard = Date.now
+    private var tries = 0
+    private var again: Task<Void, Never>?
+    private var watch: Task<Void, Never>?
+    private var hush: Task<Void, Never>?
+    private var isFinished = false
+
+    init(address: PiAddress) {
+        self.address = address
+        let settings = URLSessionConfiguration.ephemeral
+        settings.httpCookieStorage = nil
+        settings.timeoutIntervalForRequest = 10
+        session = URLSession(configuration: settings)
+    }
+
+    var isPedalThere: Bool { isOnline && state != nil && state?.problem == nil }
+
+    func start() {
+        connect()
+        watch = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(500))
+                self?.lookAtTheClock()
+            }
+        }
+    }
+
+    /// Let go of the Pi for good.
+    func finish() {
+        isFinished = true
+        again?.cancel()
+        watch?.cancel()
+        hush?.cancel()
+        links.finish()
+        session.invalidateAndCancel()
+    }
+
+    /// iOS stops the app while it is out of sight, and a connection rarely survives that. The time away does not count.
+    func wakeUp() {
+        guard !isFinished, !needsPasscode else { return }
+        if isOpen, Date.now.timeIntervalSince(lastHeard) <= Self.silence { return lastHeard = .now }
+        tries = 0
+        isOnline = false
+        connect()
+    }
+
+    // MARK: Commands
+
+    /// Pass a command on. Says whether it could. One that could not is not kept for later, as nobody would expect it then.
+    @discardableResult
+    func send(_ type: String, _ values: [String: Any] = [:]) -> Bool {
+        guard isOpen, isOnline, !isLate,
+              let data = try? JSONSerialization.data(withJSONObject: values.merging(["type": type]) { $1 })
+        else {
+            say(isLate ? "The server is not answering right now, so this was not done. Try again."
+                : "There is no connection right now, so nothing was changed. Try again.")
+            return false
+        }
+        links.send(link, String(decoding: data, as: UTF8.self))
+        return true
+    }
+
+    func setConnected(_ isConnected: Bool) { send("set_connected", ["connected": isConnected]) }
+
+    private func say(_ words: String) {
+        message = words
+        hush?.cancel()
+        hush = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(5))
+            if !Task.isCancelled { self?.message = "" }
+        }
+    }
+
+    /// Show the Pi its passcode. It gives a key for it, which the app keeps in place of the passcode.
+    func signIn(_ passcode: String) async -> SignIn {
+        guard let (_, response) = await ask("/passcode", passcode) else { return .silent }
+        let answer = SignIn(status: response.statusCode)
+        guard answer == .right else { return answer }
+        if let key = Keys.key(in: response.value(forHTTPHeaderField: "Set-Cookie")) { Keys.keep(key, for: address) }
+        needsPasscode = false
+        tries = 0
+        connect()
+        return .right
+    }
+
+    // MARK: The connection
+
+    private func connect() {
+        guard !isFinished else { return }
+        again?.cancel()
+        links.close(link)
+        link += 1
+        isOpen = false
+        lastHeard = .now
+        links.open(link, "/live")
+    }
+
+    private func hear(_ id: Int, _ news: LiveLinks.News) {
+        guard id == link, !isFinished else { return }
+        switch news {
+        case .open:
+            isOpen = true
+            lookAround()
+        case let .message(text):
+            lastHeard = .now
+            if isLate { isLate = false }
+            take(text)
+        case .closed:
+            isOpen = false
+            isOnline = false
+            askWhy()
+            let wait = Self.wait(afterTries: tries)
+            tries += 1
+            again = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(wait))
+                if !Task.isCancelled, self?.needsPasscode == false { self?.connect() }
+            }
+        }
+    }
+
+    /// Of all that it says, only what the app's own pages show.
+    func take(_ text: String) {
+        struct Kind: Decodable {
+            var type: String
+            var message: String?
+        }
+        let (data, reader) = (Data(text.utf8), JSONDecoder())
+        let kind = try? reader.decode(Kind.self, from: data)
+        // Only whoever sent the command hears this.
+        if kind?.type == "error", let words = kind?.message { say(words) }
+        guard kind?.type == "state",
+              let now = try? reader.decode(PedalState.self, from: data)
+        else { return }
+        tries = 0
+        if needsPasscode { needsPasscode = false }
+        // It comes with each turn of a knob, and most of that is nothing new here.
+        if state != now { state = now }
+        if !isOnline { isOnline = true }
+    }
+
+    private func lookAtTheClock() {
+        // Nothing is heard while the app is out of sight.
+        guard isOpen, UIApplication.shared.applicationState != .background else { return }
+        let silent = Date.now.timeIntervalSince(lastHeard)
+        if silent > Self.silence {
+            isOnline = false
+            connect()
+        }
+        let late = isOnline && silent > Self.quiet
+        if isLate != late { isLate = late }
+    }
+
+    /// How long to wait before the next try, in seconds. The Pi may be starting, and a phone should not wear itself out.
+    nonisolated static func wait(afterTries tries: Int) -> TimeInterval { min(0.5 * pow(2, Double(min(tries, 10))), 5) }
+
+    /// A refusal looks the same as a Pi that is out of reach.
+    private func askWhy() {
+        Task {
+            guard let (_, response) = await ask("/models") else { return }
+            switch response.statusCode {
+            case 401: needsPasscode = true
+            case 404: onNeedsFiles()
+            default: break
+            }
+        }
+    }
+
+    private func lookAround() {
+        Task {
+            if let (data, response) = await ask("/build"), response.statusCode == 200 {
+                build = String(decoding: data.prefix(40), as: UTF8.self)
+            }
+            if let (data, response) = await ask("/uptime"), response.statusCode == 200 {
+                uptime = try? JSONDecoder().decode(Int?.self, from: data)
+            }
+        }
+    }
+
+    private func ask(_ path: String, _ body: String? = nil) async -> (Data, HTTPURLResponse)? {
+        guard !isFinished else { return nil }
+        var request = URLRequest(url: address.url.appending(path: path))
+        request.httpMethod = body == nil ? "GET" : "POST"
+        request.httpBody = body.map { Data($0.utf8) }
+        request.setValue("1", forHTTPHeaderField: "X-Firewalker") // or it takes this for another website's
+        Keys.add(to: &request, for: address)
+        guard let (data, response) = try? await session.data(for: request, delegate: Redirects()) else { return nil }
+        return (response as? HTTPURLResponse).map { (data, $0) }
+    }
+
+    // MARK: In words
+
+    /// How the pedal is, as Firewalker's page says it.
+    static func inWords(_ state: PedalState?, isOnline: Bool) -> String {
+        guard isOnline, let state else { return state == nil ? "Connecting to the server…" : "Lost the server. Reconnecting…" }
+        return state.problem ?? (state.simulated ? "Simulated pedal. No USB needed." : "Connected to the \(state.device).")
+    }
+
+    /// Such as `3 days, 4 hours`: the two largest units that say something.
+    nonisolated static func lengthInWords(_ seconds: Int) -> String {
+        let minutes = seconds / 60
+        let hours = minutes / 60
+        let parts = [("day", hours / 24), ("hour", hours % 24), ("minute", minutes % 60)]
+        guard let first = parts.firstIndex(where: { $0.1 > 0 }) else { return "less than a minute" }
+        return parts[first...].prefix(2).filter { $0.1 > 0 }.map { "\($1) \($0)\($1 == 1 ? "" : "s")" }.joined(separator: ", ")
+    }
+}
