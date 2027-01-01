@@ -96,9 +96,11 @@ final class Screens: NSObject, WKURLSchemeHandler {
             asked.setValue(request.value(forHTTPHeaderField: name), forHTTPHeaderField: name)
         }
         asked.httpBody = request.httpBody ?? request.httpBodyStream.map(Self.read)
+        // The page waits 45 seconds for a preset that it sends, and gives up by itself.
+        if url.path() == "/offline-edits", request.httpMethod == "POST" { asked.timeoutInterval = 60 }
         Keys.add(to: &asked, for: address)
         do {
-            let (data, response) = try await session.data(for: asked)
+            let (data, response) = try await session.data(for: asked, delegate: Redirects())
             guard let response = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
             if url.path() == "/passcode", let key = Keys.key(in: response.value(forHTTPHeaderField: "Set-Cookie")) {
                 Keys.keep(key, for: address)
@@ -125,5 +127,25 @@ final class Screens: NSObject, WKURLSchemeHandler {
             data.append(contentsOf: part[..<count])
         }
         return data
+    }
+}
+
+/// What is sent to the Pi never turns into a question for it. That is what iOS makes of a POST that is answered with 302,
+/// and the page would take the answer to the question for one to what it sent.
+final class Redirects: NSObject, URLSessionTaskDelegate {
+    func urlSession(
+        _: URLSession, task: URLSessionTask, willPerformHTTPRedirection _: HTTPURLResponse, newRequest: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        guard let first = task.originalRequest, !["GET", "HEAD"].contains(first.httpMethod ?? "GET") else {
+            return completionHandler(newRequest)
+        }
+        // To the same Pi with `https` it goes once more as it was, and nowhere else.
+        guard let old = first.url.flatMap({ PiAddress($0.absoluteString) }), old.secured(by: newRequest.url) != nil else {
+            return completionHandler(nil)
+        }
+        var again = first
+        again.url = newRequest.url
+        completionHandler(again)
     }
 }

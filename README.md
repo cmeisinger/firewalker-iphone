@@ -213,7 +213,8 @@ GitHub runs the same tests for every pull request that changes more than text, a
 ## What comes next
 
 **Sync:** send the changes that you made away from the Pi to the pedal, once the Pi is in reach. This is built
-and passed a first trial on a real pedal, but is still switched off. [The plan](docs/handover.md#the-plan) has the details, and what is still open.
+and works on a real pedal. Your Pi only takes them if its server is started with `--try-offline-edits`.
+[The plan](docs/handover.md#the-plan) has the details, and what is still open.
 
 ## License
 

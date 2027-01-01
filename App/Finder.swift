@@ -24,30 +24,32 @@ enum Finder {
 
     /// The first of these that answers. All are asked at once, and an earlier one counts more.
     static func first(of addresses: [PiAddress]) async -> (PiAddress, Answer)? {
-        let asked = addresses.map { address in (address, Task { await ask(address) }) }
-        defer { asked.forEach { $0.1.cancel() } }
-        for (address, task) in asked {
-            let answer = await task.value
+        let asked = addresses.map { address in Task { await ask(address) } }
+        defer { asked.forEach { $0.cancel() } }
+        for task in asked {
+            let (address, answer) = await task.value
             if answer == .ready || answer == .needsFiles { return (address, answer) }
         }
         return nil
     }
 
-    static func ask(_ address: PiAddress) async -> Answer {
-        guard let (status, build) = await get("/build", address) else { return .silent }
-        guard status == 200, isBuild(build) else { return .another }
+    /// Says too where the Pi is from now on. If it sends the app on to `https`, all else goes right there.
+    static func ask(_ address: PiAddress) async -> (PiAddress, Answer) {
+        guard let (status, build, place) = await get("/build", address) else { return (address, .silent) }
+        guard status == 200, isBuild(build) else { return (address, .another) }
+        let address = address.secured(by: place) ?? address
         // The page that asks for Line 6's files has no models to list. With a passcode, this is 401 until it is given.
-        guard let (models, _) = await get("/models", address) else { return .silent }
-        return models == 404 ? .needsFiles : .ready
+        guard let (models, _, _) = await get("/models", address) else { return (address, .silent) }
+        return (address, models == 404 ? .needsFiles : .ready)
     }
 
-    private static func get(_ path: String, _ address: PiAddress) async -> (Int, String)? {
+    private static func get(_ path: String, _ address: PiAddress) async -> (Int, String, URL?)? {
         var request = URLRequest(url: address.url.appending(path: path))
         Keys.add(to: &request, for: address)
         guard let (data, response) = try? await session.data(for: request),
               let status = (response as? HTTPURLResponse)?.statusCode
         else { return nil }
-        return (status, String(decoding: data.prefix(100), as: UTF8.self))
+        return (status, String(decoding: data.prefix(100), as: UTF8.self), response.url)
     }
 
     /// Firewalker says which commit it was built from.
