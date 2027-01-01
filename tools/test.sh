@@ -5,7 +5,8 @@
 #     tools/test.sh ../firewalker iPad      on one of them
 #
 # It needs Xcode and Rust, and builds the server from the commit that the screens are from, in a folder of its own.
-# DEVICE= takes the identifier of a certain simulator, together with iPhone or iPad.
+# DEVICE= takes the identifier of a certain simulator, together with iPhone or iPad. TRIES=2 gives a test that fails a
+# second try, and says which ones needed it. That is for GitHub's computers, where a simulator can fail to start an app.
 set -eu
 clone=$(cd "${1:?Say where a clone of Firewalker is.}" && pwd)
 kinds=${2:-iPhone iPad}
@@ -68,10 +69,26 @@ try_on() (
     # A device that is still starting is slow, and the first test would pay for that.
     xcrun simctl bootstatus "$device" -b >/dev/null
     passed=0
+    again=
+    if [ "${TRIES:-1}" -gt 1 ]; then again="-retry-tests-on-failure -test-iterations $TRIES"; fi
+    # shellcheck disable=SC2086 # $again is several words, or none
     TEST_RUNNER_PI="$open_at" TEST_RUNNER_PI_WITH_PRESETS="$full_at" TEST_RUNNER_PI_WITH_PASSCODE="$closed_at" TEST_RUNNER_PASSCODE="$passcode" \
         xcodebuild test-without-building -project Firewalker.xcodeproj -scheme Firewalker -destination "id=$device" \
-        -derivedDataPath "$work/derived" -resultBundlePath "$result" -quiet >"$work/$kind.log" 2>&1 || passed=$?
-    if [ $passed -eq 0 ]; then echo "$kind: all tests passed"; exit 0; fi
+        -derivedDataPath "$work/derived" -resultBundlePath "$result" $again -quiet >"$work/$kind.log" 2>&1 || passed=$?
+    if [ $passed -eq 0 ]; then
+        xcrun xcresulttool get test-results tests --path "$result" | python3 -c '
+import json, sys
+def look(node):
+    tries = [child for child in node.get("children", []) if child.get("nodeType") == "Repetition"]
+    for each in tries:
+        why = [child["name"] for child in each.get("children", []) if child.get("nodeType") == "Failure Message"]
+        if each.get("result") == "Failed":
+            print(sys.argv[1] + ": " + node["name"] + " needed another try: " + "; ".join(why))
+    for child in node.get("children", []): look(child)
+for node in json.load(sys.stdin)["testNodes"]: look(node)' "$kind"
+        echo "$kind: all tests passed"
+        exit 0
+    fi
     # Xcode only names the tests that failed. This says why.
     echo "$kind: failed"
     xcrun xcresulttool get test-results summary --path "$result" | grep -E '"(failureText|testName)"' || tail -40 "$work/$kind.log"
