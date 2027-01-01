@@ -27,8 +27,8 @@ the offline copy, is done too. So is step 3, offline editing. Next is sync.
 | On a real iPhone, with a real Pi | It connected on December 31, 2026, after the owner typed the Pi's name. That Pi is not called `firewalker.local`, so the app did not find it by itself. The owner says that these work: snapshots, presets and blocks on the real pedal, coming back after a lock, the phone on its side, and the tuner with the sound back afterwards. Not tried: saving or deleting presets from the app, and a real iPad |
 | Step 2, the offline copy | The owner approved its [plan](#step-2-the-offline-copy) on December 31, 2026. Done. Tested on a simulated iPhone and iPad. On December 31, 2026, the owner's own presets, copied from the real Pi, opened on the iPhone without it, and matched |
 | Step 3, offline editing | The owner approved its [plan](#step-3-offline-editing) on December 31, 2026. Keeping changes is built on both sides, and tested together on a simulated iPhone and iPad. Adding blocks offline too. Firewalker has both on `main` since `9bb9208`, which the owner's Pi runs since December 31, 2026. Done: the owner built a preset in airplane mode on the real iPhone, closed the app, and found it again |
-| Steps 4 and 5, sync | A [plan](#the-plan-for-sync) for both sides is written, and **not approved yet**. No code |
-| Changes in Firewalker's server | Fingerprints for sync are approved, and wait in Firewalker's pull request 61. Nothing that writes presets is approved. The [test server](#a-pretend-pedal-for-sync) is merged in Firewalker's repository, and is not part of that app |
+| Steps 4 and 5, sync | A [plan](#the-plan-for-sync) for both sides, which the owner approved on January 1, 2027, for the pretend pedal. No code yet |
+| Changes in Firewalker's server | Fingerprints for sync are approved, and wait in Firewalker's pull request 61. The rest of the [plan for sync](#the-plan-for-sync) is approved for the pretend pedal. The [test server](#a-pretend-pedal-for-sync) is merged in Firewalker's repository, and is not part of that app |
 | `main` | The default branch, with the app |
 | The owner's Mac | Apple silicon, macOS 27, Xcode 27.3 with its license accepted and an iOS 27.3 simulator. Git over SSH and `gh` work. Rust is there, and `tools/test.sh` runs. An iPhone 16e with iOS 27.2 is paired. Xcode has the owner's Apple ID, and the iPhone has Developer Mode on |
 
@@ -52,7 +52,8 @@ own. Screenshots and a recording are in the run's artifacts for 7 days. Open the
 
 ### What to do next
 
-1. Get the owner's yes to the [plan for sync](#the-plan-for-sync), before any code.
+1. Build the [plan for sync](#the-plan-for-sync). Its first part is Firewalker's. The tests in this app follow once
+   Firewalker has the safe store and the page.
 2. Try the app on a real iPad.
 3. Run `./install.sh` again around January 7, 2027. Installing again on December 31 did not move that date: Xcode used the
    provisioning profile that it had. When it makes a new one is not known yet, so look at the date after installing.
@@ -74,7 +75,7 @@ Made during the work, and easy to change:
   are released together, and their messages have no version. The screens of commit `e771e1b` were tried with a 1.2.2 server
   and failed: `Cannot read properties of undefined (reading 'length')`.
 - **Presets sync with one tap**, not by themselves, as writing one can change the sound in the middle of a song. The owner
-  was asked about this and has not answered.
+  approved that with the [plan for sync](#the-plan-for-sync).
 - iOS 17 or later, UIKit, Swift 5 mode, bundle id `com.cmeisinger.firewalker`.
 
 ## Rules that must hold
@@ -282,9 +283,9 @@ blocks and set lists never touch the pedal, so they sync without a tap.
 
 ### The plan for sync
 
-**Not approved yet.** Written on January 1, 2027 with Firewalker's session. What it says about the server comes from that
-session's reading of the code, and nothing of it was tried. All of it is for the pretend pedal, except the trial, which
-needs the owner's yes of its own.
+**The owner approved this on January 1, 2027, for the pretend pedal only. The trial on the real pedal is not approved,**
+and needs the owner's yes right before it. Written with Firewalker's session. What it says about the server comes from that
+session's reading of the code, and nothing of it was tried.
 
 What the owner sees:
 
@@ -323,12 +324,11 @@ What keeps the presets safe:
 - The first version also refuses, each with its reason: changed assignments and footswitches, knobs that snapshots move,
   switches in a snapshot that never played, moved blocks, split paths, and damaged presets.
 
-For the owner to decide, with what both sessions recommend:
+The owner decided with the plan:
 
-1. Does one tap send everything? Yes.
-2. If a changed preset is the one that is playing, it has to be loaded again, which can be heard. Ask first.
-3. Is a first version without added blocks worth a release? Wait for part 5 if the trial goes well, as adding blocks is
-   what the owner does offline.
+1. One tap sends everything.
+2. If a changed preset is the one that is playing, it has to be loaded again, which can be heard. The app asks first.
+3. The release waits for part 5 if the trial goes well, as adding blocks is what the owner does offline.
 
 ### What the server would need
 
@@ -345,7 +345,7 @@ None of this is approved. Agree on each with the owner first, and then with Fire
 ### A pretend pedal for sync
 
 **Part A is built. B is approved, and waits in Firewalker's pull request 62. C is part of the [plan for
-sync](#the-plan-for-sync), and not approved.** The owner approved A in Firewalker's own session on December 31,
+sync](#the-plan-for-sync), which is approved.** The owner approved A in Firewalker's own session on December 31,
 2026, and it is in Firewalker's `main` since `4f4d9cd`. That session made this plan by reading `e771e1b`, and the main
 claims were checked against the code from here.
 
