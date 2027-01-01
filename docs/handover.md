@@ -430,7 +430,10 @@ Done so far, for any release:
   are made anew with the next connection. The live screens hold pictures in memory only.
 - **A notice before the first connection,** in `NoticeView.swift`. `NoticeView.version` goes up if everybody has to read it
   again. In `DEBUG` builds, `FIREWALKER_NOTICE` shows or skips it.
-- **An About page,** from the search and from the start page, with privacy, notices, license and a way to ask. What it shows
+- **A lock,** in `Lock.swift`, which the owner asked for. It is off until somebody switches it on. Nothing looks for the Pi
+  before it opens. `FIREWALKER_LOCK` makes up the answer of iOS in `DEBUG` builds. iOS's own question was tried by hand on a
+  simulator, with a wrong and a right face.
+- **A page Settings and privacy,** from the search and from the start page, with the lock, privacy, notices, license and a way to ask. What it shows
   are copies of `PRIVACY.md`, `NOTICE` and `LICENSE` in `App/`, and a unit test compares them.
 - **`PrivacyInfo.xcprivacy`** says that nothing is collected, and why `UserDefaults` is used. Keep it and `PRIVACY.md` true.
 

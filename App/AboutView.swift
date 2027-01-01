@@ -37,6 +37,11 @@ struct AboutView: View {
                     SwiftUI.Text(Self.independence)
                 }
                 Section {
+                    LockSwitch()
+                } footer: {
+                    SwiftUI.Text("Before the app opens, and after 5 minutes in another app.")
+                }
+                Section {
                     ForEach(Text.allCases, id: \.self) { text in
                         NavigationLink(text.title) { TextView(text: text) }
                     }
@@ -51,7 +56,7 @@ struct AboutView: View {
                     Link("Source code", destination: Self.project)
                 }
             }
-            .navigationTitle("About Firewalker")
+            .navigationTitle("Settings and privacy")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Done") { dismiss() } }
         }

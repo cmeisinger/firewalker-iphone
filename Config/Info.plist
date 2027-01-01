@@ -8,6 +8,8 @@
 		<key>NSAllowsArbitraryLoads</key>
 		<true/>
 	</dict>
+	<key>NSFaceIDUsageDescription</key>
+	<string>If you switch it on, Firewalker asks for Face ID before it opens, so that nobody else changes your pedal.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Firewalker looks for your Raspberry Pi on this network, to control the pedal that is plugged into it.</string>
 	<key>UIApplicationSceneManifest</key>

@@ -156,7 +156,7 @@ struct StartView: View {
             if let validity = model.validity, !validity.isUrgent { small(validity.words) }
             small("Version \(state.version) on the Pi, build \(state.build)")
             small(state.uptime)
-            Button("About this app") { isAboutOpen = true }.font(.subheadline).frame(minHeight: 44)
+            Button("Settings and privacy") { isAboutOpen = true }.font(.subheadline).frame(minHeight: 44)
         }
     }
 

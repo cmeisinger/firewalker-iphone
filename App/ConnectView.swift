@@ -135,7 +135,7 @@ struct ConnectView: View {
                 if let validity = Validity.inWords(Validity.end) {
                     Text(validity.words).font(.subheadline).foregroundStyle(validity.isUrgent ? .primary : .secondary)
                 }
-                Button("About this app") { isAboutOpen = true }.font(.subheadline).frame(minHeight: 44)
+                Button("Settings and privacy") { isAboutOpen = true }.font(.subheadline).frame(minHeight: 44)
             }
             .padding(20)
             .frame(maxWidth: 420)

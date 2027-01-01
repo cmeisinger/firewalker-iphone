@@ -12,7 +12,8 @@ to its maker.
   passcode itself is not kept.
 - A copy of your presets and of what your Pi knows about the gear in them, to open without the Pi.
 - What you changed offline, until it is on the pedal.
-- How you set up the app's screens, such as their colors.
+- How you set up the app's screens, such as their colors, and whether the app asks for Face ID. iOS does that. The app only
+  hears whether it was you, and never gets a picture of your face.
 
 What you changed offline can be part of the backups that you make of your device, such as in iCloud. The copy of your presets
 is left out of them.

@@ -10,10 +10,44 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, willConnectTo _: UISceneSession, options _: UIScene.ConnectionOptions) {
         guard let scene = scene as? UIWindowScene else { return }
         let window = UIWindow(windowScene: scene)
-        window.rootViewController = RootController()
         window.makeKeyAndVisible()
         self.window = window
+        if Lock.isOn { lock(scene) } else { start() }
     }
+
+    private let lock = LockWindow()
+    private var left: Date?
+
+    /// Nothing looks for the Pi before this.
+    private func start() {
+        window?.makeKeyAndVisible()
+        if window?.rootViewController == nil { window?.rootViewController = RootController() }
+        window?.rootViewController?.setNeedsStatusBarAppearanceUpdate()
+    }
+
+    private func lock(_ scene: UIWindowScene) {
+        lock.show(in: scene) { [weak self] in self?.start() }
+    }
+
+    func sceneDidEnterBackground(_: UIScene) {
+        if !lock.isShown { left = .now }
+        hasAsked = false
+    }
+
+    func sceneWillEnterForeground(_ scene: UIScene) {
+        guard let scene = scene as? UIWindowScene, Lock.isOn, window?.rootViewController != nil, Lock.isDue(left: left)
+        else { return }
+        lock(scene)
+    }
+
+    /// iOS can only ask now. Its own question makes the app inactive for a moment, and that must not ask again and again.
+    func sceneDidBecomeActive(_: UIScene) {
+        guard lock.isShown, !hasAsked else { return }
+        hasAsked = true
+        lock.ask { [weak self] in self?.start() }
+    }
+
+    private var hasAsked = false
 }
 
 /// Shows either the search for the Pi or, once it is found, Firewalker's screens.
@@ -89,7 +123,7 @@ final class RootController: UIViewController {
 }
 
 /// A page of the app's own, always in dark colors, as the start page is.
-private class DarkController<Content: View>: UIHostingController<Content> {
+class DarkController<Content: View>: UIHostingController<Content> {
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
 }
 
