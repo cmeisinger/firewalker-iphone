@@ -941,8 +941,9 @@ const PRETEND = {
     offline.edited = true;
   },
   set_param({ block, param, value }) {
-    // Only the server knows Line 6's way to write it, and that was for the old value.
-    Object.assign(offline.playing.blocks[placeOf(block)].params.find((p) => p.id === param), { value, text: null });
+    const turned = offline.playing.blocks[placeOf(block)];
+    const knob = turned.params.find((p) => p.id === param);
+    Object.assign(knob, { value, text: writtenHere(turned, knob, value) });
     offline.edited = true;
   },
   assign_switch({ block, number }) {
@@ -952,14 +953,18 @@ const PRETEND = {
     assignOffline({ block, param: null, controller: cc && { kind: "midi", number: cc } }, "midi");
   },
   assign_control({ block, param, controller }) {
-    const { min, max } = offline.playing.blocks[placeOf(block)].params.find((p) => p.id === param);
+    const moved = offline.playing.blocks[placeOf(block)];
+    const knob = moved.params.find((p) => p.id === param);
     const before = offline.playing.assignments.find((a) => a.block === block && a.param === param);
-    const travel = controller?.kind === "snapshots" ? null : before?.travel ?? { min, max };
+    const travel = controller?.kind === "snapshots" ? null : before?.travel ?? { min: knob.min, max: knob.max };
+    if (travel) writeEnds(travel, moved, knob);
     assignOffline({ block, param, controller, travel });
   },
   set_travel({ block, param, end, value }) {
     const { travel } = offline.playing.assignments.find((a) => a.block === block && a.param === param);
     Object.assign(travel, { [end]: value, [`${end}_text`]: null });
+    const moved = offline.playing.blocks[placeOf(block)];
+    writeEnds(travel, moved, moved.params.find((p) => p.id === param));
     offline.edited = true;
   },
   set_footswitch({ footswitch }) {
@@ -1166,10 +1171,13 @@ function bringEdits() {
   for (const [index, { stored, playing: _, snapshot: __, id: ___, ...from }] of edited) {
     offline.bases[index] = from;
     offline.stored[index] = structuredClone(stored);
+    writeKnobs(offline.stored[index]);
   }
   const [index, last] = edited.find(([, { playing }]) => playing) ?? [0];
   play(Number(index));
-  if (last) Object.assign(offline, { playing: structuredClone(last.playing), snapshot: last.snapshot, edited: true });
+  if (!last) return;
+  Object.assign(offline, { playing: structuredClone(last.playing), snapshot: last.snapshot, edited: true });
+  writeKnobs(offline.playing);
 }
 
 /** Whether two presets are the same. The order of their parts does not matter, as an app may not keep it, nor that of
@@ -1817,6 +1825,7 @@ $("sending").onclose = () => {
 /* Adding blocks offline, or changing them for others, the way the pedal does it. Only where edits stay on the phone. */
 
 let newBlocks = null; // what the server says each block is like when it was just added, by the pedal's numbers
+const ways = new Map(); // how the pedal writes the knobs of each model, by its id, and the range that this is for
 let isToldOfPower = false; // once is enough
 
 const COLUMNS = 8; // how many places a path has
@@ -1829,6 +1838,66 @@ async function loadNewBlocks() {
   if (!keeper || newBlocks) return;
   const found = await ask("/new-blocks");
   newBlocks = found?.format === 1 ? found.blocks : null;
+  // A server that is a little older says nothing of it.
+  for (const { block, ways: places = [] } of Object.values(newBlocks ?? {})) {
+    ways.set(block.model, new Map(block.params.map(({ id, min, max }, i) =>
+      [id, { min, max, ...found.ways?.[places[i]] }])));
+  }
+}
+
+/** A number with so many decimals. What is exactly between two goes to the even one, as on the server. */
+function withDecimals(value, decimals) {
+  const scaled = value * 10 ** decimals;
+  const isBetween = scaled % 1 === 0.5 && Math.floor(scaled) % 2 === 0;
+  return (isBetween ? Math.floor(scaled) / 10 ** decimals : value).toFixed(decimals);
+}
+
+/** A number with up to two decimals, or none if they say nothing. */
+const shortened = (value) => (value < 0 ? "-" : "") + Number(withDecimals(Math.abs(value), 2));
+
+/** A number in a pattern such as `%+.1f dB` or `%03d`. */
+function inPattern(pattern, value) {
+  const found = /%(?:%|(\+?)(0?)(\d*)(?:\.(\d+))?([fd]))/g;
+  return pattern.replace(found, (all, plus, zero, width, decimals, kind) => {
+    if (!kind) return "%";
+    const size = Math.abs(value);
+    const digits = kind === "d" ? String(Math.round(size)) : withDecimals(size, Number(decimals ?? 0));
+    const sign = value < 0 && !(kind === "d" && digits === "0") ? "-" : plus;
+    const room = Number(width) - sign.length;
+    return zero ? sign + digits.padStart(room, "0") : (sign + digits).padStart(Number(width));
+  });
+}
+
+/** A value as the pedal writes it, without asking the server. `null` if the page does not know how. The server counts
+    with fewer digits than a browser, so this does, too. */
+function writtenHere({ model }, { id, min, max, options }, value) {
+  const way = ways.get(model)?.get(id);
+  // The placeholder presets have knobs of their own, from 0 to 10.
+  if (options.length || way?.min !== min || way.max !== max) return null;
+  if (way.words) return way.words[Math.round(value - way.first)] ?? null;
+  if (!way.pieces) return null;
+  const { fround } = Math;
+  const number = fround(fround(fround(value) * fround(way.factor)) + way.plus);
+  const isIn = ({ from = -Infinity, below = Infinity }) => number >= fround(from) && number < fround(below);
+  const { factor = 1, pattern } = way.pieces.find(isIn) ?? {};
+  const shown = fround(number * fround(factor));
+  return pattern === undefined ? shortened(shown) : inPattern(pattern, shown);
+}
+
+/** Write from where to where something moves a knob, as far as it is not written yet. */
+function writeEnds(travel, block, param) {
+  travel.min_text ??= writtenHere(block, param, travel.min);
+  travel.max_text ??= writtenHere(block, param, travel.max);
+}
+
+/** Write all values of a preset that was kept when the page did not know how yet. */
+function writeKnobs({ blocks, assignments }) {
+  for (const block of blocks) for (const param of block.params) param.text ??= writtenHere(block, param, param.value);
+  for (const { block: id, param: knob, travel } of assignments.filter((a) => a.travel)) {
+    const block = blocks.find((b) => b.id === id);
+    const param = block?.params.find((p) => p.id === knob);
+    if (param) writeEnds(travel, block, param);
+  }
 }
 
 /** Whether blocks can be added and changed offline. */
@@ -1912,11 +1981,13 @@ function addOffline({ spot, before: first, model, cab }) {
 }
 
 /** Turn knobs to where those of the same name were. Only where they go from and to the same values. */
-function turnLike(params, before, isWanted = () => true) {
+function turnLike(block, before, isWanted = () => true) {
   const rangeOf = ({ name, min, max, options }) => JSON.stringify([name, min, max, options]);
-  for (const param of params.filter(isWanted)) {
+  for (const param of block.params.filter(isWanted)) {
     const old = before.find((p) => rangeOf(p) === rangeOf(param));
-    if (old && old.value !== param.value) Object.assign(param, { value: old.value, text: null });
+    if (old && old.value !== param.value) {
+      Object.assign(param, { value: old.value, text: writtenHere(block, param, old.value) });
+    }
   }
 }
 
@@ -1936,11 +2007,11 @@ function changeOffline({ block: id, model, cab, keep, step }) {
   // While one is tried after another, only the one that somebody began with.
   if (!offline.isMore) offline.replaced = [...replaced.filter((r) => !isSame(r, was)), structuredClone(was)];
   if (left) {
-    for (const part of parts) turnLike(part.params, left.find((p) => p.name === part.name)?.params ?? []);
+    for (const part of parts) turnLike(part, left.find((p) => p.name === part.name)?.params ?? []);
   } else if (keep) {
     // With the arrows from where somebody began, as not every amp on the way has all of the knobs.
     const from = step ? offline.before.at(-1).playing.blocks.find((b) => b.id === id) : was[0];
-    turnLike(block.params, from.params, ({ name }) => name !== "Master"); // it can get loud
+    turnLike(block, from.params, ({ name }) => name !== "Master"); // it can get loud
   }
   takeOut((b) => b.part_of === id);
   playing.blocks[at] = block;
@@ -3717,9 +3788,11 @@ function changesSince(saved, now = state) {
   // Which snapshot is playing says nothing about what was changed.
   const isMovedBySnapshot = (block) => (param) => saved.snapshot !== now.snapshot && now.assignments
     .some((a) => a.block === block.id && a.param === param.id && a.controller.kind === "snapshots");
+  // How a value is written is no change, and offline not everything is.
+  const withoutWords = (key, value) => (key.endsWith("_text") ? undefined : value);
   const assigned = ({ assignments }, side) => assignments.flatMap((assignment) => {
     const at = staying.findIndex((pair) => pair[side].id === assignment.block);
-    return at < 0 ? [] : [JSON.stringify({ ...assignment, block: at })];
+    return at < 0 ? [] : [JSON.stringify({ ...assignment, block: at }, withoutWords)];
   }).sort();
   // How many come before the paths part and meet. Their places also change when a block is added.
   const divided = ({ fork }, side) => [fork.split, fork.join]

@@ -454,6 +454,9 @@ extension LiveTests {
         try await begin()
         _ = try find(shown("01A"))
         try await turnUp("Gain") // from 4.2
+        // As the pedal writes it, and not the mere number, which is below 1.
+        let turned = try XCTUnwrap(app.sliders["Gain"].value as? String)
+        XCTAssertNotNil(turned.range(of: "^[56][.][0-9]$", options: .regularExpression), turned)
         for (at, label) in ["01A", "01B", "01C", "01D"].enumerated() {
             if at > 0 { settled(app.buttons["Next preset"]).tap() }
             try await change(label)
@@ -463,7 +466,7 @@ extension LiveTests {
         let before = try await slots()
         try openTheList(until: "Send 4 presets")
         // Only the server knows how the pedal writes the new value, so that comes a moment later.
-        _ = try find(words("MATCHES 'Gain 4[.]2 → [56][.][0-9]'"))
+        _ = try find(words("== 'Gain 4.2 → \(turned)'"))
         XCTAssert(words("CONTAINS 'on → off'").exists || words("CONTAINS 'off → on'").exists)
         keepPicture("sending-list")
 
