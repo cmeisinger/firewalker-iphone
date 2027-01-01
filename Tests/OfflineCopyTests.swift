@@ -71,12 +71,25 @@ final class OfflineCopyTests: XCTestCase {
         let before = pi.asked
         var isNew = try await copier(pi).update()
         XCTAssertFalse(isNew)
-        XCTAssertEqual(pi.asked - before, 3)
+        XCTAssertEqual(pi.asked - before, 4)
         pi.set("/own-presets", 200, #"{"taken": 1798850000, "stored": []}"#)
         isNew = try await copier(pi).update()
         XCTAssertTrue(isNew)
         XCTAssertEqual(OfflineCopy(in: folder)?.about.backedUp, Date(timeIntervalSince1970: 1_798_850_000))
         XCTAssertNil(text("/pictures/a%20b.jpg"), "nothing shows it any more")
+    }
+
+    /// Firewalker gives these from a later version on. A copy from before the app knew them is made anew.
+    func testNewBlocksAreAddedToAnOldCopy() async throws {
+        let pi = pi()
+        try await copier(pi).update()
+        XCTAssertNil(text("/new-blocks"))
+        pi.set("/new-blocks", 200, #"{"format": 1, "blocks": {"100": {"block": {"picture": "new.jpg"}}}}"#)
+        pi.set("/pictures/new.jpg", 200, "new")
+        let isNew = try await copier(pi).update()
+        XCTAssertTrue(isNew)
+        XCTAssertNotNil(text("/new-blocks"))
+        XCTAssertEqual(text("/pictures/new.jpg"), "new")
     }
 
     /// Whatever goes wrong, the copy from before is still whole.
