@@ -117,4 +117,25 @@ final class PartsTests: XCTestCase {
         XCTAssertNotNil(Bundle.main.url(forResource: "PrivacyInfo", withExtension: "xcprivacy"))
         XCTAssertNotNil(Bundle.main.url(forResource: "no-picture", withExtension: "svg"))
     }
+
+    /// The names of the actions, and of what the page says, are in both files.
+    func testThePagesAndTheBridgeKnowEachOther() throws {
+        let bridge = try String(contentsOf: Bundle.main.bundleURL.appending(path: "Web/bridge.js"), encoding: .utf8)
+        for action in PagesModel.Action.allCases { XCTAssert(bridge.contains("\(action.rawValue): \""), action.rawValue) }
+        for action in SendingView.Action.allCases { XCTAssert(bridge.contains("\(action.rawValue): () =>"), action.rawValue) }
+        for action in PresetsView.Action.allCases { XCTAssert(bridge.contains("\(action.rawValue): () =>"), action.rawValue) }
+        let row = SendingState.Row(id: "1", title: "", what: "", isTicked: true, canTick: true, isSent: false, parts: [])
+        let list = SendingState(number: 1, text: "", rows: [row], sendWords: "", canSend: true, canClose: true)
+        func asSent(_ value: some Encodable) throws -> [String: Any] {
+            try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(value)) as? [String: Any])
+        }
+        let (startSent, listSent, rowSent) = try (asSent(StartState()), asSent(list), asSent(row))
+        for name in [startSent, listSent, rowSent].flatMap(\.keys) {
+            XCTAssertNotNil(bridge.range(of: "\\b\(name)[:,]", options: .regularExpression), name)
+        }
+        XCTAssertEqual(StartState.fromPage(startSent), StartState())
+        XCTAssertEqual(SendingState.fromPage(listSent), list)
+        XCTAssertNil(StartState.fromPage(["isShown": true]))
+        XCTAssertNil(SendingState.fromPage(NSNull()))
+    }
 }

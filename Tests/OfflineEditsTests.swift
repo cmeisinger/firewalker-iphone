@@ -71,7 +71,7 @@ final class OfflineEditsTests: XCTestCase {
                                       files: ["/": .init(name: "0", type: "text/html")])
         try JSONEncoder().encode(about).write(to: copy.appending(path: OfflineCopy.list))
         let screens = ScreensController(address: address, copy: try XCTUnwrap(OfflineCopy(in: copy)), edits: edits)
-        return (screens, try XCTUnwrap(screens.view as? WKWebView))
+        return (screens, try XCTUnwrap(screens.view.subviews.first as? WKWebView))
     }
 
     /// Wait for something, such as the page. The first one after a start can take most of a minute on GitHub's computers.
@@ -86,7 +86,7 @@ final class OfflineEditsTests: XCTestCase {
 
     @MainActor
     private func isLoaded(_ web: WKWebView) async -> Bool {
-        let script = "return Boolean(document.getElementById('choose-pi') && !window.old)"
+        let script = "return document.readyState === 'complete' && Boolean(window.firewalkerStart) && !window.old"
         return (try? await web.callAsyncJavaScript(script, contentWorld: .page) as? Bool) == true
     }
 
@@ -155,7 +155,7 @@ final class OfflineEditsTests: XCTestCase {
             try? await Task.sleep(for: .seconds(1))
             return true
         }
-        let web = try XCTUnwrap(screens.view as? WKWebView)
+        let web = try XCTUnwrap(screens.view.subviews.first as? WKWebView)
         defer { screens.finish() }
         func keep() async throws {
             _ = try await web.callAsyncJavaScript(
@@ -197,7 +197,7 @@ final class OfflineEditsTests: XCTestCase {
         func look(_ work: (ScreensController, WKWebView) async throws -> Void = { _, _ in }) async throws -> String? {
             let screens = ScreensController(address: address, edits: edits)
             screens.updateCopy = { false }
-            let web = try XCTUnwrap(screens.view as? WKWebView)
+            let web = try XCTUnwrap(screens.view.subviews.first as? WKWebView)
             defer { screens.finish() }
             try await wait { await isLoaded(web) }
             let before = try await web.callAsyncJavaScript(shown, contentWorld: .page) as? String

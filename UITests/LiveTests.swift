@@ -287,7 +287,7 @@ final class LiveTests: XCTestCase {
         _ = try find(anything.matching(NSPredicate(format: "label CONTAINS 'Full Rig'")).firstMatch)
         keepPicture("offline-live")
         try tap(find(app.buttons["Menu"]), until: app.links["Presets"])
-        try tap(app.links["Presets"], until: anything.matching(NSPredicate(format: "label CONTAINS 'More Drive'")).firstMatch)
+        try tap(app.links["Presets"], until: words("CONTAINS 'More Drive'"))
         keepPicture("offline-presets")
         try tap(find(app.buttons["Start page"].firstMatch), until: copy)
 
@@ -572,5 +572,73 @@ extension LiveTests {
             _ = try find(shown(label))
             XCTAssertEqual(try find(effect).value as? String, value, label)
         }
+    }
+}
+
+/// The list of presets, which the app draws.
+extension LiveTests {
+    @MainActor
+    func testTheListOfPresets() async throws {
+        let address = try told("PI_WITH_PRESETS")
+        Self.hasCopy = false // what is moved and deleted here is not for the other tests
+        try await play("reset")
+        for _ in 0..<60 where try await ask(address, "/presets/0").0 != 200 { try await Task.sleep(for: .milliseconds(500)) }
+        let before = try await slots()
+        open(address)
+        let menu = app.buttons["Menu"]
+        try tap(find(app.buttons["Continue"]), until: menu, still: Self.onStart)
+        let row = { (words: String) in self.app.buttons[words] }
+        let first = row("01A Full Rig")
+        try tap(menu, until: app.links["Presets"])
+        try tap(app.links["Presets"], until: first)
+        keepPicture("presets")
+
+        let search = app.textFields["Find a preset"]
+        settled(search).tap()
+        search.typeText("drive")
+        XCTAssert(first.waitForNonExistence(timeout: 20))
+        _ = try find(row("01C More Drive"))
+        settled(app.buttons["Clear"]).tap()
+        _ = try find(first)
+        search.typeText("\n") // the keyboard goes
+
+        try tap(app.buttons["Favorite 01C More Drive"], until: app.buttons.matching(
+            NSPredicate(format: "label == 'Favorite 01C More Drive' AND selected == YES")
+        ).firstMatch)
+        settled(app.buttons["Favorites"]).tap()
+        XCTAssert(first.waitForNonExistence(timeout: 20))
+        keepPicture("presets-favorites")
+        settled(app.buttons["All"]).tap()
+
+        // A question comes first, and nothing is written if the answer is no.
+        try tap(find(app.buttons["Delete…"]), until: row("Delete 01B Bypassed"))
+        let keep = app.alerts.buttons["Keep it"]
+        try tap(row("Delete 01B Bypassed"), until: keep)
+        keepPicture("presets-delete")
+        settled(keep).tap()
+        XCTAssert(keep.waitForNonExistence(timeout: 20))
+        var now = try await slots()
+        XCTAssertEqual(now, before)
+        try tap(row("Delete 01B Bypassed"), until: keep)
+        settled(app.alerts.buttons["Delete"]).tap()
+        for _ in 0..<60 where try await slots() == before { try await Task.sleep(for: .milliseconds(500)) }
+        now = try await slots()
+        XCTAssertEqual(now.indices.filter { now[$0] != before[$0] }, [1])
+        settled(app.buttons["Done"]).tap()
+
+        try tap(find(app.buttons["Move…"]), until: row("Move 01C More Drive"))
+        try tap(row("Move 01C More Drive"), until: row("To 01D Snapshots"))
+        try tap(row("To 01D Snapshots"), until: app.alerts.buttons["Move"])
+        keepPicture("presets-move")
+        settled(app.alerts.buttons["Move"]).tap()
+        // One slot is written after the other.
+        let moved = ["Snapshots", "More Drive"]
+        for _ in 0..<60 where try await slots()[2...3].map(\.name) != moved { try await Task.sleep(for: .milliseconds(500)) }
+        now = try await slots()
+        XCTAssertEqual(now[2...3].map(\.name), moved)
+        settled(app.buttons["Done"]).tap()
+
+        try tap(find(row("01D More Drive")), until: app.buttons["Next preset"])
+        XCTAssertFalse(app.buttons["Move…"].exists)
     }
 }

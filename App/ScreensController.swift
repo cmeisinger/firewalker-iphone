@@ -1,3 +1,4 @@
+import SwiftUI
 import UIKit
 import WebKit
 
@@ -15,6 +16,9 @@ final class ScreensController: UIViewController {
     private let screens: Screens
     private var links: LiveLinks!
     private var web: WKWebView!
+    /// The start page and the list of offline changes, over the page's own.
+    private let pages: PagesModel
+    private var cover: UIHostingController<PagesView>!
     private var watching: NSKeyValueObservation?
     private var downloaded: URL?
     private var copying: Task<Void, Never>?
@@ -29,6 +33,7 @@ final class ScreensController: UIViewController {
         self.copy = copy
         self.edits = edits
         screens = Screens(address: address, copy: copy)
+        pages = PagesModel(address: address.shown)
         updateCopy = { (try? await Copier(address).update()) != nil }
         super.init(nibName: nil, bundle: nil)
     }
@@ -56,12 +61,54 @@ final class ScreensController: UIViewController {
         #if DEBUG
             web.isInspectable = true
         #endif
-        view = web
+        view = UIView()
+        view.backgroundColor = UIColor(named: "Ground")
+        fill(with: web)
+        addCover()
         // Each palette has its own background, and the clock has to be readable on it.
         watching = web.observe(\.themeColor) { [weak self] _, _ in
             Task { @MainActor in self?.setNeedsStatusBarAppearanceUpdate() }
         }
         web.load(URLRequest(url: Screens.start))
+    }
+
+    private func fill(with page: UIView) {
+        page.frame = view.bounds
+        page.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(page)
+    }
+
+    private func addCover() {
+        pages.onAction = { [weak self] in self?.tellPage("firewalkerStart", [$0.rawValue]) }
+        pages.onSending = { [weak self] in self?.tellPage("firewalkerSending", [$0, $1.rawValue, $2, $3]) }
+        pages.onPresets = { [weak self] in self?.tellPage("firewalkerPresets", [$0.rawValue, $1, $2]) }
+        pages.onChoose = { [weak self] in self?.onChoose() }
+        cover = UIHostingController(rootView: PagesView(model: pages))
+        addChild(cover)
+        fill(with: cover.view)
+        cover.didMove(toParent: self)
+        cover.view.isHidden = true
+    }
+
+    /// Call one of the bridge's functions.
+    private func tellPage(_ function: String, _ values: [Any]) {
+        guard let data = try? JSONSerialization.data(withJSONObject: values) else { return }
+        web.evaluateJavaScript("\(function)?.(...\(String(decoding: data, as: UTF8.self))); null")
+    }
+
+    /// Show the page that is on now, or get out of the way of one that the app does not draw.
+    private func show(_ start: StartState, _ sending: SendingState?, _ presets: PresetsState?) {
+        let isOther = (pages.sending == nil) != (sending == nil) || (pages.presets == nil) != (presets == nil)
+        pages.state = start
+        pages.sending = sending
+        pages.presets = presets
+        let isHidden = !start.isShown && sending == nil && presets == nil
+        guard isOther || cover.view.isHidden != isHidden else { return }
+        cover.view.isHidden = isHidden
+        // What is covered must not be read aloud.
+        web.accessibilityElementsHidden = !isHidden
+        setNeedsStatusBarAppearanceUpdate()
+        UIAccessibility.post(notification: .screenChanged, argument: nil)
     }
 
     private static func parsed(_ json: String?) -> String { json.map { "JSON.parse(\(quoted($0)))" } ?? "null" }
@@ -91,20 +138,15 @@ final class ScreensController: UIViewController {
     }
 
     override var preferredStatusBarStyle: UIStatusBarStyle {
+        if cover?.view.isHidden == false { return .lightContent }
         var brightness: CGFloat = 0
         web?.themeColor?.getWhite(&brightness, alpha: nil)
         return brightness > 0.5 ? .darkContent : .lightContent
     }
 
-    /// What the bridge says on the start page.
+    /// What the bridge has to know.
     private func about() -> String {
-        var notes: [String] = []
-        let validity = Validity.inWords(Validity.end)
-        if let validity { notes.append(validity.words) }
-        let about: [String: Any] = [
-            "address": address.shown, "notes": notes, "isUrgent": validity?.isUrgent ?? false,
-            "isOffline": copy != nil,
-        ]
+        let about: [String: Any] = ["address": address.shown, "isOffline": copy != nil]
         let json = try! JSONSerialization.data(withJSONObject: about)
         return "window.firewalkerApp = \(String(decoding: json, as: UTF8.self));"
     }
@@ -158,7 +200,9 @@ final class ScreensController: UIViewController {
         case "close": links.close(id)
         case "awake": UIApplication.shared.isIdleTimerDisabled = message["on"] as? Bool ?? false
         case "choose": onChoose()
-        case "about" where presentedViewController == nil: present(AboutView.controller(), animated: true)
+        case "pages": show(
+            .fromPage(message["start"]) ?? StartState(), .fromPage(message["sending"]), .fromPage(message["presets"])
+        )
         case "leave": onLeave()
         default: break
         }
@@ -228,6 +272,7 @@ extension ScreensController: WKNavigationDelegate, WKUIDelegate {
 
     func webViewWebContentProcessDidTerminate(_ web: WKWebView) {
         links.closeAll()
+        show(StartState(), nil, nil)
         web.load(URLRequest(url: Screens.start))
     }
 }
