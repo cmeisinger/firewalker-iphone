@@ -6,15 +6,19 @@ final class Connecting: ObservableObject {
     @Published var typed: String
     @Published var words = "Looking for your Pi…"
     @Published var isLooking = true
+    /// What can be looked at without the Pi.
+    let copy: OfflineCopy?
+    var onOffline: (OfflineCopy) -> Void = { _ in }
     private let places: [PiAddress]
     private let found: (PiAddress) -> Void
     private var search: Task<Void, Never>?
 
     /// With `byHand`, nothing is looked for until somebody says where.
-    init(last: PiAddress?, byHand: Bool, found: @escaping (PiAddress) -> Void) {
+    init(last: PiAddress?, byHand: Bool, copy: OfflineCopy?, found: @escaping (PiAddress) -> Void) {
         typed = last?.shown ?? "firewalker.local"
         places = ([last].compactMap { $0 } + Finder.usual).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
         self.found = found
+        self.copy = copy
         if byHand {
             isLooking = false
             words = "Type the address you open Firewalker at."
@@ -33,6 +37,18 @@ final class Connecting: ObservableObject {
     }
 
     func stop() { search?.cancel() }
+
+    func openCopy() {
+        guard let copy else { return }
+        stop()
+        onOffline(copy)
+    }
+
+    /// What is in the copy.
+    static func inWords(_ copy: OfflineCopy) -> String {
+        guard let day = copy.about.backedUp else { return "Example presets, as your Pi had none of yours to give yet." }
+        return "Your presets, as backed up on \(day.formatted(date: .abbreviated, time: .omitted))."
+    }
 
     /// Goes on until it is found, as the phone may still be joining the Wi-Fi, or asking whether the app may look.
     private func look(in places: [PiAddress]) {
@@ -91,6 +107,15 @@ struct ConnectView: View {
                     Text("Connect").bold().frame(maxWidth: .infinity, minHeight: 36)
                 }
                 .buttonStyle(.borderedProminent)
+                if let copy = connecting.copy {
+                    VStack(spacing: 8) {
+                        Button(action: connecting.openCopy) {
+                            Text("Open offline copy").bold().frame(maxWidth: .infinity, minHeight: 36)
+                        }
+                        .buttonStyle(.bordered)
+                        Text(Connecting.inWords(copy)).font(.subheadline).foregroundStyle(.secondary)
+                    }
+                }
                 if let validity = Validity.inWords(Validity.end) {
                     Text(validity.words).font(.subheadline).foregroundStyle(validity.isUrgent ? .primary : .secondary)
                 }

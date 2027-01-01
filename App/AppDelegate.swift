@@ -33,20 +33,36 @@ final class RootController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = UIColor(named: "Ground")
+        #if DEBUG
+            if ProcessInfo.processInfo.environment["FIREWALKER_FORGET_COPY"] != nil {
+                try? FileManager.default.removeItem(at: OfflineCopy.home)
+            }
+        #endif
         connect(byHand: false)
     }
 
     override var childForStatusBarStyle: UIViewController? { shown }
 
     private func connect(byHand: Bool) {
-        let connecting = Connecting(last: last, byHand: byHand) { [weak self] address in self?.open(address) }
+        let connecting = Connecting(last: last, byHand: byHand, copy: OfflineCopy()) { [weak self] address in self?.open(address) }
+        connecting.onOffline = { [weak self] copy in self?.open(copy) }
         show(ConnectController(connecting))
     }
 
     private func open(_ address: PiAddress) {
         UserDefaults.standard.set(address.url.absoluteString, forKey: Self.kept)
-        let screens = ScreensController(address: address)
+        open(ScreensController(address: address))
+    }
+
+    private func open(_ copy: OfflineCopy) {
+        // The address is only for show. Nothing is asked for there.
+        guard let address = PiAddress(copy.about.address.absoluteString) else { return }
+        open(ScreensController(address: address, copy: copy))
+    }
+
+    private func open(_ screens: ScreensController) {
         screens.onChoose = { [weak self] in self?.connect(byHand: true) }
+        screens.onLeave = { [weak self] in self?.connect(byHand: false) }
         screens.onNeedsFiles = { [weak self] in self?.connect(byHand: false) }
         show(screens)
     }

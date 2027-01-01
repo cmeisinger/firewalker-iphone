@@ -111,4 +111,55 @@ final class LiveTests: XCTestCase {
         change.tap()
         _ = find(app.staticTexts["Type the address you open Firewalker at."])
     }
+
+    /// Have the server make a backup, as the Pi does by itself each day.
+    private func backUp(_ address: String) async throws {
+        let link = URLSession.shared.webSocketTask(with: try XCTUnwrap(URL(string: "ws://\(address)/live")))
+        link.resume()
+        defer { link.cancel() }
+        try await link.send(.string(#"{"type": "back_up"}"#))
+        var request = URLRequest(url: try XCTUnwrap(URL(string: "http://\(address)/own-presets")))
+        request.setValue("1", forHTTPHeaderField: "X-Firewalker")
+        for _ in 0..<60 {
+            let (data, _) = try await URLSession.shared.data(for: request)
+            if data.count > 100 { return }
+            try await Task.sleep(for: .milliseconds(500))
+        }
+        XCTFail("no backup was made")
+    }
+
+    /// The app is opened with the Pi there, and then again without it.
+    @MainActor
+    func testTheCopyOpensWithoutThePi() async throws {
+        let address = try told("PI_WITH_PRESETS")
+        try await backUp(address)
+        app.launchEnvironment["FIREWALKER_FORGET_COPY"] = "1"
+        open(address)
+        app.launchEnvironment["FIREWALKER_FORGET_COPY"] = nil
+        let copy = app.buttons["Open offline copy"]
+        // Nothing on screen says when the copy is done. A slow computer gets more time.
+        for seconds in [10, 30, 90] {
+            _ = find(app.buttons["Connected to \(address). Change"], 90)
+            try await Task.sleep(for: .seconds(seconds))
+            app.terminate()
+            open("127.0.0.1:9") // nobody is there
+            if copy.waitForExistence(timeout: 10) { break }
+            app.terminate()
+            open(address)
+        }
+        _ = find(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Your presets, as backed up on'")).firstMatch)
+        keepPicture("offline-choice")
+        copy.tap()
+        // The preset's name is a button in the page.
+        let anything = app.webViews.descendants(matching: .any)
+        _ = find(anything.matching(NSPredicate(format: "label CONTAINS 'Offline: your copy from'")).firstMatch)
+        _ = find(anything.matching(NSPredicate(format: "label CONTAINS 'Full Rig'")).firstMatch)
+        keepPicture("offline-live")
+        find(app.buttons["Menu"]).tap()
+        find(app.links["Presets"]).tap()
+        _ = find(anything.matching(NSPredicate(format: "label CONTAINS 'More Drive'")).firstMatch)
+        keepPicture("offline-presets")
+        find(app.buttons["Start page"].firstMatch).tap()
+        _ = find(copy)
+    }
 }

@@ -4,7 +4,7 @@ import WebKit
 /// Answers what the screens ask for, by asking the Pi.
 ///
 /// The screens themselves are the Pi's own too, as those of another version may not fit it: the ones of 1.2.2 and
-/// the ones after it do not go together.
+/// the ones after it do not go together. With a copy, all answers are from there, and the Pi is not asked.
 @MainActor
 final class Screens: NSObject, WKURLSchemeHandler {
     nonisolated static let scheme = "firewalker"
@@ -21,6 +21,7 @@ final class Screens: NSObject, WKURLSchemeHandler {
     private static let passedOn = ["Content-Type", "Content-Disposition", "Cache-Control"]
 
     private let address: PiAddress
+    private let copy: OfflineCopy?
     private let session: URLSession
     /// Whether the page that is open came with the app. All of its files are then from there.
     private var isOurs = false
@@ -28,8 +29,9 @@ final class Screens: NSObject, WKURLSchemeHandler {
     /// Called when the Pi turns out to have no list of amps and effects.
     var onNeedsFiles: () -> Void = {}
 
-    init(address: PiAddress) {
+    init(address: PiAddress, copy: OfflineCopy? = nil) {
         self.address = address
+        self.copy = copy
         let settings = URLSessionConfiguration.default
         settings.httpCookieStorage = nil
         settings.httpShouldSetCookies = false
@@ -62,6 +64,12 @@ final class Screens: NSObject, WKURLSchemeHandler {
 
     private func answer(_ request: URLRequest) async -> Result<(HTTPURLResponse, Data), Error> {
         guard let url = request.url else { return .failure(URLError(.badURL)) }
+        if let copy {
+            guard request.httpMethod == "GET", let (data, type) = copy.file(url.path()) else {
+                return .failure(URLError(.notConnectedToInternet))
+            }
+            return .success((Self.response(url, 200, ["Content-Type": type, "Cache-Control": "no-cache"]), data))
+        }
         if url.path() == "/" {
             let theirs = await askPi(request, url)
             isOurs = (try? theirs.get().0.statusCode) != 200

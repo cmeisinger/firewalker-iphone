@@ -5,7 +5,7 @@
 
 (() => {
   const tell = (message) => webkit.messageHandlers.firewalker.postMessage(message);
-  const { address, notes, isUrgent } = window.firewalkerApp;
+  const { address, notes, isUrgent, isOffline } = window.firewalkerApp;
   tell({ type: "start" }); // whatever was open belongs to a page that is gone
 
   /* The live link. A page from inside the app cannot open one to the Pi, so the app does. */
@@ -87,6 +87,24 @@
     },
   });
   document.addEventListener("visibilitychange", () => { if (document.hidden) letGo(); });
+
+  /* With the copy that the app keeps, the page goes right to its own offline mode, once it has all for it. Leaving that
+     leads to the app's search for the Pi, as the start page could not reach it. */
+
+  if (isOffline) {
+    document.addEventListener("DOMContentLoaded", () => {
+      const goOffline = document.getElementById("go-offline");
+      const go = () => { if (!goOffline.disabled) { ready.disconnect(); goOffline.click(); } };
+      const ready = new MutationObserver(go);
+      ready.observe(goOffline, { attributes: true, attributeFilter: ["disabled"] });
+      go();
+    });
+    document.addEventListener("click", (event) => {
+      if (!event.target.closest?.("#leave-offline, #to-start")) return;
+      event.stopPropagation();
+      tell({ type: "leave" });
+    }, true);
+  }
 
   /* On the start page: which Pi this is, and a way to choose another. */
 

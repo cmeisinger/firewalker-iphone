@@ -18,7 +18,7 @@ git -C "$work/firewalker" fetch -q "$clone" "$commit" 2>/dev/null || true
 git -C "$work/firewalker" checkout -q "$commit"
 
 # The server and the app have nothing to do with each other, so they are built side by side.
-(cd "$work/firewalker" && CARGO_TARGET_DIR="$work/server" cargo build --locked --quiet) &
+(cd "$work/firewalker" && CARGO_TARGET_DIR="$work/server" cargo build --locked --quiet --bins --example pretend_xl) &
 building=$!
 xcodebuild build-for-testing -project Firewalker.xcodeproj -scheme Firewalker \
     -destination "generic/platform=iOS Simulator" -derivedDataPath "$work/derived" -quiet
@@ -36,9 +36,9 @@ found.sort(key=lambda each: [int(n) for n in each[0].split("iOS-")[1].split("-")
 print(found[-1][1])' "$1"
 }
 
-# Test on one kind of device, with two pretend pedals of its own: a test would notice what another one plays.
+# Test on one kind of device, with three pretend pedals of its own: a test would notice what another one plays.
 try_on() (
-    kind=$1 open_at=127.0.0.1:$2 closed_at=$ip:$3
+    kind=$1 open_at=127.0.0.1:$2 closed_at=$ip:$3 full_at=127.0.0.1:$4
     # The server keeps its passcode beside itself. In a new folder it makes a new one, so the app has to ask again.
     # It is inside the clone, where the server finds the practice set that stands in for Line 6's files.
     pi=$work/firewalker/target/$kind-pi
@@ -50,9 +50,13 @@ try_on() (
     open=$!
     "$server" --simulate --listen "$closed_at" >"$work/$kind-passcode.log" 2>&1 &
     closed=$!
-    trap 'kill $open $closed 2>/dev/null || true' EXIT
+    # This one has presets, and can back them up.
+    "$work/server/debug/examples/pretend_xl" "$4" >"$work/$kind-presets.log" 2>&1 &
+    full=$!
+    trap 'kill $open $closed $full 2>/dev/null || true' EXIT
     tries=0
-    until curl -fs "http://$open_at/build" >/dev/null && curl -fs "http://$closed_at/build" >/dev/null; do
+    until curl -fs "http://$open_at/build" >/dev/null && curl -fs "http://$closed_at/build" >/dev/null &&
+        curl -fs -H "X-Firewalker: 1" "http://$full_at/presets/0" >/dev/null; do
         tries=$((tries + 1))
         if [ $tries -gt 60 ]; then cat "$work/$kind-open.log"; echo "$kind: no pretend pedal"; exit 1; fi
         sleep 0.5
@@ -64,7 +68,7 @@ try_on() (
     # A device that is still starting is slow, and the first test would pay for that.
     xcrun simctl bootstatus "$device" -b >/dev/null
     passed=0
-    TEST_RUNNER_PI="$open_at" TEST_RUNNER_PI_WITH_PASSCODE="$closed_at" TEST_RUNNER_PASSCODE="$passcode" \
+    TEST_RUNNER_PI="$open_at" TEST_RUNNER_PI_WITH_PRESETS="$full_at" TEST_RUNNER_PI_WITH_PASSCODE="$closed_at" TEST_RUNNER_PASSCODE="$passcode" \
         xcodebuild test-without-building -project Firewalker.xcodeproj -scheme Firewalker -destination "id=$device" \
         -derivedDataPath "$work/derived" -resultBundlePath "$result" -quiet >"$work/$kind.log" 2>&1 || passed=$?
     if [ $passed -eq 0 ]; then echo "$kind: all tests passed"; exit 0; fi
@@ -77,9 +81,9 @@ try_on() (
 running=
 port=8191
 for kind in $kinds; do
-    try_on "$kind" $port $((port + 1)) &
+    try_on "$kind" $port $((port + 1)) $((port + 2)) &
     running="$running $!"
-    port=$((port + 2))
+    port=$((port + 3))
 done
 failed=0
 for each in $running; do wait "$each" || failed=1; done
