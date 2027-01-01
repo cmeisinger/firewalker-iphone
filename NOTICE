@@ -1,0 +1,10 @@
+Firewalker for iPhone
+Copyright 2026 Chris Meisinger
+
+Licensed under the Apache License, Version 2.0. The full text is in LICENSE.
+
+Web/screens/ is copied from Firewalker, https://github.com/cmeisinger/firewalker, under the same license.
+Web/screens/from.json says from which commit.
+
+Not made, endorsed or supported by Line 6 or Yamaha Guitar Group. Names of products belong to their owners.
+Nothing of Line 6's is in this project or in the app: what the app shows of it comes from your own Raspberry Pi.

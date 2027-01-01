@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 200">
+  <!-- A microphone of no make in particular, for those that have no photo. -->
+  <g transform="rotate(40 120 100)">
+    <path fill="#3a4048" d="M100 84H140L131 184A6 6 0 0 1 125 190H115A6 6 0 0 1 109 184Z"/>
+    <path fill="#6b737d" d="M96 72H144V86H96Z"/>
+    <circle cx="120" cy="46" r="32" fill="#aab2bb"/>
+    <path fill="none" stroke="#6b737d" stroke-width="3" d="M90 36H150M88 48H152M91 60H149M106 17V75M120 14V78M134 17V75"/>
+    <rect x="115" y="100" width="10" height="20" rx="4" fill="#14171b"/>
+  </g>
+</svg>

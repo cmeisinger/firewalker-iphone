@@ -5,7 +5,7 @@ session. Written on December 31, 2026. Update it when something here stops being
 
 ## The goal
 
-An iPhone app for [Firewalker](https://github.com/cmeisinger/firewalker), a Rust service on a Raspberry Pi that controls
+An iPhone and iPad app for [Firewalker](https://github.com/cmeisinger/firewalker), a Rust service on a Raspberry Pi that controls
 a Line 6 HX Stomp XL.
 
 - **Near the Pi:** control the pedal live.
@@ -14,42 +14,44 @@ a Line 6 HX Stomp XL.
 
 ## Where it stands
 
-**Work is paused.** The owner stopped it on December 31, 2026, at 17:25 US Central. Ask before you go on with the app,
-the owner's Mac or the phone. This write-up was asked for after that, and changed nothing in the app.
+**Step 1, the live app, is done.** The owner used it on an iPhone with the real Pi and pedal on December 31, 2026. Step 2,
+the offline copy, comes next, when the owner says so.
 
 | What | State |
 |---|---|
-| Step 1, the live app | Written, in [pull request 1](https://github.com/cmeisinger/firewalker-iphone/pull/1), branch `claude/project-thread-4oxrj2`. Not merged |
-| Does it compile? | Yes, for the simulator, with Xcode 26.6 on GitHub |
-| Do the tests pass? | **No.** `LiveTests.testPlayingLive` fails, and the cause is not known. The test run lists no other failure |
-| `install.sh` | Never run |
-| On a real iPhone, a real Pi or a real pedal | Never tried |
+| Step 1, the live app | Done, and merged with [pull request 1](https://github.com/cmeisinger/firewalker-iphone/pull/1) |
+| Does it compile? | Yes, for the simulator, with Xcode 26.6 on GitHub and 27.3 on the owner's Mac |
+| Do the tests pass? | On the owner's Mac yes, all of them, on a simulated iPhone 17 and iPad (A16) with iOS 27.3, on December 31, 2026. GitHub runs them for every pull request |
+| iPad | The owner wants the app to work there as well as on an iPhone. The screens fit, upright and on its side. Not tried on an iPad: saving a preset as a file, and a split screen |
+| `install.sh` | Put the app on an iPhone 16e on December 31, 2026. iOS opens that copy until January 7, 2027 |
+| On a real iPhone, with a real Pi | It connected on December 31, 2026, after the owner typed the Pi's name. That Pi is not called `firewalker.local`, so the app did not find it by itself. The owner says that these work: snapshots, presets and blocks on the real pedal, coming back after a lock, the phone on its side, and the tuner with the sound back afterwards. Not tried: saving or deleting presets from the app, and a real iPad |
 | Steps 2 to 5, offline and sync | Not started. Only the design below exists |
-| Changes in Firewalker's server | None made, and none approved |
-| `main` | The default branch. Until pull request 1 is merged, it holds only the license and these notes. The app, the README and the tools are on the branch above |
-| The owner's Mac | Apple silicon, macOS 27. The owner says Xcode is installed. Not checked: Xcode's first launch, an Apple ID in Xcode, a connected iPhone. A first check was cut off within seconds, so a partial `firewalker-iphone` folder may be there |
+| Changes in Firewalker's server | None in the app on the Pi, and none approved. The [test server](#a-pretend-pedal-for-sync) is merged in Firewalker's repository, and is not part of that app |
+| `main` | The default branch, with the app |
+| The owner's Mac | Apple silicon, macOS 27, Xcode 27.3 with its license accepted and an iOS 27.3 simulator. Git over SSH and `gh` work. Rust is there, and `tools/test.sh` runs. An iPhone 16e with iOS 27.2 is paired. Xcode has the owner's Apple ID, and the iPhone has Developer Mode on |
 
-### The failing test
+### The tests that failed
 
-- [This run](https://github.com/cmeisinger/firewalker-iphone/actions/runs/53054813192) tested commit `392222c`, the last
-  one that changed the app. An [earlier run](https://github.com/cmeisinger/firewalker-iphone/actions/runs/53054394249), of
-  `0f9e67d`, also failed `testAnotherPi`.
-- `testPlayingLive` opens the app, reads the start page, taps Continue, taps a snapshot, asks the server whether the
-  snapshot changed, sends the app away, brings it back and taps another snapshot. The log does not say which of these
-  failed, as `tools/test.sh` runs `xcodebuild` with `-quiet`.
-- The run's artifact, `result`, does say it, and has screenshots. Download it, and open `result.xcresult` in Xcode. GitHub
-  deletes it after 7 days. After that, run the test again.
-- The compiler also warns that `testPlayingLive` calls main actor methods from outside that actor. The test class or the
-  test may need `@MainActor`. Whether that has to do with the failure is not known.
+All of it was in the tests, not in the app:
 
-### What to do next, once the owner says so
+- `testPlayingLive` is `async`, so it ran off the main thread, and Xcode refuses to launch an app from there. It is on the
+  main actor now. After that it looked for the snapshots as buttons. They stay pressed, so iOS takes them for switches.
+- `testAnotherPi` failed in some runs, as the app got no answer at the typed address in the 20 seconds that the test
+  waited. It was the first test on a device that was still starting. A slow computer is the likely cause, not a proven
+  one. `tools/test.sh` now waits for the device first, and the test waits longer. On GitHub it also tapped Change the
+  moment the page came up, and missed, as the page still moved. It waits for the pedal's status first now.
+- `testThePasscodeIsAskedForOnce` failed when it ran again on the same simulator, as the app still had the key. Each run
+  now has servers with a new passcode.
 
-1. Find out why `testPlayingLive` fails, fix it, and get pull request 1 green.
-2. On the Mac, check Xcode, the Apple ID and the connected iPhone. Then run `./install.sh`. The
-   [README](../README.md#put-it-on-your-phone) has the steps that only the owner can do.
-3. Play a session with the app instead of Safari. That is what "done" means for step 1.
-4. Merge pull request 1 when the owner says so.
-5. Go on with step 2 below.
+`tools/test.sh` tests on an iPhone and an iPad side by side, and prints why a test failed. On GitHub each has a job of its
+own. Screenshots and a recording are in the run's artifacts for 7 days. Open the `.xcresult` in Xcode.
+
+### What to do next
+
+1. Go on with step 2 [below](#the-plan), when the owner says so. The [test server](#a-pretend-pedal-for-sync) has presets for
+   it.
+2. Try the app on a real iPad.
+3. Run `./install.sh` again before January 7, 2027.
 
 ## Decisions
 
@@ -230,25 +232,31 @@ None of this is approved. Agree on each with the owner first, and then with Fire
 
 ### A pretend pedal for sync
 
-**Proposed, not approved, and nothing of it is built.** Firewalker's own session made this plan on December 31, 2026, by
-reading `e771e1b`. The main claims were checked against the code from here. The owner gives the go-ahead for each part in
-Firewalker's own session.
+**Part A is built. B and C are proposed, not approved.** The owner approved A in Firewalker's own session on December 31,
+2026, and it is in Firewalker's `main` since `4f4d9cd`. That session made this plan by reading `e771e1b`, and the main
+claims were checked against the code from here.
+
+Start it in a clone of Firewalker with `cargo run --locked --example pretend_xl`, or with `-- 9000` for another port. It
+is at `http://127.0.0.1:8089`, for the same computer only and without a passcode, so a simulator can use it and a real
+iPhone cannot. Wait until `GET /presets/0` gives 200, as the pedal is found later than the page. It has presets in 01A to
+01D and 03B, and forgets every change when it stops. It was tried on the owner's Mac: `/setlist` gives 128 slots, five of
+them filled. The app was not tried with it. Keep `--simulate` for the tuner, tracks, Wi-Fi and updates.
 
 With `--simulate`, `/presets/{index}` gives 409, `/setlist` gives a `problem`, and import is refused. Leave that as it is.
 Firewalker's tests have a better one in `tests/fake/mod.rs`: a pretend HX Stomp XL at the end of a pretend USB cable. The
 real driver code runs against it, with import and export, sample presets that are public already, and the practice set in
-`sample-data` in place of Line 6's files. Only Rust tests can start and steer it so far.
+`sample-data` in place of Line 6's files. Part A starts it for other programs. Only Rust tests can steer it so far.
 
 | Part, in `firewalker` | What it adds | Lines, a guess | When |
 |---|---|---|---|
-| A. Test server | A separate program that serves the pretend XL on 127.0.0.1 | 200 to 300 | When step 2 starts |
+| A. Test server | A separate program that serves the pretend XL on 127.0.0.1 | | Done |
 | B. Controls | Scenes such as a slot changed on the pedal, no blank slot, a pulled cable, a phone cut off, a restart | 250 to 400 | When sync work starts |
 | C. Safe store | Point 4 above | 500 to 800 | After A and B, and before the phone syncs |
 
 - A and B must never be in the app that runs on the Pi. C is the only part that changes that app, and needs its own plan.
 - Do not build the phone's sync on today's import. It has no base and no id, so the work would be lost.
-- `tools/test.sh` builds the server from the commit in `Web/screens/from.json`. The screens have to move to a commit with
-  the test server before the app's tests can use it.
+- `tools/test.sh` builds the server from the commit in `Web/screens/from.json`. The screens have to move to `4f4d9cd`
+  or later before the app's tests can use the test server. Nothing in `src/` or `web/` changed from `e771e1b` to that.
 - C can share much of `src/pedal/restoring.rs`. Its stricter check needs new work: `elsewhere` in `src/edits.rs` compares
   other snapshots, but skips those that never played and, for knobs, the one that played when the preset was saved.
 - C should answer with the fingerprint of what it read back, not of what was sent, as a real pedal may rewrite parts.
@@ -256,18 +264,18 @@ real driver code runs against it, with import and export, sample presets that ar
   or where a real one keeps the knobs that snapshots move. Before C goes on the Pi, try it on the real pedal: in a blank
   slot, after a full backup, and with the owner's yes for that run.
 
-For the owner to decide, when the work starts. Both sessions recommend yes to each:
+For the owner to decide, when that work starts. Both sessions recommend yes to each:
 
-1. Use the pretend XL as a separate test server, and leave `--simulate` alone?
-2. Build the safe store before any sync from the phone?
-3. If the slot changed since the phone copied it, always refuse and ask?
-4. Keep the ids of sent edits across a restart of the server?
+1. Build the safe store before any sync from the phone?
+2. If the slot changed since the phone copied it, always refuse and ask?
+3. Keep the ids of sent edits across a restart of the server?
 
 ## Open points
 
 - Can stored bytes be changed on a real pedal without a sound? Nobody knows yet.
 - Is one tap to sync right for the owner?
-- Does iOS allow plain HTTP to the Pi, by name and by IP address, on a real phone? The simulator does not prove it.
+- Should the app find a Pi with another name by itself? The server would have to announce itself in the network, which is a
+  change there. Until then its name has to be typed once, and the app keeps it.
 - If the app's 7 days end away from the Mac, it cannot be opened until it is installed again. A paid Apple membership would
   avoid that.
 - The App Store may refuse an app that mostly shows web screens. This matters only if the owner wants to go there.

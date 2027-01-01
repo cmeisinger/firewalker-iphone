@@ -1,0 +1,107 @@
+import SwiftUI
+
+/// Looks for the Pi, and asks for its address if it is not where it usually is.
+@MainActor
+final class Connecting: ObservableObject {
+    @Published var typed: String
+    @Published var words = "Looking for your Pi…"
+    @Published var isLooking = true
+    private let places: [PiAddress]
+    private let found: (PiAddress) -> Void
+    private var search: Task<Void, Never>?
+
+    /// With `byHand`, nothing is looked for until somebody says where.
+    init(last: PiAddress?, byHand: Bool, found: @escaping (PiAddress) -> Void) {
+        typed = last?.shown ?? "firewalker.local"
+        places = ([last].compactMap { $0 } + Finder.usual).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+        self.found = found
+        if byHand {
+            isLooking = false
+            words = "Type the address you open Firewalker at."
+        } else {
+            look(in: places)
+        }
+    }
+
+    /// Look at the address that was typed.
+    func connect() {
+        guard let address = PiAddress(typed) else {
+            words = "That is not an address. It looks like firewalker.local or 192.168.1.20."
+            return
+        }
+        look(in: [address])
+    }
+
+    func stop() { search?.cancel() }
+
+    /// Goes on until it is found, as the phone may still be joining the Wi-Fi, or asking whether the app may look.
+    private func look(in places: [PiAddress]) {
+        search?.cancel()
+        isLooking = true
+        words = "Looking for your Pi…"
+        search = Task {
+            var tries = 0
+            while !Task.isCancelled {
+                let answer = await Finder.first(of: places)
+                if Task.isCancelled { return }
+                switch answer {
+                case let (address, .ready)?: return found(address)
+                case (_, .needsFiles)?:
+                    words = "Your Pi is there, but it still needs Line 6's files. Open its address in a browser on the "
+                        + "computer that has HX Edit. This goes on by itself after that."
+                default:
+                    tries += 1
+                    if tries > 1 {
+                        let device = UIDevice.current.model // iPhone or iPad
+                        words = "Your Pi does not answer. Check that it is on, and that this \(device) is on the same Wi-Fi. "
+                            + "In the \(device)'s Settings, under Apps, Firewalker, Local Network has to be on."
+                    }
+                }
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
+    }
+}
+
+struct ConnectView: View {
+    @ObservedObject var connecting: Connecting
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 20) {
+                Image("Flame").resizable().scaledToFit().frame(width: 140, height: 140).clipShape(.rect(cornerRadius: 24))
+                    .accessibilityHidden(true)
+                Text("Firewalker").font(.largeTitle.bold())
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    if connecting.isLooking { ProgressView() }
+                    Text(connecting.words).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding()
+                .background(.quaternary, in: .rect(cornerRadius: 16))
+                TextField("Address of your Pi", text: $connecting.typed)
+                    .keyboardType(.URL)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.go)
+                    .onSubmit(connecting.connect)
+                    .padding(.horizontal)
+                    .frame(minHeight: 48)
+                    .background(.quaternary, in: .rect(cornerRadius: 12))
+                Button(action: connecting.connect) {
+                    Text("Connect").bold().frame(maxWidth: .infinity, minHeight: 36)
+                }
+                .buttonStyle(.borderedProminent)
+                if let validity = Validity.inWords(Validity.end) {
+                    Text(validity.words).font(.subheadline).foregroundStyle(validity.isUrgent ? .primary : .secondary)
+                }
+            }
+            .padding(20)
+            .frame(maxWidth: 420)
+            .frame(maxWidth: .infinity)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .background(Color("Ground"))
+        .tint(Color("Flames"))
+        .environment(\.colorScheme, .dark)
+    }
+}

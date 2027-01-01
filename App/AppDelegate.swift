@@ -1,0 +1,90 @@
+import SwiftUI
+import UIKit
+
+@main
+final class AppDelegate: UIResponder, UIApplicationDelegate {}
+
+final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+    var window: UIWindow?
+
+    func scene(_ scene: UIScene, willConnectTo _: UISceneSession, options _: UIScene.ConnectionOptions) {
+        guard let scene = scene as? UIWindowScene else { return }
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = RootController()
+        window.makeKeyAndVisible()
+        self.window = window
+    }
+}
+
+/// Shows either the search for the Pi or, once it is found, Firewalker's screens.
+@MainActor
+final class RootController: UIViewController {
+    private static let kept = "address"
+    private var shown: UIViewController?
+
+    /// Where the Pi was the last time.
+    private var last: PiAddress? {
+        #if DEBUG
+            if let told = ProcessInfo.processInfo.environment["FIREWALKER_ADDRESS"] { return PiAddress(told) }
+        #endif
+        return UserDefaults.standard.string(forKey: Self.kept).flatMap(PiAddress.init)
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = UIColor(named: "Ground")
+        connect(byHand: false)
+    }
+
+    override var childForStatusBarStyle: UIViewController? { shown }
+
+    private func connect(byHand: Bool) {
+        let connecting = Connecting(last: last, byHand: byHand) { [weak self] address in self?.open(address) }
+        show(ConnectController(connecting))
+    }
+
+    private func open(_ address: PiAddress) {
+        UserDefaults.standard.set(address.url.absoluteString, forKey: Self.kept)
+        let screens = ScreensController(address: address)
+        screens.onChoose = { [weak self] in self?.connect(byHand: true) }
+        screens.onNeedsFiles = { [weak self] in self?.connect(byHand: false) }
+        show(screens)
+    }
+
+    private func show(_ next: UIViewController) {
+        if let shown {
+            (shown as? ScreensController)?.finish()
+            shown.dismiss(animated: false)
+            shown.willMove(toParent: nil)
+            shown.view.removeFromSuperview()
+            shown.removeFromParent()
+        }
+        addChild(next)
+        next.view.frame = view.bounds
+        next.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(next.view)
+        next.didMove(toParent: self)
+        shown = next
+        setNeedsStatusBarAppearanceUpdate()
+    }
+}
+
+/// The search for the Pi, always in dark colors, as the start page is.
+private final class ConnectController: UIHostingController<ConnectView> {
+    private let connecting: Connecting
+
+    init(_ connecting: Connecting) {
+        self.connecting = connecting
+        super.init(rootView: ConnectView(connecting: connecting))
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("made in code only") }
+
+    override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
+
+    override func didMove(toParent parent: UIViewController?) {
+        super.didMove(toParent: parent)
+        if parent == nil { connecting.stop() }
+    }
+}

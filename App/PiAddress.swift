@@ -1,0 +1,48 @@
+import Foundation
+
+/// Where a Pi is: `http://firewalker.local`, or whatever somebody typed.
+struct PiAddress: Hashable {
+    /// Only the scheme, the name and maybe a port.
+    let url: URL
+
+    /// Takes what people type: a name or an address, with or without `http://`, a port or a path.
+    init?(_ typed: String) {
+        let typed = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        let whole = typed.contains("://") ? typed : "http://\(typed)"
+        guard let parts = URLComponents(string: whole),
+              let scheme = parts.scheme?.lowercased(), ["http", "https"].contains(scheme),
+              let host = parts.host?.lowercased(), !host.isEmpty, !host.contains(" "),
+              parts.user == nil
+        else { return nil }
+        var own = URLComponents()
+        own.scheme = scheme
+        own.host = host
+        own.port = parts.port
+        guard let url = own.url else { return nil }
+        self.url = url
+    }
+
+    /// As people would type it.
+    var shown: String {
+        let text = url.absoluteString
+        return text.hasPrefix("http://") ? String(text.dropFirst("http://".count)) : text
+    }
+
+    /// The Pi's address of what a page asks for. Path and question stay exactly as they were written.
+    func of(_ asked: URL) -> URL? {
+        guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let wanted = URLComponents(url: asked, resolvingAgainstBaseURL: false)
+        else { return nil }
+        parts.percentEncodedPath = wanted.percentEncodedPath
+        parts.percentEncodedQuery = wanted.percentEncodedQuery
+        return parts.url
+    }
+
+    /// The Pi's address for a live link.
+    func live(_ path: String) -> URL? {
+        guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        parts.scheme = parts.scheme == "https" ? "wss" : "ws"
+        parts.path = path
+        return parts.url
+    }
+}

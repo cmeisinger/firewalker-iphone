@@ -1,0 +1,85 @@
+#!/bin/sh
+# Test the app in simulators, with Firewalker's pretend pedal.
+#
+#     tools/test.sh ../firewalker           on an iPhone and an iPad, side by side
+#     tools/test.sh ../firewalker iPad      on one of them
+#
+# It needs Xcode and Rust, and builds the server from the commit that the screens are from, in a folder of its own.
+# DEVICE= takes the identifier of a certain simulator, together with iPhone or iPad.
+set -eu
+clone=$(cd "${1:?Say where a clone of Firewalker is.}" && pwd)
+kinds=${2:-iPhone iPad}
+cd "$(dirname "$0")/.."
+commit=$(python3 -c 'import json; print(json.load(open("Web/screens/from.json"))["commit"])')
+mkdir -p build
+work=$(pwd)/build
+if [ ! -d "$work/firewalker" ]; then git clone -q "$clone" "$work/firewalker"; fi
+git -C "$work/firewalker" fetch -q "$clone" "$commit" 2>/dev/null || true
+git -C "$work/firewalker" checkout -q "$commit"
+
+# The server and the app have nothing to do with each other, so they are built side by side.
+(cd "$work/firewalker" && CARGO_TARGET_DIR="$work/server" cargo build --locked --quiet) &
+building=$!
+xcodebuild build-for-testing -project Firewalker.xcodeproj -scheme Firewalker \
+    -destination "generic/platform=iOS Simulator" -derivedDataPath "$work/derived" -quiet
+wait $building
+server=$work/server/debug/firewalker
+ip=$(ipconfig getifaddr en0 || ipconfig getifaddr en1)
+
+# The newest simulator of a kind.
+simulator() {
+    xcrun simctl list devices available -j | python3 -c '
+import json, sys
+found = [(system, phone["udid"]) for system, phones in json.load(sys.stdin)["devices"].items() if "iOS" in system
+         for phone in phones if phone["name"].startswith(sys.argv[1])]
+found.sort(key=lambda each: [int(n) for n in each[0].split("iOS-")[1].split("-")])
+print(found[-1][1])' "$1"
+}
+
+# Test on one kind of device, with two pretend pedals of its own: a test would notice what another one plays.
+try_on() (
+    kind=$1 open_at=127.0.0.1:$2 closed_at=$ip:$3
+    # The server keeps its passcode beside itself. In a new folder it makes a new one, so the app has to ask again.
+    pi=$work/$kind-pi
+    rm -rf "$pi"
+    mkdir "$pi"
+    cp "$server" "$pi/firewalker"
+    server=$pi/firewalker
+    "$server" --simulate --listen "$open_at" >"$work/$kind-open.log" 2>&1 &
+    open=$!
+    "$server" --simulate --listen "$closed_at" >"$work/$kind-passcode.log" 2>&1 &
+    closed=$!
+    trap 'kill $open $closed 2>/dev/null || true' EXIT
+    tries=0
+    until curl -fs "http://$open_at/build" >/dev/null && curl -fs "http://$closed_at/build" >/dev/null; do
+        tries=$((tries + 1))
+        if [ $tries -gt 60 ]; then cat "$work/$kind-open.log"; echo "$kind: no pretend pedal"; exit 1; fi
+        sleep 0.5
+    done
+    passcode=$(sed -n 's/^Passcode for phones: //p' "$work/$kind-passcode.log")
+    device=${DEVICE:-$(simulator "$kind")}
+    result=$work/$kind.xcresult
+    rm -rf "$result"
+    # A device that is still starting is slow, and the first test would pay for that.
+    xcrun simctl bootstatus "$device" -b >/dev/null
+    passed=0
+    TEST_RUNNER_PI="$open_at" TEST_RUNNER_PI_WITH_PASSCODE="$closed_at" TEST_RUNNER_PASSCODE="$passcode" \
+        xcodebuild test-without-building -project Firewalker.xcodeproj -scheme Firewalker -destination "id=$device" \
+        -derivedDataPath "$work/derived" -resultBundlePath "$result" -quiet >"$work/$kind.log" 2>&1 || passed=$?
+    if [ $passed -eq 0 ]; then echo "$kind: all tests passed"; exit 0; fi
+    # Xcode only names the tests that failed. This says why.
+    echo "$kind: failed"
+    xcrun xcresulttool get test-results summary --path "$result" | grep -E '"(failureText|testName)"' || tail -40 "$work/$kind.log"
+    exit $passed
+)
+
+running=
+port=8191
+for kind in $kinds; do
+    try_on "$kind" $port $((port + 1)) &
+    running="$running $!"
+    port=$((port + 2))
+done
+failed=0
+for each in $running; do wait "$each" || failed=1; done
+exit $failed
