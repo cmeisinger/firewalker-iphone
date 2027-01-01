@@ -320,11 +320,17 @@ What keeps the presets safe:
   fulfilled only once the file is written.
 - **The offline copy has to follow.** Without that, Offline would show the old preset again once its edit is gone. So after
   the last edit, the page asks for a backup. It forgets a stored edit only once `/own-presets` has the new fingerprint,
-  and calls `keep` after that. Until then the edit has a `sent` field. The app makes a new copy after each `keep` while it
-  is connected. That last part is built.
+  and calls `keep` after that. Until then the edit has a `sent` field, which goes as soon as
+  `stored` changes. The app does not count such an edit on its start page, unless it has `playing`, and makes a new copy
+  after each `keep` while it is connected.
 - **The request,** as agreed with Firewalker's session: `POST /offline-edits` with one edit at a time. `answer` is `done`,
   `ask`, `wait`, `refused` or `failed`, and `words` says it for people. Without an answer, the same is sent again with the
-  same `id`. The app gives up after 30 seconds without any data. Firewalker builds it on its branch `safe-store`.
+  same `id`. The app gives up after 30 seconds without any data. Firewalker builds it in its pull
+  request 63. It was tried from here over HTTP with every scene of the controls, and never changed another slot.
+- **The owner's Pi refuses every edit** until the trial on the real pedal: a normal server takes them only if it is started
+  with `--try-offline-edits`. The pretend XL always does.
+- **Changed copies can be sent too.** An edit that was copied from another slot has `copied_from`, the fingerprint of the
+  original, and an `id` for its version. The app keeps both as they are.
 - **Without part 5, a preset with an added block stays on the phone,** such as the one that the owner built in airplane
   mode. The server can only build those step by step, which plays them, so that needs a question first. It cannot give
   them assignments or snapshots yet.

@@ -26,6 +26,13 @@ final class OfflineEditsTests: XCTestCase {
         XCTAssertEqual(files, ["edits.json"])
     }
 
+    /// What was sent stays until the copy has it, but it is no change any more, unless there is something new.
+    func testWhatWasSentDoesNotCount() throws {
+        let sent = #""stored":{},"sent":{"fingerprint":"1f0c","at":1798790000,"before":null}"#
+        try edits.keep(#"{"format":1,"slots":{"1":{"stored":{}},"2":{\#(sent)},"3":{\#(sent),"playing":{}}}}"#)
+        XCTAssertEqual(edits.count, 2)
+    }
+
     func testWhatIsNoneDoesNotReplaceThem() throws {
         let some = #"{"format":1,"slots":{"0":{}}}"#
         try edits.keep(some)

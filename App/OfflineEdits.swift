@@ -30,8 +30,15 @@ struct OfflineEdits {
         try data.write(to: file, options: .atomic)
     }
 
-    /// How many presets are changed.
-    var count: Int { (try? Data(contentsOf: file)).flatMap(Self.slots)?.count ?? 0 }
+    /// How many presets have changes that are only here. One that was sent stays until the copy has it too, with `sent`, and
+    /// does not count unless something in it is not saved yet.
+    var count: Int {
+        let slots = (try? Data(contentsOf: file)).flatMap(Self.slots) ?? [:]
+        return slots.values.filter { edit in
+            let edit = edit as? [String: Any]
+            return edit?["sent"] == nil || edit?["playing"] != nil
+        }.count
+    }
 
     private static func slots(in data: Data) -> [String: Any]? {
         ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["slots"] as? [String: Any]
