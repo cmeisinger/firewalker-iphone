@@ -11,7 +11,7 @@ final class ScreensController: UIViewController {
     /// Whether something changed while the copy was made.
     private var isCopyOld = false
     /// Bring the copy for later up to date. If it does not work out, the old one stays.
-    var updateCopy: () async -> Void
+    var updateCopy: () async -> Bool
     private let screens: Screens
     private var links: LiveLinks!
     private var web: WKWebView!
@@ -29,7 +29,7 @@ final class ScreensController: UIViewController {
         self.copy = copy
         self.edits = edits
         screens = Screens(address: address, copy: copy)
-        updateCopy = { _ = try? await Copier(address).update() }
+        updateCopy = { (try? await Copier(address).update()) != nil }
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -64,13 +64,15 @@ final class ScreensController: UIViewController {
         web.load(URLRequest(url: Screens.start))
     }
 
+    private static func parsed(_ json: String?) -> String { json.map { "JSON.parse(\(quoted($0)))" } ?? "null" }
+
     /// What runs before the page does. Each page has to begin with the edits that were kept last: one that began with
     /// older ones would keep those, and the newer ones would be lost.
     private func prepare() {
         let content = web.configuration.userContentController
         content.removeAllUserScripts()
-        let kept = edits.kept().map { "JSON.parse(\(Self.quoted($0)))" } ?? "null"
-        for source in [about(), "window.firewalkerApp.edits = \(kept);", bridge()] {
+        let (kept, sent) = (Self.parsed(edits.kept()), Self.parsed(edits.sent()))
+        for source in [about(), "window.firewalkerApp.edits = \(kept); window.firewalkerApp.sent = \(sent);", bridge()] {
             content.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
     }
@@ -120,7 +122,9 @@ final class ScreensController: UIViewController {
                 try? await Task.sleep(for: moment)
                 if Task.isCancelled { return }
                 self?.isCopyOld = false
-                await self?.updateCopy()
+                let isNew = await self?.updateCopy() == true
+                // If something was kept meanwhile, this copy may be too old for it.
+                if isNew, self?.isCopyOld == false { self?.edits.forgetSent() }
             } while self?.isCopyOld == true
             self?.copying = nil
         }

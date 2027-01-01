@@ -12,6 +12,7 @@ struct OfflineEdits {
 
     var folder = home
     private var file: URL { folder.appending(path: "edits.json") }
+    private var sentFile: URL { folder.appending(path: "sent.json") }
 
     /// What was kept last, as JSON. What cannot be read is put aside, so that the next edits do not replace it.
     func kept() -> String? {
@@ -25,9 +26,30 @@ struct OfflineEdits {
     /// Keep these in place of those from before. The text is stored as it is, so that no number is rounded.
     func keep(_ json: String) throws {
         let data = Data(json.utf8)
-        guard Self.slots(in: data) != nil else { throw Problem.notEdits }
+        guard let slots = Self.slots(in: data) else { throw Problem.notEdits }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try holdSent(notIn: slots)
         try data.write(to: file, options: .atomic)
+    }
+
+    /// What was sent, and is no edit any more, but may not be in the copy yet. Offline shows it until then.
+    func sent() -> String? {
+        guard let data = try? Data(contentsOf: sentFile), Self.slots(in: data) != nil else { return nil }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    /// The copy has all that was sent.
+    func forgetSent() { try? FileManager.default.removeItem(at: sentFile) }
+
+    /// Hold what was sent, and is not among the edits that are kept now.
+    private func holdSent(notIn slots: [String: Any]) throws {
+        guard let data = try? Data(contentsOf: file), let before = Self.slots(in: data) else { return }
+        let gone = before.filter { slot, edit in slots[slot] == nil && (edit as? [String: Any])?["sent"] != nil }
+        if gone.isEmpty { return }
+        var all = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+        let held = (try? Data(contentsOf: sentFile)).flatMap(Self.slots) ?? [:]
+        all["slots"] = held.merging(gone) { _, newer in newer }
+        try JSONSerialization.data(withJSONObject: all).write(to: sentFile, options: .atomic)
     }
 
     /// How many presets have changes that are only here. One that was sent stays until the copy has it too, with `sent`, and
