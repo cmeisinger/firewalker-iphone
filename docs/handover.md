@@ -14,20 +14,20 @@ a Line 6 HX Stomp XL.
 
 ## Where it stands
 
-**Work goes on.** The owner paused it on December 31, 2026, and resumed it the same evening. Getting pull request 1 green
-comes first.
+**Step 1, the live app, is done.** The owner used it on an iPhone with the real Pi and pedal on December 31, 2026. Step 2,
+the offline copy, comes next, when the owner says so.
 
 | What | State |
 |---|---|
-| Step 1, the live app | Written, in [pull request 1](https://github.com/cmeisinger/firewalker-iphone/pull/1), branch `claude/project-thread-4oxrj2`. Not merged |
+| Step 1, the live app | Done, and merged with [pull request 1](https://github.com/cmeisinger/firewalker-iphone/pull/1) |
 | Does it compile? | Yes, for the simulator, with Xcode 26.6 on GitHub and 27.3 on the owner's Mac |
-| Do the tests pass? | On the owner's Mac yes, all of them, on a simulated iPhone 17 and iPad (A16) with iOS 27.3, on December 31, 2026. The newest run of pull request 1 says it for GitHub |
+| Do the tests pass? | On the owner's Mac yes, all of them, on a simulated iPhone 17 and iPad (A16) with iOS 27.3, on December 31, 2026. GitHub runs them for every pull request |
 | iPad | The owner wants the app to work there as well as on an iPhone. The screens fit, upright and on its side. Not tried on an iPad: saving a preset as a file, and a split screen |
 | `install.sh` | Put the app on an iPhone 16e on December 31, 2026. iOS opens that copy until January 7, 2027 |
-| On a real iPhone, with a real Pi | It connected on December 31, 2026, after the owner typed the Pi's name. That Pi is not called `firewalker.local`, so the app did not find it by itself. Playing a session, coming back after a lock, and a real iPad are not tried yet |
+| On a real iPhone, with a real Pi | It connected on December 31, 2026, after the owner typed the Pi's name. That Pi is not called `firewalker.local`, so the app did not find it by itself. The owner says that these work: snapshots, presets and blocks on the real pedal, coming back after a lock, the phone on its side, and the tuner with the sound back afterwards. Not tried: saving or deleting presets from the app, and a real iPad |
 | Steps 2 to 5, offline and sync | Not started. Only the design below exists |
 | Changes in Firewalker's server | None in the app on the Pi, and none approved. The [test server](#a-pretend-pedal-for-sync) is merged in Firewalker's repository, and is not part of that app |
-| `main` | The default branch. Until pull request 1 is merged, it holds only the license and these notes. The app, the README and the tools are on the branch above |
+| `main` | The default branch, with the app |
 | The owner's Mac | Apple silicon, macOS 27, Xcode 27.3 with its license accepted and an iOS 27.3 simulator. Git over SSH and `gh` work. Rust is there, and `tools/test.sh` runs. An iPhone 16e with iOS 27.2 is paired. Xcode has the owner's Apple ID, and the iPhone has Developer Mode on |
 
 ### The tests that failed
@@ -48,12 +48,10 @@ own. Screenshots and a recording are in the run's artifacts for 7 days. Open the
 
 ### What to do next
 
-1. Get pull request 1 green.
-2. On the Mac, check the Apple ID in Xcode and the connected iPhone or iPad. Then run `./install.sh`. The
-   [README](../README.md#put-it-on-your-phone) has the steps that only the owner can do.
-3. Play a session with the app instead of Safari. That is what "done" means for step 1.
-4. Merge pull request 1 when the owner says so.
-5. Go on with step 2 below.
+1. Go on with step 2 [below](#the-plan), when the owner says so. The [test server](#a-pretend-pedal-for-sync) has presets for
+   it.
+2. Try the app on a real iPad.
+3. Run `./install.sh` again before January 7, 2027.
 
 ## Decisions
 
