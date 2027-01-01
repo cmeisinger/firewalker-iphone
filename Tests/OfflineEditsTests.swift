@@ -70,12 +70,13 @@ final class OfflineEditsTests: XCTestCase {
             try await web.callAsyncJavaScript(script, contentWorld: .page) as? String
         }
         func waitForPage(without mark: String) async throws {
-            for _ in 0..<100 {
+            // The first page after a start can take most of a minute on GitHub's computers.
+            for _ in 0..<1200 {
                 let there = try? await ask("return document.getElementById('choose-pi') && !window.\(mark) ? 'yes' : null")
                 if there == "yes" { return }
                 try await Task.sleep(for: .milliseconds(100))
             }
-            XCTFail("the page did not load")
+            throw URLError(.timedOut)
         }
         let now = "return JSON.stringify(firewalkerApp.offline.edits)"
 

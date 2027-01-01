@@ -47,6 +47,16 @@ final class LiveTests: XCTestCase {
         return element
     }
 
+    /// Tap it until the other one is there. On a computer that is busy, a web page can miss a tap, and a person would tap
+    /// again too.
+    private func tap(_ element: XCUIElement, until next: XCUIElement) throws {
+        for _ in 0..<3 where element.exists && !next.exists {
+            settled(element).tap()
+            if next.waitForExistence(timeout: 20) { return }
+        }
+        _ = try find(next)
+    }
+
     /// Ask the server itself what is playing.
     private func state(_ address: String) async throws -> [String: Any] {
         let link = URLSession.shared.webSocketTask(with: try XCTUnwrap(URL(string: "ws://\(address)/live")))
@@ -126,8 +136,7 @@ final class LiveTests: XCTestCase {
         // On a busy computer the first answers can take longer than the app waits for one. It asks again.
         let change = try find(app.buttons["Connected to \(try told("PI")). Change"])
         _ = try find(app.staticTexts["Simulated pedal. No USB needed."])
-        settled(change).tap()
-        _ = try find(app.staticTexts["Type the address you open Firewalker at."])
+        try tap(change, until: app.staticTexts["Type the address you open Firewalker at."])
     }
 
     /// Have the server make a backup, as the Pi does by itself each day.
@@ -177,11 +186,9 @@ final class LiveTests: XCTestCase {
         _ = try find(anything.matching(NSPredicate(format: "label CONTAINS 'Offline: your copy from'")).firstMatch)
         _ = try find(anything.matching(NSPredicate(format: "label CONTAINS 'Full Rig'")).firstMatch)
         keepPicture("offline-live")
-        try settled(find(app.buttons["Menu"])).tap()
-        try settled(find(app.links["Presets"])).tap()
-        _ = try find(anything.matching(NSPredicate(format: "label CONTAINS 'More Drive'")).firstMatch)
+        try tap(find(app.buttons["Menu"]), until: app.links["Presets"])
+        try tap(app.links["Presets"], until: anything.matching(NSPredicate(format: "label CONTAINS 'More Drive'")).firstMatch)
         keepPicture("offline-presets")
-        try settled(find(app.buttons["Start page"].firstMatch)).tap()
-        _ = try find(copy)
+        try tap(find(app.buttons["Start page"].firstMatch), until: copy)
     }
 }
