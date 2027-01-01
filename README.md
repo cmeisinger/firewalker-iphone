@@ -153,7 +153,7 @@ For anything about the pedal, the sound or the Pi, see
 | iPad | Tested in a simulator only. Saving a preset as a file and split screen have not been tried |
 | Finding a Pi with another name by itself | Not yet. Type its address once |
 | Your presets away from the Pi | Used on the same iPhone, with a copy from the real Pi |
-| Changing and building presets away from the Pi | Tested in a simulator only |
+| Changing and building presets away from the Pi | Works. Building a preset in airplane mode was tried on a real iPhone |
 | Sending those changes to the pedal | Not yet. It [comes next](#what-comes-next) |
 
 The **Offline** button on the start page is Firewalker's own. It shows the same presets while the app is connected.
@@ -208,7 +208,7 @@ You need Xcode with iPhone and iPad simulators, [Rust](https://rustup.rs), and a
 This builds Firewalker's server, starts it with its pretend pedal, and uses the app on a simulated iPhone and iPad, side
 by side. Add `iPhone` or `iPad` to test on only one of them. The results are in `build/`.
 
-GitHub runs the same tests for every pull request, and checks that `Web/screens/` is an unchanged copy.
+GitHub runs the same tests for every pull request that changes more than text, and checks that `Web/screens/` is an unchanged copy.
 
 ## What comes next
 
