@@ -322,7 +322,8 @@ What keeps the presets safe:
   the last edit, the page asks for a backup. It forgets a stored edit only once `/own-presets` has the new fingerprint,
   and calls `keep` after that. Until then the edit has a `sent` field, which goes as soon as
   `stored` changes. The app does not count such an edit on its start page, unless it has `playing`, and makes a new copy
-  after each `keep` while it is connected.
+  after each `keep` while it is connected. What was sent and is gone from the edits is held in `sent.json` until a copy made
+  after that is complete. The page gets it along with the edits, as the app can be closed before the copy is done.
 - **The request,** as agreed with Firewalker's session: `POST /offline-edits` with one edit at a time. `answer` is `done`,
   `ask`, `wait`, `refused` or `failed`, and `words` says it for people. Without an answer, the same is sent again with the
   same `id`. The app gives up after 30 seconds without any data. Firewalker builds it in its pull

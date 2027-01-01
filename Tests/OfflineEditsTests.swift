@@ -153,6 +153,7 @@ final class OfflineEditsTests: XCTestCase {
         screens.updateCopy = {
             copies += 1
             try? await Task.sleep(for: .seconds(1))
+            return true
         }
         let web = try XCTUnwrap(screens.view as? WKWebView)
         defer { screens.finish() }
@@ -177,13 +178,55 @@ final class OfflineEditsTests: XCTestCase {
         let (screens, web) = try open("")
         defer { screens.finish() }
         var copies = 0
-        screens.updateCopy = { copies += 1 }
+        screens.updateCopy = { copies += 1; return true }
         try await wait { await isLoaded(web) }
         _ = try await web.callAsyncJavaScript(
             "await firewalkerApp.offline.keep({ format: 1, slots: {} }); return true", contentWorld: .page
         )
         try await Task.sleep(for: .seconds(2))
         XCTAssertEqual(copies, 0)
+    }
+
+    /// The page forgets what was sent before the copy has it. If the app ends in between, Offline would show the old preset.
+    @MainActor
+    func testWhatWasSentShowsUntilTheCopyHasIt() async throws {
+        let (gone, new) = (#"{"stored":{"tempo":93.1},"sent":{"fingerprint":"1f0c"}}"#, #"{"stored":{"tempo":80}}"#)
+        try edits.keep(#"{"format":1,"slots":{"1":\#(gone),"2":\#(new)}}"#)
+        let address = try XCTUnwrap(PiAddress("127.0.0.1:9"))
+        let shown = "return Object.entries(firewalkerApp.offline.edits?.slots ?? {}).map(([i, e]) => i + ':' + e.stored.tempo).join()"
+        func look(_ work: (ScreensController, WKWebView) async throws -> Void = { _, _ in }) async throws -> String? {
+            let screens = ScreensController(address: address, edits: edits)
+            screens.updateCopy = { false }
+            let web = try XCTUnwrap(screens.view as? WKWebView)
+            defer { screens.finish() }
+            try await wait { await isLoaded(web) }
+            let before = try await web.callAsyncJavaScript(shown, contentWorld: .page) as? String
+            try await work(screens, web)
+            return before
+        }
+        func forget(_ web: WKWebView) async throws {
+            _ = try await web.callAsyncJavaScript(
+                "await firewalkerApp.offline.keep({ format: 1, slots: { 2: { stored: { tempo: 81 } } } }); return true",
+                contentWorld: .page
+            )
+        }
+        var copies = 0
+        let first = try await look { screens, web in
+            screens.updateCopy = { copies += 1; return false } // the Pi went away
+            try await forget(web)
+            try await wait { copies == 1 }
+        }
+        XCTAssertEqual(first, "1:93.1,2:80")
+        XCTAssertEqual(edits.count, 1)
+        let second = try await look { screens, web in
+            screens.updateCopy = { copies += 1; return true }
+            try await forget(web)
+            try await wait { copies == 2 }
+            try await Task.sleep(for: .milliseconds(300))
+        }
+        XCTAssertEqual(second, "1:93.1,2:81")
+        let third = try await look()
+        XCTAssertEqual(third, "2:81")
     }
 
     /// The system ends the app if a link is asked for after the links are done.

@@ -90,8 +90,13 @@
 
   /* What is changed in the page's offline mode. Firewalker's `offline.js` says what it is, and the app only keeps it. */
 
+  /* The page forgets what was sent once a backup has it, which is before the app's copy has it. Until then it gets that
+     again, so that Offline does not show the old preset. */
+  const { edits, sent } = window.firewalkerApp;
+  const isBoth = sent && (!edits || edits.format === sent.format);
+
   window.firewalkerApp.offline = {
-    edits: window.firewalkerApp.edits,
+    edits: isBoth ? { ...sent, ...edits, slots: { ...sent.slots, ...edits?.slots } } : edits,
     async keep(edits) { await webkit.messageHandlers.firewalkerEdits.postMessage(JSON.stringify(edits)); },
   };
 
