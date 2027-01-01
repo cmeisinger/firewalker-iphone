@@ -8,9 +8,9 @@ Stomp XL through a Raspberry Pi.
 The app shows the same screens that Firewalker shows in a browser: presets, snapshots, blocks and knobs, the tuner,
 tracks, set lists and settings. Away from the Pi, it opens a [copy of your presets](#away-from-the-pi) to look through.
 
-- **Use the app:** [what you need](#what-you-need), [installing](#put-it-on-your-phone),
-  [the first time you open it](#the-first-time-you-open-it), [away from the Pi](#away-from-the-pi),
-  [every 7 days](#every-7-days), [trouble](#when-something-does-not-work),
+- **Use the app:** [before you start](#before-you-start), [what you need](#what-you-need),
+  [installing](#put-it-on-your-phone), [the first time you open it](#the-first-time-you-open-it),
+  [away from the Pi](#away-from-the-pi), [every 7 days](#every-7-days), [trouble](#when-something-does-not-work),
   [what works](#what-works-and-what-does-not-yet)
 - **Work on it:** [how it fits together](#how-it-fits-together), [building](#building-and-changing-it), [tests](#tests)
 
@@ -25,6 +25,19 @@ Safari works, and needs no installing. The app adds a few things:
 
 The price is that you need a Mac to install it, and with a free Apple ID you have to
 [install it again every week](#every-7-days).
+
+## Before you start
+
+- **Use it at your own risk.** What you change in the app changes the real pedal, as it does in the browser. A mistake
+  in the app or in Firewalker can lose sounds, or lock the pedal up until its power is pulled. There is no warranty of
+  any kind.
+- **Make a full backup with HX Edit first.**
+- **Use it only on a network you trust.** Unless your Pi has an `https` address, what it and the app send each other
+  is not encrypted, and that includes the passcode. Others on the same network may be able to read it.
+- **Turn the passcode on if others use your network.** It is off at first, and then every device on the network can
+  change your pedal. [Firewalker's guide to the
+  Pi](https://github.com/cmeisinger/firewalker/blob/main/docs/raspberry-pi.md) says how: take out `--no-passcode` in
+  `/etc/firewalker.conf`.
 
 ## What you need
 
@@ -140,7 +153,7 @@ For anything about the pedal, the sound or the Pi, see
 
 The **Offline** button on the start page is Firewalker's own. It shows the same presets while the app is connected.
 
-What you change in the app changes the real pedal, as it does in the browser. Make a full backup first.
+What you change while the app is connected changes the real pedal. See [before you start](#before-you-start).
 
 ## How it fits together
 
@@ -204,4 +217,8 @@ None of this is in the app yet. [The plan](docs/handover.md#the-plan) has the de
 [Apache License 2.0](LICENSE). [NOTICE](NOTICE) says what is copied from Firewalker.
 
 This project is not made, endorsed or supported by Line 6 or Yamaha Guitar Group. Names of products belong to their
-owners. Nothing of Line 6's is in this project or in the app.
+owners.
+
+No Line 6 files are in this repository, or in the app as you install it. Once the app connects to your Pi, its offline
+copy keeps what your Pi has on your phone. That includes names, settings and drawings that come from Line 6's files
+there.
