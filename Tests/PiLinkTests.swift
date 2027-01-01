@@ -16,11 +16,11 @@ final class PiLinkTests: XCTestCase {
         link.take(state())
         XCTAssertTrue(link.isPedalThere)
         XCTAssertEqual(PiLink.inWords(link.state, isOnline: true), "Connected to the HX Stomp XL.")
-        XCTAssertEqual(PiLink.inWords(link.state, isOnline: false), "Lost the server. Reconnecting…")
+        XCTAssertEqual(PiLink.inWords(link.state, isOnline: false), "Lost your Pi. Reconnecting…")
         link.take(state(#""problem":"No pedal was found.","released":false"#))
         XCTAssertFalse(link.isPedalThere)
         XCTAssertEqual(PiLink.inWords(link.state, isOnline: true), "No pedal was found.")
-        XCTAssertEqual(PiLink.inWords(nil, isOnline: false), "Connecting to the server…")
+        XCTAssertEqual(PiLink.inWords(nil, isOnline: false), "Connecting to your Pi…")
     }
 
     /// Without a connection a command is refused, and not kept for later.

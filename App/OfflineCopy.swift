@@ -65,10 +65,14 @@ struct Copier {
         case refused(String, Int)
         /// It became another version meanwhile, and the parts may not fit each other.
         case updated
+        /// More than a Pi has to give. It would fill the phone.
+        case tooLarge
     }
 
     let address: PiAddress
     var folder = OfflineCopy.home
+    /// How much all of it may be together, in bytes.
+    var most = 300 << 20
     /// Ask the Pi for a path.
     let ask: @Sendable (String) async throws -> Answer
 
@@ -102,6 +106,11 @@ struct Copier {
         defer { try? files.removeItem(at: new) }
 
         var kept: [String: OfflineCopy.About.File] = [:]
+        var size = 0
+        func count(_ answer: Answer) throws {
+            size += answer.data.count
+            if size > most { throw Problem.tooLarge }
+        }
         func keep(_ path: String, _ answer: Answer) throws {
             let name = String(kept.count)
             try answer.data.write(to: new.appending(path: name))
@@ -109,7 +118,10 @@ struct Copier {
         }
 
         let screens = (Self.needed + Self.welcome).filter { !Self.changing.contains($0) }
-        try await each(screens) { path, answer in answers[path] = answer }
+        try await each(screens) { path, answer in
+            try count(answer)
+            answers[path] = answer
+        }
         for path in Self.needed where answers[path] == nil { throw Problem.refused(path, 404) }
         var (pictures, theirs) = (Set<String>(), Set<String>())
         func note(_ answer: Answer) {
@@ -122,6 +134,7 @@ struct Copier {
         }
         let gear = Self.gear(in: answers["/models"]!.data).map { "/models/\(Self.escaped($0))" }
         try await each(gear) { path, answer in
+            try count(answer)
             try keep(path, answer)
             note(answer)
         }
@@ -129,7 +142,10 @@ struct Copier {
         // Firewalker's own drawings do not.
         pictures.subtract(theirs)
         if answers["/photos"] == nil { pictures = pictures.filter { $0.hasSuffix(".svg") } }
-        try await each(pictures.sorted().map { "/pictures/\(Self.escaped($0))" }, then: keep)
+        try await each(pictures.sorted().map { "/pictures/\(Self.escaped($0))" }) { path, answer in
+            try count(answer)
+            try keep(path, answer)
+        }
         guard try await self.build() == build else { throw Problem.updated }
 
         let about = OfflineCopy.About(
@@ -227,7 +243,7 @@ extension Copier {
             var request = URLRequest(url: url)
             request.setValue("1", forHTTPHeaderField: "X-Firewalker")
             Keys.add(to: &request, for: address)
-            let (data, response) = try await session.data(for: request)
+            let (data, response) = try await session.answer(to: request)
             guard let response = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
             let type = response.value(forHTTPHeaderField: "Content-Type") ?? "application/octet-stream"
             return Answer(status: response.statusCode, type: type, data: data)

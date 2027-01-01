@@ -94,23 +94,24 @@ final class LockWindow {
     }
 }
 
+/// What others see of the app while it is in the background, if the lock is on.
+struct CoverView: View {
+    var body: some View {
+        Brand().frame(maxWidth: .infinity, maxHeight: .infinity).page()
+    }
+}
+
 struct LockView: View {
     let onUnlock: () -> Void
 
     var body: some View {
-        VStack(spacing: 20) {
-            Image("Flame").resizable().scaledToFit().frame(width: 96, height: 96).clipShape(.rect(cornerRadius: 18))
-                .accessibilityHidden(true)
-            Text("Firewalker is locked").font(.title2.bold()).multilineTextAlignment(.center)
-            Button(action: onUnlock) {
-                Text("Unlock").bold().foregroundStyle(Color("Ground")).frame(maxWidth: 240, minHeight: 36)
-            }
-            .buttonStyle(.borderedProminent)
+        Column(hasHalvesOnPhone: true, isCentered: true) {
+            Brand()
+            Text("Locked").font(.title3.weight(.semibold)).foregroundStyle(Look.muted)
+        } content: {
+            Button("Unlock", action: onUnlock).buttonStyle(BigButton(kind: .main))
         }
-        .padding(20)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color("Ground"))
-        .tint(Color("Flames"))
+        .page()
     }
 }
 

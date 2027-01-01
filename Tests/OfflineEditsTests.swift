@@ -23,7 +23,125 @@ final class OfflineEditsTests: XCTestCase {
         XCTAssertEqual(edits.count, 1)
         try edits.keep(#"{"format":1,"slots":{}}"#)
         XCTAssertEqual(edits.count, 0)
-        XCTAssertEqual(files, ["edits.json"])
+        XCTAssertEqual(files.sorted(), ["Earlier", "edits.json"])
+    }
+
+    private func slots() throws -> [String: Any] {
+        let all = try JSONSerialization.jsonObject(with: Data(XCTUnwrap(edits.kept()).utf8)) as? [String: Any]
+        return try XCTUnwrap(all?["slots"] as? [String: Any])
+    }
+
+    /// The page comes from whoever answers, and could throw away what was not sent.
+    func testAPageCannotPushOutWhatWasThere() throws {
+        let pi = try XCTUnwrap(PiAddress("test-pi.local"))
+        try edits.keep(#"{"format":1,"slots":{"3":{"stored":{"name":"Mine"}}}}"#)
+        try edits.open(for: pi, copied: nil)
+        for turn in 0..<300 { // more than there is room for
+            try edits.keep(#"{"format":1,"slots":{"5":{"stored":{"name":"Junk \#(turn)"}}}}"#)
+            try edits.keep(#"{"format":1,"slots":{}}"#)
+        }
+        XCTAssertEqual(edits.count, 0)
+        let mine = try XCTUnwrap(edits.earlierVersions().first { $0.slots == [3] })
+        try edits.keep(#"{"format":1,"slots":{"8":{"stored":{}}}}"#)
+        try edits.bringBack(mine)
+        XCTAssertEqual(Set(try slots().keys), ["3", "8"])
+        XCTAssertEqual(((try slots()["3"] as? [String: Any])?["stored"] as? [String: String])?["name"], "Mine")
+        XCTAssertFalse(edits.earlierVersions().contains { $0.slots == [3] }, "it is there already")
+        let all = try FileManager.default.contentsOfDirectory(atPath: edits.folder.appending(path: "Earlier").path)
+        XCTAssertLessThanOrEqual(all.count, 410)
+    }
+
+    /// Nor by making the app open the Pi again and again.
+    func testOpeningAgainDoesNotPushOutWhatWasThere() throws {
+        let pi = try XCTUnwrap(PiAddress("test-pi.local"))
+        try edits.keep(#"{"format":1,"slots":{"3":{"stored":{"name":"Mine"}}}}"#)
+        try edits.open(for: pi, copied: nil)
+        for turn in 0..<25 {
+            for slot in 10..<35 { try edits.keep(#"{"format":1,"slots":{"\#(slot)":{"stored":{"name":"Junk \#(turn)"}}}}"#) }
+            try edits.open(for: pi, copied: nil)
+        }
+        XCTAssert(edits.earlierVersions().contains { $0.slots == [3] })
+    }
+
+    /// Those that are older than a month go, if there are enough others.
+    func testOldVersionsGo() throws {
+        let pi = try XCTUnwrap(PiAddress("test-pi.local"))
+        let earlier = edits.folder.appending(path: "Earlier", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: earlier, withIntermediateDirectories: true)
+        for day in 1...40 {
+            let time = String(format: "%015.0f", (Date().timeIntervalSince1970 - Double(day) * 86400) * 1000)
+            try Data(#"{"format":1,"slots":{"\#(day)":{}}}"#.utf8).write(to: earlier.appending(path: "\(time)-abcd-opened.json"))
+        }
+        try edits.keep(#"{"format":1,"slots":{"99":{}}}"#)
+        try edits.open(for: pi, copied: nil)
+        let slots = edits.earlierVersions().flatMap(\.slots)
+        // The one of day 30 is a moment older than that by now. What is there now is not listed.
+        XCTAssertEqual(slots.sorted(), Array(1...29))
+    }
+
+    func testAnotherFormatDoesNotKeepThemAway() throws {
+        try edits.keep(#"{"format":1,"slots":{"3":{"stored":{"name":"Mine"}}}}"#)
+        try edits.keep(#"{"format":99,"slots":{"4":{}}}"#)
+        try edits.bringBack(XCTUnwrap(edits.earlierVersions().first))
+        XCTAssertEqual(Array(try slots().keys), ["3"])
+        XCTAssertEqual(edits.earlierVersions().map(\.slots), [[4]])
+    }
+
+    func testTooMuchIsRefused() throws {
+        try edits.keep(#"{"format":1,"slots":{"3":{}}}"#)
+        XCTAssertThrowsError(try edits.keep(#"{"format":1,"slots":{"4":"\#(String(repeating: "x", count: 21 << 20))"}}"#))
+        XCTAssertEqual(edits.count, 1)
+        XCTAssertNotNil(try slots()["3"])
+    }
+
+    /// Not a slot less, but another content.
+    func testAPageCannotReplaceWhatWasThere() throws {
+        let pi = try XCTUnwrap(PiAddress("test-pi.local"))
+        try edits.keep(#"{"format":1,"slots":{"3":{"stored":{"name":"Mine"}}}}"#)
+        try edits.open(for: pi, copied: nil)
+        try edits.keep(#"{"format":1,"slots":{"3":{"stored":{"name":"Junk"}}}}"#)
+        try edits.bringBack(XCTUnwrap(edits.earlierVersions().first))
+        XCTAssertEqual(((try slots()["3"] as? [String: Any])?["stored"] as? [String: String])?["name"], "Mine")
+    }
+
+    /// Changes for one pedal must not end up on another one.
+    func testEachPedalHasItsOwn() throws {
+        let (one, two) = (try XCTUnwrap(PiAddress("one.local")), try XCTUnwrap(PiAddress("two.local")))
+        let secure = try XCTUnwrap(PiAddress("https://one.local"))
+        let (mine, other) = (#"{"format":1,"slots":{"1":{"stored":{}}}}"#, #"{"format":1,"slots":{"2":{"stored":{}}}}"#)
+        try edits.keep(mine) // from before the app noted whose they are
+        XCTAssertNil(edits.another(than: one, copied: nil))
+        XCTAssertEqual(edits.another(than: two, copied: one), one)
+        try edits.open(for: one, copied: nil)
+        XCTAssertNil(edits.another(than: secure, copied: nil))
+        try edits.open(for: secure, copied: nil)
+        XCTAssertEqual(edits.another(than: two, copied: two), secure)
+        try edits.open(for: two, copied: nil)
+        XCTAssertNil(edits.kept())
+        XCTAssertEqual(edits.earlierVersions(), [])
+        try edits.keep(other)
+        XCTAssertNil(edits.another(than: secure, copied: nil), "its own are waiting, so it is known")
+        try edits.open(for: secure, copied: nil)
+        XCTAssertEqual(edits.kept(), mine)
+        try edits.open(for: two, copied: nil)
+        XCTAssertEqual(edits.kept(), other)
+        // The same one under another address.
+        let moved = try XCTUnwrap(PiAddress("192.168.1.20"))
+        XCTAssertEqual(edits.another(than: moved, copied: nil), two)
+        try edits.open(for: moved, copied: nil, isSame: true)
+        XCTAssertEqual(edits.kept(), other)
+        XCTAssertNil(edits.another(than: moved, copied: nil))
+    }
+
+    /// As while the device is locked.
+    func testWhatCannotBeReadNowIsNotReplaced() throws {
+        let (some, file) = (#"{"format":1,"slots":{"0":{}}}"#, edits.folder.appending(path: "edits.json"))
+        try edits.keep(some)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
+        XCTAssertNil(edits.kept())
+        XCTAssertThrowsError(try edits.keep(#"{"format":1,"slots":{}}"#))
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        XCTAssertEqual(edits.kept(), some)
     }
 
     /// What was sent stays until the copy has it, but it is no change any more, unless there is something new.
@@ -64,11 +182,14 @@ final class OfflineEditsTests: XCTestCase {
     private func open(_ page: String) throws -> (ScreensController, WKWebView) {
         let copy = edits.folder.appending(path: "copy", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: copy, withIntermediateDirectories: true)
-        try Data("<!DOCTYPE html><div id=start></div><button id=go-offline disabled></button>\(page)".utf8)
-            .write(to: copy.appending(path: "0"))
+        // A page may only run scripts from files, as Firewalker's own does.
+        let parts = page.components(separatedBy: "<script>")
+        let script = parts.count > 1 ? parts[1].replacingOccurrences(of: "</script>", with: "") : ""
+        let whole = "<!DOCTYPE html><div id=start></div><button id=go-offline disabled></button>\(parts[0])<script src=/app.js></script>"
+        for (name, text) in [("0", whole), ("1", script)] { try Data(text.utf8).write(to: copy.appending(path: name)) }
         let address = try XCTUnwrap(PiAddress("test-pi.local"))
         let about = OfflineCopy.About(address: address.url, build: "abc1234", backedUp: nil,
-                                      files: ["/": .init(name: "0", type: "text/html")])
+                                      files: ["/": .init(name: "0", type: "text/html"), "/app.js": .init(name: "1", type: "text/javascript")])
         try JSONEncoder().encode(about).write(to: copy.appending(path: OfflineCopy.list))
         let screens = ScreensController(address: address, copy: try XCTUnwrap(OfflineCopy(in: copy)), edits: edits)
         return (screens, try XCTUnwrap(screens.view.subviews.first as? WKWebView))

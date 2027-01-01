@@ -150,7 +150,7 @@ final class PiLink: ObservableObject {
         guard isOpen, isOnline, !isLate,
               let data = try? JSONSerialization.data(withJSONObject: values.merging(["type": type]) { $1 })
         else {
-            say(isLate ? "The server is not answering right now, so this was not done. Try again."
+            say(isLate ? "Your Pi is not answering right now, so this was not done. Try again."
                 : "There is no connection right now, so nothing was changed. Try again.")
             return false
         }
@@ -258,7 +258,7 @@ final class PiLink: ObservableObject {
         guard let before = dropping, now.epoch != before.epoch || !now.edited || now.problem != nil else { return }
         dropping = nil
         if now.problem == nil, now.backups?.dropped == before.count {
-            say("Your unsaved changes could not be kept. The server's disk may be full.")
+            say("Your unsaved changes could not be kept. Your Pi's disk may be full.")
         }
     }
 
@@ -307,7 +307,7 @@ final class PiLink: ObservableObject {
         request.httpBody = body.map { Data($0.utf8) }
         request.setValue("1", forHTTPHeaderField: "X-Firewalker") // or it takes this for another website's
         Keys.add(to: &request, for: address)
-        guard let (data, response) = try? await session.data(for: request, delegate: Redirects()) else { return nil }
+        guard let (data, response) = try? await session.answer(to: request) else { return nil }
         return (response as? HTTPURLResponse).map { (data, $0) }
     }
 
@@ -315,7 +315,7 @@ final class PiLink: ObservableObject {
 
     /// How the pedal is, as Firewalker's page says it.
     static func inWords(_ state: PedalState?, isOnline: Bool) -> String {
-        guard isOnline, let state else { return state == nil ? "Connecting to the server…" : "Lost the server. Reconnecting…" }
+        guard isOnline, let state else { return state == nil ? "Connecting to your Pi…" : "Lost your Pi. Reconnecting…" }
         return state.problem ?? (state.simulated ? "Simulated pedal. No USB needed." : "Connected to the \(state.device).")
     }
 

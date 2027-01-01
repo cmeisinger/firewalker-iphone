@@ -83,6 +83,12 @@ final class LiveLinks: NSObject {
 }
 
 extension LiveLinks: URLSessionWebSocketDelegate {
+    /// The address is the right one already, and the Pi's key must not go to another.
+    nonisolated func urlSession(
+        _: URLSession, task _: URLSessionTask, willPerformHTTPRedirection _: HTTPURLResponse, newRequest _: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) { completionHandler(nil) }
+
     nonisolated func urlSession(
         _ session: URLSession, webSocketTask: URLSessionWebSocketTask, didOpenWithProtocol protocol: String?
     ) {

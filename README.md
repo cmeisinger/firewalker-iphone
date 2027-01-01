@@ -82,13 +82,15 @@ opened, click **Firewalker** at the top left, then **Signing & Capabilities**, a
    **Settings, General, VPN & Device Management**, tap it there, and trust it. Open the app again.
 2. **Allow the local network** when iOS asks. Without that, the app cannot reach the Pi.
 3. **Wait a moment** while the app looks for the Pi at `firewalker.local`, and at the address the Pi has on its own
-   Wi-Fi.
+   Wi-Fi. It asks whether what it found is your Pi. After that it opens it by itself.
 4. **If it does not find the Pi,** type the address that you open Firewalker at in a browser, such as `my-pi.local` or
    `192.168.1.20`, and tap **Connect**. This is normal if your Pi has another name. The app remembers the address.
 5. **Enter the passcode** if your Pi asks for one. It is in the file `passcode.txt` on the Pi. The phone keeps the key
    that the Pi gives in return, so you enter the passcode only once.
 
-On the start page, tap **Continue** to play. The line with the Pi's address and **Change** lets you choose another Pi.
+If the pedal is connected and you have no unsent changes, the app goes right on to the Live page. **Start** at the bottom left
+of the presets, or the flame on other pages, leads back to the start page. There you tap **Play** to go on. The line with the
+Pi's address and **Change** lets you choose another Pi.
 
 To keep others who hold your phone away from the pedal, tap **Settings and privacy** on the start page, and switch on
 **Ask for Face ID**. The app then asks before it opens, and after 5 minutes in another app. On a device without Face ID it
@@ -108,8 +110,8 @@ that, the screen that looks for the Pi has a button, **Open offline copy**, with
 - Favorites and notes cannot be changed there, and are not in the copy yet.
 - To go back to the pedal, tap **Start page**. The app looks for the Pi again.
 
-Your own presets need Firewalker 1.3.0 or later. Keeping changes and adding amps and effects need a version after
-1.3.0. With an older one, or before the first backup, you see example presets.
+Your own presets need Firewalker 1.3.0 or later. Keeping changes and adding amps and effects need 1.4.0 or
+later. With an older one, or before the first backup, you see example presets.
 
 ## Every 7 days
 
@@ -138,6 +140,9 @@ Plan ahead before a gig: once the 7 days are over, only the Mac can bring the ap
 | The script opens Xcode every time | Choosing a Team did not help. Run `TEAM=ABCDE12345 ./install.sh`, with the 10 letters and numbers of your own team |
 | Xcode says that the app identifier is not available | Somebody else's Apple ID has registered it. Under **Signing & Capabilities**, change **Bundle Identifier** to one of your own, such as `com.example.my-firewalker`, and run the script again |
 | One of several devices fails | The script stops at the first problem, so later devices get nothing. Unplug that device, and run it again |
+| The app asks whether this is your Pi, and you did not expect that | Something else answers than the last time. Tap **No** unless you know why, such as a new address |
+| Offline changes are gone | Tap **Change** on the start page, then **Settings and privacy**. Under **Earlier offline changes** you can bring them back |
+| You use the app where others are in the same network, such as at a venue | With an address that begins with `http`, the app cannot tell your Pi from something else that answers there. Only an address with `https` solves that, or the Pi's own Wi-Fi with a password |
 | You do not have the passcode, or it is the wrong Pi | Tap **Go back** under the passcode. There you can type another address, or open the offline copy |
 | "Untrusted Developer" | See [the first time you open it](#the-first-time-you-open-it). The phone has to be online |
 | The app does not open any more | The 7 days are over. Run `./install.sh` again |
@@ -160,7 +165,7 @@ For anything about the pedal, the sound or the Pi, see
 | Changing and building presets away from the Pi | Works. Building a preset in airplane mode was tried on a real iPhone |
 | Sending those changes to the pedal | Not yet. It [comes next](#what-comes-next) |
 
-The **Offline** button on the start page is Firewalker's own. It shows the same presets while the app is connected.
+The **Work offline** button on the start page opens Firewalker's own offline page. It shows the same presets while the app is connected.
 
 What you change while the app is connected changes the real pedal. See [before you start](#before-you-start).
 
@@ -182,6 +187,7 @@ so they always fit the version that runs there. Everything they ask for goes thr
 | `App/StartView.swift`, `App/SendingView.swift`, `App/PresetsView.swift`, `App/PasscodeView.swift` | The start page, the list of offline changes, the list of presets and the passcode, drawn by the app over the page's own |
 | `App/PiLink.swift` | The app's own connection to the Pi, for the start page, the passcode and the list of presets |
 | `App/PresetBook.swift` | What the list of presets shows and asks, and what it has the Pi do |
+| `App/Look.swift` | The colors, buttons and cards that all of the app's own pages share. [design.md](docs/design.md) has the rules |
 | `App/NoticeView.swift`, `App/AboutView.swift` | What to take care of, before the first connection, and the page with privacy and licenses |
 | `App/Lock.swift` | Asks for Face ID before the app opens, if that is switched on |
 | `App/Keys.swift` | Keeps the key that the Pi gives for its passcode, in the keychain |
@@ -224,7 +230,9 @@ GitHub runs the same tests for every pull request that changes more than text, a
 ## What comes next
 
 **Sync:** send the changes that you made away from the Pi to the pedal, once the Pi is in reach. This is built
-and works on a real pedal. Your Pi only takes them if its server is started with `--try-offline-edits`.
+and works on a real pedal. It needs Firewalker 1.4.0 or later on your Pi, and is off there until you switch it on, as
+[Firewalker's manual](https://github.com/cmeisinger/firewalker/blob/main/docs/manual.md#sending-offline-changes) says.
+Playing live works with 1.3.0 too.
 [The plan](docs/handover.md#the-plan) has the details, and what is still open.
 
 ## License

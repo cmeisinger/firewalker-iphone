@@ -11,8 +11,9 @@ final class LiveTests: XCTestCase {
         try XCTUnwrap(ProcessInfo.processInfo.environment[name], "tools/test.sh says it")
     }
 
-    private func open(_ address: String, notice: String = "read", forgetEdits: Bool = false) {
+    private func open(_ address: String, notice: String = "read", forgetEdits: Bool = false, goesOn: Bool = false) {
         app.launchEnvironment["FIREWALKER_NOTICE"] = notice
+        app.launchEnvironment["FIREWALKER_STAY"] = goesOn ? "no" : "yes"
         if forgetEdits { app.launchEnvironment["FIREWALKER_FORGET_EDITS"] = "1" }
         defer { if forgetEdits { app.launchEnvironment["FIREWALKER_FORGET_EDITS"] = nil } }
         app.launchEnvironment["FIREWALKER_ADDRESS"] = address
@@ -36,6 +37,15 @@ final class LiveTests: XCTestCase {
     private struct Missing: LocalizedError {
         let element: String
         var errorDescription: String? { "\(element) is not there" }
+    }
+
+    /// For whoever looks at the pictures, as the pages are laid out in another way there.
+    private func keepPictureOnItsSide(_ name: String) {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        Thread.sleep(forTimeInterval: 2)
+        keepPicture("\(name)-on-its-side")
+        XCUIDevice.shared.orientation = .portrait
+        Thread.sleep(forTimeInterval: 2)
     }
 
     /// How long a button of the start page has to stay in its place. The page moves them while its parts arrive, and a tap
@@ -84,12 +94,12 @@ final class LiveTests: XCTestCase {
         open(address, notice: "show", forgetEdits: true) // what another test left would be asked about
         let understood = try find(app.buttons["I understand"])
         keepPicture("notice")
-        XCTAssertFalse(app.buttons["Continue"].exists)
+        XCTAssertFalse(app.buttons["Play"].exists)
         settled(understood).tap()
         _ = try find(app.staticTexts["Simulated pedal. No USB needed."])
         _ = try find(app.buttons["Connected to \(address). Change"])
         keepPicture("start")
-        let proceed = try find(app.buttons["Continue"])
+        let proceed = try find(app.buttons["Play"])
         settled(proceed, for: Self.onStart).tap()
 
         let before = try await state(address)
@@ -158,9 +168,12 @@ final class LiveTests: XCTestCase {
         _ = try find(app.staticTexts["Simulated pedal. No USB needed."])
         XCTAssertLessThan(settled(change, for: Self.onStart).frame.maxY, app.frame.maxY, "it shows without scrolling")
         keepPicture("start-page")
+        keepPictureOnItsSide("start-page")
         let about = app.navigationBars["Settings and privacy"]
         try tap(find(app.buttons["Settings and privacy"]), until: about, still: Self.onStart)
         keepPicture("about")
+        // The list only has the rows that show.
+        for _ in 0..<5 where !app.buttons["Privacy"].isHittable { app.swipeUp() }
         try tap(find(app.buttons["Privacy"]), until: words("BEGINSWITH 'The maker of this app gets nothing from it'"))
         keepPicture("privacy")
         try tap(app.navigationBars["Privacy"].buttons.firstMatch, until: about)
@@ -434,7 +447,7 @@ extension LiveTests {
     /// tests would tap what covers a row.
     private func inList(_ element: XCUIElement) throws -> XCUIElement {
         let bottom = app.buttons.matching(
-            NSPredicate(format: "label == 'Send' OR label CONTAINS ' preset' AND label BEGINSWITH 'Send '")
+            NSPredicate(format: "label == 'Send' OR label ENDSWITH ' first' OR label CONTAINS ' preset' AND label BEGINSWITH 'Send '")
         ).firstMatch
         let top = app.buttons["Close"].frame.maxY + 90 // below the words on top
         for _ in 0..<10 {
@@ -492,8 +505,26 @@ extension LiveTests {
         XCTAssertEqual(now, [0, 1, 3, 4])
         let after = try await slots()
         XCTAssertEqual(after[4].name, before[2].name)
-        try tap(find(app.buttons["Close"]), until: app.buttons["Continue"])
+        try tap(find(app.buttons["Done"]), until: app.buttons["Play"])
         XCTAssertFalse(openList.exists)
+    }
+
+    /// What was changed for one pedal is not offered to another. It is there again with the first one.
+    @MainActor
+    func testChangesAreForOnePedal() async throws {
+        try await begin()
+        try await change("01A")
+        let other = try told("PI")
+        app.terminate()
+        open(other)
+        let another = try find(app.alerts["Is this the same pedal?"].buttons["Another pedal"])
+        keepPicture("same-pedal")
+        another.tap()
+        _ = try find(app.buttons["Connected to \(other). Change"])
+        _ = try find(app.staticTexts["Simulated pedal. No USB needed."])
+        XCTAssertFalse(app.alerts.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(openList.exists)
+        try openTheList(until: "Send 1 preset")
     }
 
     /// The app is opened while the Pi is off. Once it is back, the app finds it, and asks about the changes by itself.
@@ -639,12 +670,13 @@ extension LiveTests {
         let before = try await slots()
         open(address, forgetEdits: true)
         let menu = app.buttons["Menu"]
-        try tap(find(app.buttons["Continue"]), until: menu, still: Self.onStart)
+        try tap(find(app.buttons["Play"]), until: menu, still: Self.onStart)
         let row = { (words: String) in self.app.buttons[words] }
         let first = row("01A Full Rig")
         try tap(menu, until: app.links["Presets"])
         try tap(app.links["Presets"], until: first)
         keepPicture("presets")
+        keepPictureOnItsSide("presets")
 
         let search = app.textFields["Find a preset"]
         settled(search).tap()
@@ -664,7 +696,8 @@ extension LiveTests {
         settled(app.buttons["All"]).tap()
 
         // A question comes first, and nothing is written if the answer is no.
-        try tap(find(app.buttons["Delete…"]), until: row("Delete 01B Bypassed"))
+        try tap(find(app.buttons["Edit"]), until: app.buttons["Delete presets…"])
+        try tap(app.buttons["Delete presets…"], until: row("Delete 01B Bypassed"))
         let keep = app.alerts.buttons["Keep it"]
         try tap(row("Delete 01B Bypassed"), until: keep)
         keepPicture("presets-delete")
@@ -679,7 +712,8 @@ extension LiveTests {
         XCTAssertEqual(now.indices.filter { now[$0] != before[$0] }, [1])
         settled(app.buttons["Done"]).tap()
 
-        try tap(find(app.buttons["Move…"]), until: row("Move 01C More Drive"))
+        try tap(find(app.buttons["Edit"]), until: app.buttons["Move presets"])
+        try tap(app.buttons["Move presets"], until: row("Move 01C More Drive"))
         try tap(row("Move 01C More Drive"), until: row("To 01D Snapshots"))
         try tap(row("To 01D Snapshots"), until: app.alerts.buttons["Move"])
         keepPicture("presets-move")
@@ -692,7 +726,7 @@ extension LiveTests {
         settled(app.buttons["Done"]).tap()
 
         try tap(find(row("01D More Drive")), until: app.buttons["Next preset"])
-        XCTAssertFalse(app.buttons["Move…"].exists)
+        XCTAssertFalse(app.buttons["Edit"].exists)
     }
 }
 
@@ -705,7 +739,7 @@ extension LiveTests {
         let unlock = try find(app.buttons["Unlock"])
         keepPicture("locked")
         settled(unlock).tap()
-        XCTAssertFalse(app.buttons["Continue"].waitForExistence(timeout: 5), "it opened without the owner")
+        XCTAssertFalse(app.buttons["Play"].waitForExistence(timeout: 5), "it opened without the owner")
         XCTAssert(unlock.exists)
         app.terminate()
 
@@ -715,8 +749,15 @@ extension LiveTests {
         XCTAssertFalse(unlock.exists)
         // Somebody who comes right back is not asked.
         XCUIDevice.shared.press(.home)
+        Thread.sleep(forTimeInterval: 2)
+        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.999)).press(
+            forDuration: 0.05, thenDragTo: home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)),
+            withVelocity: .slow, thenHoldForDuration: 1
+        )
+        keepPicture("open-apps") // nothing of the pedal shows there
         app.activate()
-        _ = try find(app.buttons["Continue"])
+        _ = try find(app.buttons["Play"])
         XCTAssertFalse(unlock.exists)
     }
 }
@@ -734,11 +775,79 @@ extension LiveTests {
         try tap(find(disconnect), until: reconnect, still: Self.onStart)
         var now = try await state(address)
         XCTAssertEqual(now["released"] as? Bool, true)
-        XCTAssertFalse(app.buttons["Continue"].isEnabled)
+        XCTAssertFalse(app.buttons["Play"].isEnabled)
         keepPicture("let-go")
         try tap(reconnect, until: disconnect, still: Self.onStart)
         now = try await state(address)
         XCTAssertEqual(now["released"] as? Bool, false)
         _ = try find(app.staticTexts["Connected to the HX Stomp XL."])
+    }
+}
+
+/// What leaves the app as a file.
+extension LiveTests {
+    /// Open one of the page's own pages from its menu.
+    private func openFromMenu(_ name: String) throws {
+        let link = app.links[name]
+        try tap(find(app.buttons["Menu"]), until: link)
+        settled(link).tap()
+    }
+
+    /// iOS offers where to put the file. Its name has to be there.
+    private func expectFile(_ name: String, _ picture: String) throws {
+        _ = try find(app.descendants(matching: .any).matching(identifier: "ActivityListView").firstMatch)
+        XCTAssert(words("CONTAINS '\(name)'").waitForExistence(timeout: 20), name)
+        keepPicture(picture)
+        let close = app.buttons["header.closeButton"]
+        // An iPad has no button for it there. A tap beside it does the same.
+        if close.exists { close.tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.1)).tap() }
+        XCTAssert(app.descendants(matching: .any).matching(identifier: "ActivityListView").firstMatch.waitForNonExistence(timeout: 20))
+    }
+
+    /// The page makes these files itself, which the rules for what it may load must not prevent.
+    @MainActor
+    func testSavingFiles() async throws {
+        try await play("reset")
+        open(try told("PI_WITH_PRESETS"), forgetEdits: true)
+        try tap(find(app.buttons["Play"]), until: app.buttons["Menu"], still: Self.onStart)
+        try openFromMenu("Settings")
+        let files = app.links.matching(NSPredicate(format: "label BEGINSWITH 'Files'")).firstMatch
+        for _ in 0..<5 where !(files.exists && files.isHittable) { app.swipeUp() }
+        try tap(find(files), until: app.buttons["Export this preset"])
+        settled(try find(app.buttons["Export this preset"])).tap()
+        try expectFile("01A Full Rig", "file-preset")
+        settled(try find(app.buttons["Export the whole setlist"])).tap()
+        try expectFile("HX Stomp XL setlist", "file-setlist")
+    }
+
+    /// The Pi makes this one.
+    func testDownloadingAnIdea() throws {
+        open(try told("PI"), forgetEdits: true)
+        let record = words("== 'Record'")
+        try tap(find(app.buttons["Play"]), until: record, still: Self.onStart)
+        let stop = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Stop '")).firstMatch
+        try tap(record, until: stop)
+        Thread.sleep(forTimeInterval: 2)
+        stop.tap()
+        _ = try find(words("== 'Record'"))
+        try openFromMenu("Ideas")
+        let more = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Rename, download or delete'")).firstMatch
+        let download = app.buttons["Download the sound"]
+        try tap(find(more), until: download)
+        keepPicture("idea")
+        settled(download).tap()
+        try expectFile(" sound", "file-idea")
+    }
+}
+
+/// With the pedal there and nothing to look at, nobody has to tap to play. Somebody who goes back to the start page stays.
+extension LiveTests {
+    func testLiveOpensByItself() throws {
+        open(try told("PI"), forgetEdits: true, goesOn: true)
+        let start = app.buttons["Start page"].firstMatch
+        _ = try find(start)
+        XCTAssertFalse(app.buttons["Play"].exists)
+        try tap(start, until: app.buttons["Play"])
+        XCTAssertFalse(start.waitForExistence(timeout: 5), "it went on again")
     }
 }

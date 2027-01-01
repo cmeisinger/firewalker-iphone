@@ -94,7 +94,7 @@ final class PartsTests: XCTestCase {
             let answer = try XCTUnwrap(HTTPURLResponse(url: old, statusCode: 302, httpVersion: nil, headerFields: nil))
             let new = URLRequest(url: try XCTUnwrap(URL(string: place)))
             var next: URLRequest?
-            Redirects().urlSession(.shared, task: task, willPerformHTTPRedirection: answer, newRequest: new) { next = $0 }
+            Listening(most: 0).urlSession(.shared, task: task, willPerformHTTPRedirection: answer, newRequest: new) { next = $0 }
             return next
         }
         let again = try XCTUnwrap(moved("POST", to: "https://pi.local/offline-edits"))
@@ -105,6 +105,9 @@ final class PartsTests: XCTestCase {
         XCTAssertNil(try moved("POST", to: "https://another.local/offline-edits"))
         XCTAssertNil(try moved("POST", to: "http://pi.local/elsewhere"))
         XCTAssertEqual(try moved("GET", to: "https://pi.local/build")?.url?.absoluteString, "https://pi.local/build")
+        XCTAssertNotNil(try moved("GET", to: "http://pi.local/elsewhere"))
+        // The Pi's key would go along.
+        for other in ["https://another.local/build", "http://pi.local:81/build"] { XCTAssertNil(try moved("GET", to: other), other) }
     }
 
     /// The app shows copies of these files.
@@ -138,6 +141,16 @@ final class PartsTests: XCTestCase {
         XCTAssertEqual(SendingState.fromPage(listSent), list)
         XCTAssertNil(StartState.fromPage(["isShown": true]))
         XCTAssertNil(SendingState.fromPage(NSNull()))
+    }
+
+    /// The page says what a file is called.
+    func testAFileStaysInItsFolder() {
+        for (name, kept) in ["Riff sound.wav": "Riff sound.wav", "../../x": "_.._x", "..": "file", "": "file", "a/b": "a_b"] {
+            let place = Screens.place(for: name)
+            XCTAssertEqual(place.lastPathComponent, kept, name)
+            XCTAssertEqual(place.deletingLastPathComponent().deletingLastPathComponent().standardizedFileURL.path,
+                           FileManager.default.temporaryDirectory.standardizedFileURL.path, name)
+        }
     }
 
     func testWhenTheLockIsDue() {

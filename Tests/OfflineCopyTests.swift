@@ -66,6 +66,24 @@ final class OfflineCopyTests: XCTestCase {
         XCTAssertEqual(try folder.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
     }
 
+    /// Whoever answers in the Pi's place could fill the phone. The copy from before stays then.
+    func testTooMuchIsNotKept() async throws {
+        let pi = pi()
+        try await copier(pi).update()
+        pi.set("/build", 200, "abc1235")
+        pi.set("/pictures/cab.jpg", 200, String(repeating: "x", count: 5000))
+        var copier = copier(pi)
+        copier.most = 4000
+        do {
+            try await copier.update()
+            XCTFail("all of it was kept")
+        } catch { XCTAssertEqual(error as? Copier.Problem, .tooLarge) }
+        XCTAssertEqual(text("/pictures/cab.jpg"), "cab")
+        copier.most = 40000
+        try await copier.update()
+        XCTAssertEqual(text("/pictures/cab.jpg")?.count, 5000)
+    }
+
     /// Line 6's own pictures stay on the Pi, also where they stand in for a photo. Photos need their credits.
     func testLine6sPicturesAreNotKept() async throws {
         let pi = pi()

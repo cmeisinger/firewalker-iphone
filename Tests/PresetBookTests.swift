@@ -24,7 +24,7 @@ final class PresetBookTests: XCTestCase {
     func testWhatShows() throws {
         var book = try book()
         XCTAssertEqual(names(book), [["Clean", "Ram's Head", "AC-30", "Lead"], ["Café", "Bass"]])
-        XCTAssertEqual(book.state.unused, "Show 2 New Presets")
+        XCTAssertEqual(book.state.unused, "Show 2 unused slots")
         for (words, found) in [("rams", "Ram's Head"), ("ac30", "AC-30"), ("cafe", "Café"), ("01d", "Lead"), ("head ram", "Ram's Head")] {
             XCTAssertNil(book.tap(.find, 0, words))
             XCTAssertEqual(names(book), [[found]], words)
@@ -32,7 +32,7 @@ final class PresetBookTests: XCTestCase {
         _ = book.tap(.find, 0, "nothing like it")
         XCTAssertEqual(book.state.empty, "No presets match.")
         _ = book.tap(.find, 0, "new")
-        XCTAssertEqual(book.state.empty, "Only New Presets match, and they are hidden.")
+        XCTAssertEqual(book.state.empty, "Only unused slots match, and they are hidden.")
         _ = book.tap(.find, 0, "")
         _ = book.tap(.unused, 0, "")
         XCTAssertEqual(names(book).joined().count, 8)
@@ -84,6 +84,19 @@ final class PresetBookTests: XCTestCase {
         XCTAssertNil(book.state.question)
     }
 
+    /// A knob was turned right before the answer. Nobody said that this may go.
+    func testSomethingElseIsLostByNow() throws {
+        var book = try book()
+        _ = book.tap(.delete, 0, "")
+        _ = book.tap(.preset, 0, "Delete 01A Clean")
+        XCTAssertNotNil(book.state.question)
+        book.pedal?.edited = true
+        XCTAssertNil(book.tap(.answer, 1, "Delete 01A Clean?"))
+        XCTAssertNil(book.state.question)
+        _ = book.tap(.preset, 0, "Delete 01A Clean")
+        XCTAssertEqual(book.tap(.answer, 1, "Delete 01A Clean?"), .delete(index: 0, name: "Clean", discard: true))
+    }
+
     func testMoving() throws {
         var book = try book(playing: 2, edited: true)
         _ = book.tap(.move, 0, "")
@@ -103,6 +116,21 @@ final class PresetBookTests: XCTestCase {
         book.pedal?.backups?.version = 5
         book.pedal?.backups?.restored = "Moved."
         XCTAssertEqual(book.state.notes, ["Tap the preset to move.", "Moved."])
+    }
+
+    /// It counts from the beginning then, and what it says is not about the move.
+    func testThePiStartsAgainDuringAMove() throws {
+        var book = try book()
+        _ = book.tap(.move, 0, "")
+        _ = book.tap(.preset, 0, "Move 01A Clean")
+        _ = book.tap(.preset, 1, "To 01B Ram's Head")
+        XCTAssertNotNil(book.tap(.answer, 1, "Move 01A Clean to 01B?"))
+        book.pedal?.backups?.version = 0
+        book.refresh()
+        XCTAssertEqual(book.state.notes.last?.hasPrefix("Your Pi started again during the move"), true)
+        book.pedal?.backups?.version = 9
+        book.pedal?.backups?.restored = "Something else."
+        XCTAssertFalse(book.state.notes.contains("Something else."))
     }
 
     func testWhereAMoveLeavesTheOthers() {

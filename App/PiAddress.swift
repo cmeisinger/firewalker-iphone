@@ -33,6 +33,14 @@ struct PiAddress: Hashable {
         return parts.string.flatMap(PiAddress.init)
     }
 
+    /// Whether both lead to the same Pi for sure: it is the same address, or one with `https` in place of `http`.
+    func isSame(as other: PiAddress) -> Bool {
+        self == other || secured(by: other.url) != nil || other.secured(by: url) != nil
+    }
+
+    /// Whether what goes to this one could be read on the way, and did not before.
+    func isLessSafe(than last: PiAddress?) -> Bool { url.scheme == "http" && last?.url.scheme == "https" }
+
     /// As people would type it.
     var shown: String {
         let text = url.absoluteString
