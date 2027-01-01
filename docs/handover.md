@@ -5,7 +5,7 @@ session. Written on December 31, 2026. Update it when something here stops being
 
 ## The goal
 
-An iPhone app for [Firewalker](https://github.com/cmeisinger/firewalker), a Rust service on a Raspberry Pi that controls
+An iPhone and iPad app for [Firewalker](https://github.com/cmeisinger/firewalker), a Rust service on a Raspberry Pi that controls
 a Line 6 HX Stomp XL.
 
 - **Near the Pi:** control the pedal live.
@@ -21,29 +21,34 @@ comes first.
 |---|---|
 | Step 1, the live app | Written, in [pull request 1](https://github.com/cmeisinger/firewalker-iphone/pull/1), branch `claude/project-thread-4oxrj2`. Not merged |
 | Does it compile? | Yes, for the simulator, with Xcode 26.6 on GitHub and 27.3 on the owner's Mac |
-| Do the tests pass? | Two failed, and both were [changed](#the-tests-that-failed) in `6b5840e`. The newest run of pull request 1 says whether they pass now |
+| Do the tests pass? | On the owner's Mac yes, all of them, on a simulated iPhone 17 and iPad (A16) with iOS 27.3, on December 31, 2026. The newest run of pull request 1 says it for GitHub |
+| iPad | The owner wants the app to work there as well as on an iPhone. The screens fit, upright and on its side. Not tried on an iPad: saving a preset as a file, and a split screen |
 | `install.sh` | Never run |
-| On a real iPhone, a real Pi or a real pedal | Never tried |
+| On a real iPhone or iPad, a real Pi or a real pedal | Never tried |
 | Steps 2 to 5, offline and sync | Not started. Only the design below exists |
 | Changes in Firewalker's server | None in the app on the Pi, and none approved. The [test server](#a-pretend-pedal-for-sync) is approved, and being built in Firewalker's repository |
 | `main` | The default branch. Until pull request 1 is merged, it holds only the license and these notes. The app, the README and the tools are on the branch above |
-| The owner's Mac | Apple silicon, macOS 27, Xcode 27.3 with its license accepted and an iOS 27.3 simulator. Git over SSH and `gh` work. No Rust, so `tools/test.sh` cannot run there yet. Not checked: an Apple ID in Xcode, a connected iPhone |
+| The owner's Mac | Apple silicon, macOS 27, Xcode 27.3 with its license accepted and an iOS 27.3 simulator. Git over SSH and `gh` work. Rust is there, and `tools/test.sh` runs. Not checked: an Apple ID in Xcode, a connected iPhone |
 
 ### The tests that failed
 
-- `testPlayingLive` is `async`, so it ran off the main thread, and Xcode refuses to launch an app from there. It never got
-  further than that. It is on the main actor now. What comes after the launch ran for the first time with that change.
-- `testAnotherPi` failed in some runs. The app asked at the typed address, but got no answer in the 20 seconds that the
-  test waited. It was the first test on a phone that was still starting, and took 11 seconds there in a run that passed.
-  A slow computer is the likely cause, not a proven one. `tools/test.sh` now waits for the phone first, and the test waits
-  longer.
-- `tools/test.sh` now prints why a test failed. Screenshots and a recording are in the run's artifact, `result`, for 7
-  days. Open `result.xcresult` in Xcode.
+All of it was in the tests, not in the app:
+
+- `testPlayingLive` is `async`, so it ran off the main thread, and Xcode refuses to launch an app from there. It is on the
+  main actor now. After that it looked for the snapshots as buttons. They stay pressed, so iOS takes them for switches.
+- `testAnotherPi` failed in some runs, as the app got no answer at the typed address in the 20 seconds that the test
+  waited. It was the first test on a device that was still starting. A slow computer is the likely cause, not a proven
+  one. `tools/test.sh` now waits for the device first, and the test waits longer.
+- `testThePasscodeIsAskedForOnce` failed when it ran again on the same simulator, as the app still had the key. Each run
+  now has servers with a new passcode.
+
+`tools/test.sh` tests on an iPhone and an iPad side by side, and prints why a test failed. On GitHub each has a job of its
+own. Screenshots and a recording are in the run's artifacts for 7 days. Open the `.xcresult` in Xcode.
 
 ### What to do next
 
 1. Get pull request 1 green.
-2. On the Mac, check Xcode, the Apple ID and the connected iPhone. Then run `./install.sh`. The
+2. On the Mac, check the Apple ID in Xcode and the connected iPhone or iPad. Then run `./install.sh`. The
    [README](../README.md#put-it-on-your-phone) has the steps that only the owner can do.
 3. Play a session with the app instead of Safari. That is what "done" means for step 1.
 4. Merge pull request 1 when the owner says so.

@@ -1,6 +1,6 @@
 #!/bin/sh
-# Build the app and put it on the iPhone that is connected to this Mac. Run it again before the 7 days are over that a
-# free Apple ID gives: what the app keeps stays there.
+# Build the app and put it on each iPhone and iPad that is connected to this Mac. Run it again before the 7 days are over
+# that a free Apple ID gives: what the app keeps stays there.
 set -eu
 cd "$(dirname "$0")"
 
@@ -29,7 +29,7 @@ fi
 list=$(mktemp)
 trap 'rm -f "$list"' EXIT
 xcrun devicectl list devices --json-output "$list" >/dev/null
-phone=$(python3 - "$list" <<'PYTHON'
+devices=$(python3 - "$list" <<'PYTHON'
 import json, sys
 devices = json.load(open(sys.argv[1]))["result"]["devices"]
 for device in devices:
@@ -37,14 +37,17 @@ for device in devices:
     is_there = device.get("connectionProperties", {}).get("tunnelState") != "unavailable"
     if hardware.get("platform") == "iOS" and hardware.get("reality") != "simulated" and is_there:
         print(hardware["udid"])
-        break
 PYTHON
 )
-[ -n "$phone" ] || stop "No iPhone was found. Connect it by cable, unlock it, and tap Trust."
+[ -n "$devices" ] || stop "No iPhone or iPad was found. Connect it by cable, unlock it, and tap Trust."
 
 echo "Building. The first time takes a few minutes."
-xcodebuild build -project Firewalker.xcodeproj -scheme Firewalker -configuration Release -destination "id=$phone" \
-    -derivedDataPath build/phone -allowProvisioningUpdates DEVELOPMENT_TEAM="$team" -quiet
-xcrun devicectl device install app --device "$phone" build/phone/Build/Products/Release-iphoneos/Firewalker.app
-echo "$team" >team.txt
-echo "Firewalker is on your phone. If iOS does not open it: Settings, General, VPN & Device Management, and allow your Apple ID."
+# Building for each one makes Apple allow the app on it.
+for device in $devices; do
+    xcodebuild build -project Firewalker.xcodeproj -scheme Firewalker -configuration Release -destination "id=$device" \
+        -derivedDataPath build/phone -allowProvisioningUpdates DEVELOPMENT_TEAM="$team" -quiet
+    xcrun devicectl device install app --device "$device" build/phone/Build/Products/Release-iphoneos/Firewalker.app
+    echo "$team" >team.txt
+    echo "Firewalker is on $device."
+done
+echo "If iOS does not open it: Settings, General, VPN & Device Management, and allow your Apple ID."

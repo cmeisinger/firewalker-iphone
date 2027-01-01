@@ -1,6 +1,6 @@
 # Firewalker for iPhone
 
-The iPhone app for [Firewalker](https://github.com/cmeisinger/firewalker), which controls an HX Stomp XL through a
+The iPhone and iPad app for [Firewalker](https://github.com/cmeisinger/firewalker), which controls an HX Stomp XL through a
 Raspberry Pi. It finds the Pi in your network, remembers its passcode, and shows Firewalker's own screens.
 
 This is the first step of [several](#what-comes-next): it works while the phone can reach the Pi, and not yet elsewhere.
@@ -10,8 +10,8 @@ This is the first step of [several](#what-comes-next): it works while the phone 
 You need a Mac with Xcode, and an iPhone or iPad with iOS 17 or later.
 
 1. Open Xcode once. In its settings, under Accounts, sign in with your Apple ID. A free one is enough.
-2. Connect the phone by cable, and tap **Trust** on it. In its Settings, under Privacy & Security, switch on
-   **Developer Mode**.
+2. Connect the iPhone or iPad by cable, and tap **Trust** on it. In its Settings, under Privacy & Security, switch on
+   **Developer Mode**. With both connected, the app goes on both.
 3. In a terminal:
 
        git clone https://github.com/cmeisinger/firewalker-iphone.git
@@ -45,8 +45,9 @@ one:
 
     tools/test.sh ../firewalker
 
-starts Firewalker's own server with its pretend pedal, and uses the app in a simulator. It needs Xcode and
-[Rust](https://rustup.rs). GitHub does the same for every pull request.
+starts Firewalker's own server with its pretend pedal, and uses the app on a simulated iPhone and iPad, side by side. Add
+`iPhone` or `iPad` to test on one of them. It needs Xcode and [Rust](https://rustup.rs). GitHub does the same for every
+pull request.
 
 ## What comes next
 

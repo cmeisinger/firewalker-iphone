@@ -17,7 +17,7 @@ final class LiveTests: XCTestCase {
     }
 
     private func keepPicture(_ name: String) {
-        let picture = XCTAttachment(screenshot: app.screenshot())
+        let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         picture.name = name
         picture.lifetime = .keepAlways
         add(picture)
@@ -52,9 +52,14 @@ final class LiveTests: XCTestCase {
         proceed.tap()
 
         let before = try await state(address)
+        // A snapshot's button stays pressed, so iOS takes it for a switch.
         let name = try XCTUnwrap((before["snapshots"] as? [String])?.last)
-        find(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch).tap()
+        find(app.switches.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch).tap()
         keepPicture("live")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        try await Task.sleep(for: .seconds(1))
+        keepPicture("live-on-its-side")
+        XCUIDevice.shared.orientation = .portrait
         for _ in 0..<20 {
             if try await state(address)["snapshot"] as? Int != before["snapshot"] as? Int { break }
             try await Task.sleep(for: .milliseconds(250))
@@ -67,7 +72,7 @@ final class LiveTests: XCTestCase {
         try await Task.sleep(for: .seconds(3))
         app.activate()
         let first = try XCTUnwrap((before["snapshots"] as? [String])?.first)
-        find(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", first)).firstMatch).tap()
+        find(app.switches.matching(NSPredicate(format: "label CONTAINS %@", first)).firstMatch).tap()
         for _ in 0..<40 {
             if try await state(address)["snapshot"] as? Int == 0 { return }
             try await Task.sleep(for: .milliseconds(250))

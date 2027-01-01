@@ -52,8 +52,9 @@ final class Connecting: ObservableObject {
                 default:
                     tries += 1
                     if tries > 1 {
-                        words = "Your Pi does not answer. Check that it is on, and that this phone is on the same Wi-Fi. "
-                            + "In the phone's Settings, under Apps, Firewalker, Local Network has to be on."
+                        let device = UIDevice.current.model // iPhone or iPad
+                        words = "Your Pi does not answer. Check that it is on, and that this \(device) is on the same Wi-Fi. "
+                            + "In the \(device)'s Settings, under Apps, Firewalker, Local Network has to be on."
                     }
                 }
                 try? await Task.sleep(for: .seconds(2))

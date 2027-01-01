@@ -13,8 +13,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The app in a simulator, with Firewalker's own server and its pretend pedal.
+  # The app in simulators, with Firewalker's own server and its pretend pedal. Each has a computer of its own, as one is
+  # slow with two of them.
   app:
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [iPhone, iPad]
     runs-on: macos-latest
     timeout-minutes: 40
     steps:
@@ -39,10 +44,13 @@ jobs:
           python3 tools/update-screens.py build/clone "$(python3 -c 'import json; print(json.load(open("Web/screens/from.json"))["commit"])')"
           git diff --exit-code Web/screens
       - name: Tests
-        run: tools/test.sh build/clone
+        run: tools/test.sh build/clone ${{ matrix.device }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: result
-          path: build/result.xcresult
+          name: result-${{ matrix.device }}
+          path: |
+            build/*.xcresult
+            build/*.log
+            !build/*-passcode.log
           retention-days: 7
