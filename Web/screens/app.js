@@ -670,7 +670,10 @@ async function loadPlaceholder() {
 /** Fetch the presets of the newest backup. Without an answer, those from before are still the last known. */
 async function loadOwn() {
   own = await ask("/own-presets") ?? own;
-  if (own) loadPictures(own);
+  if (own) {
+    loadPictures(own);
+    addFingerprints();
+  }
   tellOffline();
 }
 
@@ -1104,13 +1107,30 @@ function tellHidden() {
   }
 }
 
+/** What tells whether a slot of the pedal still has what the newest backup has for it. `null` if nobody knows, and
+ *  `undefined` if the server is too old to say. */
+const fingerprintOf = (index) => own.fingerprints?.[index];
+
+/** Give edits from before there were fingerprints the one of what they began from, while the newest backup has that. */
+function addFingerprints() {
+  if (!keeper || isKeptByNewer()) return;
+  const without = Object.entries(kept.slots).filter(([index, { taken, fingerprint, base }]) =>
+    fingerprint === undefined && taken === own.taken && fingerprintOf(index) !== undefined
+      && isSamePreset(base, own.stored[index]));
+  for (const [index, edit] of without) {
+    edit.fingerprint = fingerprintOf(index);
+    if (offline?.bases) offline.bases[index].fingerprint = edit.fingerprint; // the next change is put together from it
+  }
+  if (without.length) handOver(Boolean(keepTimer)); // a knob that was just turned may go along
+}
+
 /** Put the edits over the copy of the backup, and play the preset that was being changed. */
 function bringEdits() {
   // A newer backup does not touch an edit. What it began from comes along with it.
-  offline.bases = own.stored.map((base) => ({ taken: own.taken, base }));
+  offline.bases = own.stored.map((base, index) => ({ taken: own.taken, fingerprint: fingerprintOf(index), base }));
   const edited = Object.entries(kept.slots).filter(([index]) => offline.stored[index]);
-  for (const [index, { taken, base, stored }] of edited) {
-    offline.bases[index] = { taken, base };
+  for (const [index, { taken, fingerprint, base, stored }] of edited) {
+    offline.bases[index] = { taken, fingerprint, base };
     offline.stored[index] = structuredClone(stored);
   }
   const [index, last] = edited.find(([, { playing }]) => playing) ?? [0];
@@ -1163,17 +1183,19 @@ function keepEdits(command, playedBefore) {
   }
   if (!isNews) return;
   if (Object.keys(kept.slots).join() !== marked) drawPresetList();
-  if (TURNED.includes(command.type)) keepTimer ||= setTimeout(handOver, KEEP_EVERY);
+  if (TURNED.includes(command.type)) keepTimer ||= setTimeout(() => handOver(), KEEP_EVERY);
   else handOver();
 }
 
-/** Give the app all of the edits. After a mistake the next change brings them again. */
-async function handOver() {
+/** Give the app all of the edits. After a mistake the next change brings them again. It is only told if somebody
+ *  changed something. */
+async function handOver(isChange = true) {
   clearTimeout(keepTimer);
   keepTimer = 0;
   try {
     await keeper.keep(structuredClone(kept));
   } catch {
+    if (!isChange) return;
     say("Your phone could not keep this change. It tries again with your next one. If you close the app before that, "
       + "the change is lost.");
   }
