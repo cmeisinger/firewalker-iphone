@@ -3,18 +3,30 @@ import SwiftUI
 /// Looks for the Pi, and asks for its address if it is not where it usually is.
 @MainActor
 final class Connecting: ObservableObject {
+    static let needsFiles = "Your Pi is there, but it still needs Line 6's files. Open its address in a browser on the "
+        + "computer that has HX Edit. This goes on by itself after that."
+    static let silent = {
+        let device = UIDevice.current.model // iPhone or iPad
+        return "Your Pi does not answer. Check that it is on, and that this \(device) is on the same Wi-Fi. "
+            + "In the \(device)'s Settings, under Apps, Firewalker, Local Network has to be on."
+    }()
+
     @Published var typed: String
     @Published var words = "Looking for your Pi…"
     @Published var isLooking = true
+    /// What can be looked at without the Pi.
+    let copy: OfflineCopy?
+    var onOffline: (OfflineCopy) -> Void = { _ in }
     private let places: [PiAddress]
     private let found: (PiAddress) -> Void
     private var search: Task<Void, Never>?
 
     /// With `byHand`, nothing is looked for until somebody says where.
-    init(last: PiAddress?, byHand: Bool, found: @escaping (PiAddress) -> Void) {
+    init(last: PiAddress?, byHand: Bool, copy: OfflineCopy?, found: @escaping (PiAddress) -> Void) {
         typed = last?.shown ?? "firewalker.local"
         places = ([last].compactMap { $0 } + Finder.usual).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
         self.found = found
+        self.copy = copy
         if byHand {
             isLooking = false
             words = "Type the address you open Firewalker at."
@@ -34,6 +46,18 @@ final class Connecting: ObservableObject {
 
     func stop() { search?.cancel() }
 
+    func openCopy() {
+        guard let copy else { return }
+        stop()
+        onOffline(copy)
+    }
+
+    /// What is in the copy.
+    static func inWords(_ copy: OfflineCopy) -> String {
+        guard let day = copy.about.backedUp else { return "Example presets, as your Pi had none of yours to give yet." }
+        return "Your presets, as backed up on \(day.formatted(date: .abbreviated, time: .omitted))."
+    }
+
     /// Goes on until it is found, as the phone may still be joining the Wi-Fi, or asking whether the app may look.
     private func look(in places: [PiAddress]) {
         search?.cancel()
@@ -47,15 +71,10 @@ final class Connecting: ObservableObject {
                 switch answer {
                 case let (address, .ready)?: return found(address)
                 case (_, .needsFiles)?:
-                    words = "Your Pi is there, but it still needs Line 6's files. Open its address in a browser on the "
-                        + "computer that has HX Edit. This goes on by itself after that."
+                    words = Self.needsFiles
                 default:
                     tries += 1
-                    if tries > 1 {
-                        let device = UIDevice.current.model // iPhone or iPad
-                        words = "Your Pi does not answer. Check that it is on, and that this \(device) is on the same Wi-Fi. "
-                            + "In the \(device)'s Settings, under Apps, Firewalker, Local Network has to be on."
-                    }
+                    if tries > 1 { words = Self.silent }
                 }
                 try? await Task.sleep(for: .seconds(2))
             }
@@ -74,7 +93,12 @@ struct ConnectView: View {
                 Text("Firewalker").font(.largeTitle.bold())
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     if connecting.isLooking { ProgressView() }
-                    Text(connecting.words).frame(maxWidth: .infinity, alignment: .leading)
+                    // There is room for the longest from the start, as the buttons below must not move away from a finger.
+                    ZStack(alignment: .topLeading) {
+                        ForEach([Connecting.needsFiles, Connecting.silent], id: \.self) { Text($0).hidden() }
+                        Text(connecting.words)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding()
                 .background(.quaternary, in: .rect(cornerRadius: 16))
@@ -91,6 +115,15 @@ struct ConnectView: View {
                     Text("Connect").bold().frame(maxWidth: .infinity, minHeight: 36)
                 }
                 .buttonStyle(.borderedProminent)
+                if let copy = connecting.copy {
+                    VStack(spacing: 8) {
+                        Button(action: connecting.openCopy) {
+                            Text("Open offline copy").bold().frame(maxWidth: .infinity, minHeight: 36)
+                        }
+                        .buttonStyle(.bordered)
+                        Text(Connecting.inWords(copy)).font(.subheadline).foregroundStyle(.secondary)
+                    }
+                }
                 if let validity = Validity.inWords(Validity.end) {
                     Text(validity.words).font(.subheadline).foregroundStyle(validity.isUrgent ? .primary : .secondary)
                 }

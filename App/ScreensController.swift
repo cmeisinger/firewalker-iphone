@@ -1,10 +1,11 @@
 import UIKit
 import WebKit
 
-/// Shows Firewalker's screens, for one Pi.
+/// Shows Firewalker's screens, for one Pi, or for the copy of it.
 @MainActor
 final class ScreensController: UIViewController {
     private let address: PiAddress
+    private let copy: OfflineCopy?
     private let screens: Screens
     private var links: LiveLinks!
     private var web: WKWebView!
@@ -14,10 +15,13 @@ final class ScreensController: UIViewController {
     /// Somebody wants another Pi.
     var onChoose: () -> Void = {}
     var onNeedsFiles: () -> Void = {}
+    /// Somebody is done with the copy.
+    var onLeave: () -> Void = {}
 
-    init(address: PiAddress) {
+    init(address: PiAddress, copy: OfflineCopy? = nil) {
         self.address = address
-        screens = Screens(address: address)
+        self.copy = copy
+        screens = Screens(address: address, copy: copy)
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -73,6 +77,7 @@ final class ScreensController: UIViewController {
         if let validity { notes.append(validity.words) }
         let about: [String: Any] = [
             "address": address.shown, "notes": notes, "isUrgent": validity?.isUrgent ?? false,
+            "isOffline": copy != nil,
         ]
         let json = try! JSONSerialization.data(withJSONObject: about)
         return "window.firewalkerApp = \(String(decoding: json, as: UTF8.self));"
@@ -114,11 +119,13 @@ final class ScreensController: UIViewController {
         let id = message["id"] as? Int ?? 0
         switch message["type"] as? String {
         case "start": links.closeAll()
+        case "open" where copy != nil: break // there is nobody to talk to
         case "open": links.open(id, message["path"] as? String ?? "/live")
         case "send": links.send(id, message["data"] as? String ?? "")
         case "close": links.close(id)
         case "awake": UIApplication.shared.isIdleTimerDisabled = message["on"] as? Bool ?? false
         case "choose": onChoose()
+        case "leave": onLeave()
         default: break
         }
     }
