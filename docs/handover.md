@@ -57,16 +57,19 @@ own. Screenshots and a recording are in the run's artifacts for 7 days. Open the
 2. Try the app on a real iPad.
 3. See on the real iPhone whether it locks itself while it sends for long, and what the list says
    when it is opened again. On a simulator, leaving the app while it sends did no harm.
-4. Run `./install.sh` again around January 7, 2027. Installing again on December 31 did not move that date: Xcode used the
+4. The [native screens](#native-screens-for-the-app-store), part by part.
+5. Run `./install.sh` again around January 7, 2027. Installing again on December 31 did not move that date: Xcode used the
    provisioning profile that it had. When it makes a new one is not known yet, so look at the date after installing.
 
 ## Decisions
 
 The owner's:
 
-- **Reuse Firewalker's screens** in a native Swift app. Do not rebuild them in SwiftUI. They already fit phones, and every
-  later Firewalker feature would otherwise be built twice.
-- **Install with free signing, from the Mac.** Not TestFlight, not the App Store. iOS stops opening the app after 7 days,
+- **Reuse Firewalker's screens** in a native Swift app. They already fit phones, and every later Firewalker feature would
+  otherwise be built twice. Since January 1, 2027, three of them are an exception: the start page, the preset list and the
+  sending list [become native](#native-screens-for-the-app-store).
+- **The app is to go into the App Store.** Decided on January 1, 2027. Nothing is submitted without the owner's yes.
+- **Until then, install with free signing, from the Mac.** iOS stops opening the app after 7 days,
   and `./install.sh` puts it on again. Installing over the old app should keep unsent edits. Deleting the app loses them.
 - **Server changes belong to Firewalker's own repository**, its own Claude session and its pull requests, and each needs
   the owner's go-ahead. The owner has turned down a general API before.
@@ -414,6 +417,32 @@ real driver code runs against it, with import and export, sample presets that ar
 - The pretend XL cannot prove that a write is silent, what a real pedal does with edited presets or values out of range,
   or where a real one keeps the knobs that snapshots move. The trial on the real pedal covered some of that.
 
+## Native screens for the App Store
+
+**The owner approved this plan on January 1, 2027. Nothing of it is built yet.**
+
+Two of Apple's [review guidelines](https://developer.apple.com/app-store/review/guidelines/), as read that day, shape it. 4.2
+wants more than a repackaged website. 2.5.2 forbids to load code that changes what the app does, and today the app loads its
+screens from the Pi. That both apply to this app in that way is a reading of ours, not Apple's word.
+
+The app draws the new screens. Firewalker's page goes on running behind them and does the work: the connection, the edits,
+and all checks before something is written. So what protects the presets is there only once. The Live page and all others
+stay as they are.
+
+| Part | What it is | Who |
+|---|---|---|
+| 1. Built-in screens | The app always uses its own copy of the screens, also for the offline copy. If the Pi's version does not fit, it says which one to update | Both |
+| 2. Connection to the page | An agreed way to read the page's state, and to tell it what somebody tapped | Both |
+| 3. Start page | Finding the Pi, the passcode, the pedal's state, Continue and Offline on one page. Changes that are not sent are at the top | This app |
+| 4. Sending list | Old and new values, ticks, progress, and every question that the page asks now | This app |
+| 5. Preset list | Banks, search, favorites, moving and deleting, with the same warnings | This app |
+| 6. Demo | Made-up presets, so that Apple can try the app without a Pi. Nothing of Line 6's is in it | Both |
+
+- Each part is a pull request of its own, and the app works after each.
+- Each is tested on a simulated iPhone and iPad with the pretend pedal, also with large text and VoiceOver. Trying the new
+  sending list on the real pedal needs the owner's yes.
+- To publish, the app also needs Apple's paid membership, a privacy policy, screenshots and probably a video.
+
 ## Open points
 
 - Can stored bytes be changed on a real pedal without a sound? The trial did not report on that.
@@ -421,4 +450,7 @@ real driver code runs against it, with import and export, sample presets that ar
   change there. Until then its name has to be typed once, and the app keeps it.
 - If the app's 7 days end away from the Mac, it cannot be opened until it is installed again. A paid Apple membership would
   avoid that.
-- The App Store may refuse an app that mostly shows web screens. This matters only if the owner wants to go there.
+- The App Store may refuse the app also with the [native screens](#native-screens-for-the-app-store), as the Live page stays
+  a web screen.
+- May the app name Line 6 and its products in the store, and rely on files that people take from HX Edit? That is for a
+  lawyer, before anything is submitted.
