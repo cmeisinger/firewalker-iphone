@@ -307,7 +307,7 @@ final class PiLink: ObservableObject {
         request.httpBody = body.map { Data($0.utf8) }
         request.setValue("1", forHTTPHeaderField: "X-Firewalker") // or it takes this for another website's
         Keys.add(to: &request, for: address)
-        guard let (data, response) = try? await session.data(for: request, delegate: Redirects()) else { return nil }
+        guard let (data, response) = try? await session.answer(to: request) else { return nil }
         return (response as? HTTPURLResponse).map { (data, $0) }
     }
 

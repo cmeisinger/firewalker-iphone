@@ -218,7 +218,7 @@ final class ScreensController: UIViewController {
         case "pages": show(
             .fromPage(message["start"]) ?? StartState(), .fromPage(message["sending"]), .fromPage(message["presets"])
         )
-        case "leave": onLeave()
+        case "leave" where copy != nil: onLeave() // a Pi's page has no business with that
         default: break
         }
     }

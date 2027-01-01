@@ -243,7 +243,7 @@ extension Copier {
             var request = URLRequest(url: url)
             request.setValue("1", forHTTPHeaderField: "X-Firewalker")
             Keys.add(to: &request, for: address)
-            let (data, response) = try await session.data(for: request, delegate: Redirects())
+            let (data, response) = try await session.answer(to: request)
             guard let response = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
             let type = response.value(forHTTPHeaderField: "Content-Type") ?? "application/octet-stream"
             return Answer(status: response.statusCode, type: type, data: data)

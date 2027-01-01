@@ -18,7 +18,11 @@ final class Screens: NSObject, WKURLSchemeHandler {
         "svg": "image/svg+xml", "png": "image/png", "webmanifest": "application/manifest+json",
     ]
     /// Of the Pi's answer, what the page needs to know. The rest was between the app and the Pi.
-    private static let passedOn = ["Content-Type", "Content-Disposition", "Cache-Control", "Content-Security-Policy"]
+    private static let passedOn = ["Content-Type", "Content-Disposition", "Cache-Control"]
+
+    /// What a page may load, whoever it is from: nothing that is not the Pi's or the app's own. The Pi sends nearly the same,
+    /// with `ws:`, which allows `http:` to any address too. Here the app opens the live link, so the page needs neither.
+    private static let rules = "default-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 
     private let address: PiAddress
     private let copy: OfflineCopy?
@@ -68,7 +72,7 @@ final class Screens: NSObject, WKURLSchemeHandler {
             guard request.httpMethod == "GET", let (data, type) = copy.file(url.path()) ?? Self.noPicture(url.path()) else {
                 return .failure(URLError(.notConnectedToInternet))
             }
-            return .success((Self.response(url, 200, ["Content-Type": type, "Cache-Control": "no-cache"]), data))
+            return .success((Self.response(url, 200, ["Content-Type": type, "Cache-Control": "no-cache", "Content-Security-Policy": Self.rules]), data))
         }
         if url.path() == "/" {
             let theirs = await askPi(request, url)
@@ -93,7 +97,7 @@ final class Screens: NSObject, WKURLSchemeHandler {
         guard !name.contains("/"), let kind = kinds[(name as NSString).pathExtension],
               let data = try? Data(contentsOf: folder.appending(path: name))
         else { return nil }
-        return (data, ["Content-Type": kind, "Cache-Control": "no-cache"])
+        return (data, ["Content-Type": kind, "Cache-Control": "no-cache", "Content-Security-Policy": rules])
     }
 
     private func askPi(_ request: URLRequest, _ url: URL) async -> Result<(HTTPURLResponse, Data), Error> {
@@ -108,7 +112,7 @@ final class Screens: NSObject, WKURLSchemeHandler {
         if url.path() == "/offline-edits", request.httpMethod == "POST" { asked.timeoutInterval = 60 }
         Keys.add(to: &asked, for: address)
         do {
-            let (data, response) = try await session.data(for: asked, delegate: Redirects())
+            let (data, response) = try await session.answer(to: asked)
             guard let response = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
             if url.path() == "/passcode", let key = Keys.key(in: response.value(forHTTPHeaderField: "Set-Cookie")) {
                 Keys.keep(key, for: address)
@@ -116,6 +120,9 @@ final class Screens: NSObject, WKURLSchemeHandler {
             if url.path() == "/models", response.statusCode == 404 { onNeedsFiles() }
             var headers: [String: String] = [:]
             for name in Self.passedOn { headers[name] = response.value(forHTTPHeaderField: name) }
+            // Both count, so a stricter one of the Pi stays strict.
+            let theirs = response.value(forHTTPHeaderField: "Content-Security-Policy")
+            headers["Content-Security-Policy"] = [theirs, Self.rules].compactMap { $0 }.joined(separator: ", ")
             return .success((Self.response(url, response.statusCode, headers), data))
         } catch {
             return .failure(error)
@@ -138,22 +145,45 @@ final class Screens: NSObject, WKURLSchemeHandler {
     }
 }
 
+extension URLSession {
+    /// The whole answer, if it is not larger than this, in bytes. What was packed counts as it is unpacked. The largest that a
+    /// Pi gives are its backups, with a few megabytes.
+    func answer(to request: URLRequest, most: Int = 200 << 20) async throws -> (Data, URLResponse) {
+        let task = dataTask(with: request)
+        let listener = Listening(most: most)
+        task.delegate = listener
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                listener.onEnd = { continuation.resume(with: $0) }
+                task.resume()
+            }
+        } onCancel: { task.cancel() }
+    }
+}
+
 /// Where an answer may lead: to the same Pi, and nowhere else, as the Pi's key would go along. What is too large to be from a
 /// Pi is not waited for.
 ///
 /// What is sent to the Pi never turns into a question for it. That is what iOS makes of a POST that is answered with 302,
 /// and the page would take the answer to the question for one to what it sent.
-final class Redirects: NSObject, URLSessionTaskDelegate {
-    /// In bytes. The largest that a Pi gives are its backups, with a few megabytes.
-    private let most: Int64
-    private var watching: NSKeyValueObservation?
+///
+/// The session calls it from one queue only.
+final class Listening: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    private let most: Int
+    private var data = Data()
+    var onEnd: (Result<(Data, URLResponse), Error>) -> Void = { _ in }
 
-    init(most: Int64 = 200 << 20) { self.most = most }
+    init(most: Int) { self.most = most }
 
-    func urlSession(_: URLSession, didCreateTask task: URLSessionTask) {
-        watching = task.observe(\.countOfBytesReceived) { [most] task, _ in
-            if task.countOfBytesReceived > most { task.cancel() }
-        }
+    func urlSession(_: URLSession, dataTask task: URLSessionDataTask, didReceive part: Data) {
+        data.append(part)
+        if data.count > most { task.cancel() }
+    }
+
+    func urlSession(_: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        if let error { return onEnd(.failure(error)) }
+        guard data.count <= most, let response = task.response else { return onEnd(.failure(URLError(.badServerResponse))) }
+        onEnd(.success((data, response)))
     }
 
     func urlSession(

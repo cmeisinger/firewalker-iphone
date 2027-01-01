@@ -490,9 +490,12 @@ These rules keep that from doing harm. `Tests/SafetyTests.swift` and `Tests/Offl
 - Changes made offline belong to one Pi. At another address the app asks whether it is the same pedal. If not, they wait in
   `Edits/Parked` until the app is back at theirs.
 - The page can replace the changes, but not lose them: the app keeps earlier versions in `Edits/Earlier`, one each time it
-  opens a Pi or the copy, and one before a change that was not sent goes away. Each kind has 20 places of its own, so a page
-  cannot push out the first kind. **Settings and privacy** on the page that looks for the Pi brings them back.
+  opens a Pi or the copy, and one before a change that was not sent goes away. Each stays for at least 30 days. Above 200 of a
+  kind no new one comes, rather than an old one going, so a page cannot push them out. **Settings and
+  privacy** on the page that looks for the Pi brings them back.
 - A file with changes that is damaged is put aside, and the app says so. One that cannot be read right now is left alone.
+- The page may only load from its Pi. Firewalker's own rule for that has `ws:`, which allows `http:` to any address too, so
+  the app adds a stricter one. Scripts inside of a page do not run, only those from files.
 - A Pi's key goes to its own address, and to the same name with `https`. An answer that leads elsewhere is not followed.
 - An answer may have 200 MB at most, and an offline copy 300 MB.
 - With the lock on, the app is covered as soon as it is not in front, so that the list of open apps shows nothing of it.

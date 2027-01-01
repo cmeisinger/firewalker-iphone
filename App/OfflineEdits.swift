@@ -10,8 +10,11 @@ struct OfflineEdits {
     static let home = URL.applicationSupportDirectory.appending(path: "Edits", directoryHint: .isDirectory)
 
     enum Problem: Error {
-        case notEdits
+        case notEdits, tooLarge
     }
+
+    /// A few hundred presets have less, in bytes.
+    private static let largest = 20 << 20
 
     /// What was there before, to bring it back.
     struct Version: Identifiable, Equatable {
@@ -47,6 +50,7 @@ struct OfflineEdits {
     /// Keep these in place of those from before. The text is stored as it is, so that no number is rounded.
     func keep(_ json: String) throws {
         let data = Data(json.utf8)
+        if data.count > Self.largest { throw Problem.tooLarge }
         guard let slots = Self.slots(in: data) else { throw Problem.notEdits }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         if FileManager.default.fileExists(atPath: file.path) {
@@ -96,13 +100,16 @@ struct OfflineEdits {
 
     // MARK: Earlier versions
 
-    /// Each kind has its own number of places. Only the app itself makes one of the first kind, once each time it opens a
-    /// Pi or the copy. So however often a page replaces the edits, those from before it was there stay.
+    /// The app makes one of the first kind each time it opens a Pi or the copy, and one of the second before a change goes
+    /// away. However often a page brings that about, a version stays for a month: of too many, the new ones are left out.
     private enum Reason: String {
         case opened, gone
     }
 
-    private static let most = 20
+    /// Above the first number, old ones go. Above the second, no new one comes.
+    private static let (enough, most) = (20, 200)
+    private static let mostBytes = 200 << 20
+    static let month: TimeInterval = 30 * 86400
 
     /// The names begin with the time, so they are in order.
     private func versions(_ reason: Reason) -> [URL] {
@@ -111,14 +118,24 @@ struct OfflineEdits {
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 
-    private func save(_ data: Data, as reason: Reason) throws {
-        let old = versions(reason)
+    private static func date(of file: URL) -> Date? {
+        file.lastPathComponent.split(separator: "-").first.flatMap { Double($0) }.map { Date(timeIntervalSince1970: $0 / 1000) }
+    }
+
+    /// With `always`, there is room for it in any case.
+    private func save(_ data: Data, as reason: Reason, always: Bool = false) throws {
+        var old = versions(reason)
         if let last = old.last, (try? Data(contentsOf: last)) == data { return }
+        for file in old.dropLast(Self.enough - 1) where Self.date(of: file).map({ -$0.timeIntervalSinceNow > Self.month }) == true {
+            try? FileManager.default.removeItem(at: file)
+        }
+        old = versions(reason)
+        let size = old.reduce(0) { $0 + ((try? $1.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0) }
+        if !always, old.count >= Self.most || size + data.count > Self.mostBytes { return }
         try FileManager.default.createDirectory(at: earlier, withIntermediateDirectories: true)
         let time = String(format: "%015.0f", Date().timeIntervalSince1970 * 1000)
         let name = "\(time)-\(UUID().uuidString.prefix(8))-\(reason.rawValue).json"
         try data.write(to: earlier.appending(path: name), options: .atomic)
-        for file in old.dropLast(Self.most - 1) { try? FileManager.default.removeItem(at: file) }
     }
 
     /// Those with changes that are not among the edits now, the newest first.
@@ -129,10 +146,10 @@ struct OfflineEdits {
             let then = unsent(in: file)
             let isThere = then.allSatisfy { slot, edit in (now[slot] as? NSObject)?.isEqual(edit) == true }
             guard !isThere, !seen.contains(then as NSDictionary),
-                  let time = file.lastPathComponent.split(separator: "-").first.flatMap({ Double($0) })
+                  let date = Self.date(of: file)
             else { return nil }
             seen.append(then as NSDictionary)
-            return Version(file: file, date: Date(timeIntervalSince1970: time / 1000), slots: then.keys.compactMap { Int($0) }.sorted())
+            return Version(file: file, date: date, slots: then.keys.compactMap { Int($0) }.sorted())
         }
     }
 
@@ -145,10 +162,10 @@ struct OfflineEdits {
             let now = try Data(contentsOf: file)
             slots = Self.slots(in: now) ?? [:]
             if !slots.isEmpty {
-                // Two formats do not go into one file.
+                try save(now, as: .gone, always: true)
+                // Two formats do not go into one file. What was there is an earlier version now.
                 let format = ((try? JSONSerialization.jsonObject(with: now)) as? [String: Any])?["format"] as? Int
-                guard format == all["format"] as? Int else { throw Problem.notEdits }
-                try save(now, as: .gone)
+                if format != all["format"] as? Int { slots = [:] }
             }
         }
         all["slots"] = slots.merging(unsent(in: version.file)) { _, old in old }

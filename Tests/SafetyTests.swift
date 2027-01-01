@@ -128,14 +128,67 @@ final class SafetyTests: XCTestCase {
     }
 
     func testWhatIsTooLargeIsNotWaitedFor() async throws {
-        let server = try await Server { _ in Server.says(String(repeating: "x", count: 4 << 20)) }
+        let packed = try (Data(count: 4 << 20) as NSData).compressed(using: .zlib) as Data
+        let server = try await Server { path in
+            if path == "/plain" { return Server.says(String(repeating: "x", count: 4 << 20)) }
+            // `deflate` without its frame, as iOS makes it here. It has a few kilobytes on the way.
+            return Data("HTTP/1.1 200 OK\r\nContent-Encoding: deflate\r\nConnection: close\r\nContent-Length: \(packed.count)\r\n\r\n".utf8) + packed
+        }
         defer { server.stop() }
-        let request = URLRequest(url: try address(server).url)
-        let (data, _) = try await URLSession.shared.data(for: request, delegate: Redirects())
-        XCTAssertEqual(data.count, 4 << 20)
-        do {
-            _ = try await URLSession.shared.data(for: request, delegate: Redirects(most: 1 << 20))
-            XCTFail("all of it came")
-        } catch {}
+        XCTAssertLessThan(packed.count, 100_000)
+        for path in ["plain", "packed"] {
+            let request = URLRequest(url: try address(server).url.appending(path: path))
+            let (data, _) = try await URLSession.shared.answer(to: request)
+            XCTAssertEqual(data.count, 4 << 20, path)
+            do {
+                _ = try await URLSession.shared.answer(to: request, most: 1 << 20)
+                XCTFail("all of \(path) came")
+            } catch {
+                XCTAssertEqual((error as? URLError)?.code, .cancelled, path)
+            }
+        }
+    }
+
+    /// A page in the Pi's place cannot send what it reads to somebody else, nor make the app look for a Pi again.
+    @MainActor
+    func testAPageOnlyReachesItsPi() async throws {
+        let other = try await Server(Server.likeFirewalker)
+        let script = """
+        const refused = [];
+        addEventListener("securitypolicyviolation", (event) => refused.push(event.effectiveDirective));
+        fetch("http://127.0.0.1:\(other.port)/secret").catch(() => {}).then(async () => {
+          const own = await fetch("/build").then((answer) => answer.text());
+          const tell = (message) => webkit.messageHandlers.firewalker.postMessage(message);
+          for (let turn = 0; turn < 5; turn += 1) tell({ type: "leave" });
+          if (own === "unknown" && refused.includes("connect-src")) tell({ type: "awake", on: true });
+        });
+        """
+        let pi = try await Server { path in
+            switch path {
+            case "/": Server.says("<!DOCTYPE html><script src=\"/app.js\"></script>", """
+                200 OK\r\nContent-Type: text/html\r\nContent-Security-Policy: default-src 'self'; connect-src 'self' ws: wss:
+                """)
+            case "/app.js": Server.says(script, "200 OK\r\nContent-Type: text/javascript")
+            case "/build": Server.says("unknown")
+            default: Server.says("[]")
+            }
+        }
+        defer {
+            pi.stop()
+            other.stop()
+        }
+        var edits = OfflineEdits()
+        edits.folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        let screens = ScreensController(address: try address(pi), edits: edits)
+        screens.updateCopy = { false }
+        var left = 0
+        screens.onLeave = { left += 1 }
+        UIApplication.shared.isIdleTimerDisabled = false
+        screens.loadViewIfNeeded()
+        try await until { UIApplication.shared.isIdleTimerDisabled }
+        XCTAssertTrue(UIApplication.shared.isIdleTimerDisabled, "the page did not run to its end, or was not refused anything")
+        XCTAssertEqual(other.requests, [])
+        XCTAssertEqual(left, 0, "only the offline copy can be left")
+        screens.finish()
     }
 }

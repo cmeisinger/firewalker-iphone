@@ -36,7 +36,7 @@ final class OfflineEditsTests: XCTestCase {
         let pi = try XCTUnwrap(PiAddress("test-pi.local"))
         try edits.keep(#"{"format":1,"slots":{"3":{"stored":{"name":"Mine"}}}}"#)
         try edits.open(for: pi, copied: nil)
-        for turn in 0..<1000 {
+        for turn in 0..<300 { // more than there is room for
             try edits.keep(#"{"format":1,"slots":{"5":{"stored":{"name":"Junk \#(turn)"}}}}"#)
             try edits.keep(#"{"format":1,"slots":{}}"#)
         }
@@ -47,8 +47,51 @@ final class OfflineEditsTests: XCTestCase {
         XCTAssertEqual(Set(try slots().keys), ["3", "8"])
         XCTAssertEqual(((try slots()["3"] as? [String: Any])?["stored"] as? [String: String])?["name"], "Mine")
         XCTAssertFalse(edits.earlierVersions().contains { $0.slots == [3] }, "it is there already")
-        XCTAssertLessThanOrEqual(try FileManager.default.contentsOfDirectory(
-            atPath: edits.folder.appending(path: "Earlier").path).count, 40)
+        let all = try FileManager.default.contentsOfDirectory(atPath: edits.folder.appending(path: "Earlier").path)
+        XCTAssertLessThanOrEqual(all.count, 410)
+    }
+
+    /// Nor by making the app open the Pi again and again.
+    func testOpeningAgainDoesNotPushOutWhatWasThere() throws {
+        let pi = try XCTUnwrap(PiAddress("test-pi.local"))
+        try edits.keep(#"{"format":1,"slots":{"3":{"stored":{"name":"Mine"}}}}"#)
+        try edits.open(for: pi, copied: nil)
+        for turn in 0..<25 {
+            for slot in 10..<35 { try edits.keep(#"{"format":1,"slots":{"\#(slot)":{"stored":{"name":"Junk \#(turn)"}}}}"#) }
+            try edits.open(for: pi, copied: nil)
+        }
+        XCTAssert(edits.earlierVersions().contains { $0.slots == [3] })
+    }
+
+    /// Those that are older than a month go, if there are enough others.
+    func testOldVersionsGo() throws {
+        let pi = try XCTUnwrap(PiAddress("test-pi.local"))
+        let earlier = edits.folder.appending(path: "Earlier", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: earlier, withIntermediateDirectories: true)
+        for day in 1...40 {
+            let time = String(format: "%015.0f", (Date().timeIntervalSince1970 - Double(day) * 86400) * 1000)
+            try Data(#"{"format":1,"slots":{"\#(day)":{}}}"#.utf8).write(to: earlier.appending(path: "\(time)-abcd-opened.json"))
+        }
+        try edits.keep(#"{"format":1,"slots":{"99":{}}}"#)
+        try edits.open(for: pi, copied: nil)
+        let slots = edits.earlierVersions().flatMap(\.slots)
+        // The one of day 30 is a moment older than that by now. What is there now is not listed.
+        XCTAssertEqual(slots.sorted(), Array(1...29))
+    }
+
+    func testAnotherFormatDoesNotKeepThemAway() throws {
+        try edits.keep(#"{"format":1,"slots":{"3":{"stored":{"name":"Mine"}}}}"#)
+        try edits.keep(#"{"format":99,"slots":{"4":{}}}"#)
+        try edits.bringBack(XCTUnwrap(edits.earlierVersions().first))
+        XCTAssertEqual(Array(try slots().keys), ["3"])
+        XCTAssertEqual(edits.earlierVersions().map(\.slots), [[4]])
+    }
+
+    func testTooMuchIsRefused() throws {
+        try edits.keep(#"{"format":1,"slots":{"3":{}}}"#)
+        XCTAssertThrowsError(try edits.keep(#"{"format":1,"slots":{"4":"\#(String(repeating: "x", count: 21 << 20))"}}"#))
+        XCTAssertEqual(edits.count, 1)
+        XCTAssertNotNil(try slots()["3"])
     }
 
     /// Not a slot less, but another content.
@@ -139,11 +182,14 @@ final class OfflineEditsTests: XCTestCase {
     private func open(_ page: String) throws -> (ScreensController, WKWebView) {
         let copy = edits.folder.appending(path: "copy", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: copy, withIntermediateDirectories: true)
-        try Data("<!DOCTYPE html><div id=start></div><button id=go-offline disabled></button>\(page)".utf8)
-            .write(to: copy.appending(path: "0"))
+        // A page may only run scripts from files, as Firewalker's own does.
+        let parts = page.components(separatedBy: "<script>")
+        let script = parts.count > 1 ? parts[1].replacingOccurrences(of: "</script>", with: "") : ""
+        let whole = "<!DOCTYPE html><div id=start></div><button id=go-offline disabled></button>\(parts[0])<script src=/app.js></script>"
+        for (name, text) in [("0", whole), ("1", script)] { try Data(text.utf8).write(to: copy.appending(path: name)) }
         let address = try XCTUnwrap(PiAddress("test-pi.local"))
         let about = OfflineCopy.About(address: address.url, build: "abc1234", backedUp: nil,
-                                      files: ["/": .init(name: "0", type: "text/html")])
+                                      files: ["/": .init(name: "0", type: "text/html"), "/app.js": .init(name: "1", type: "text/javascript")])
         try JSONEncoder().encode(about).write(to: copy.appending(path: OfflineCopy.list))
         let screens = ScreensController(address: address, copy: try XCTUnwrap(OfflineCopy(in: copy)), edits: edits)
         return (screens, try XCTUnwrap(screens.view.subviews.first as? WKWebView))

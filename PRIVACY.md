@@ -11,7 +11,8 @@ to its maker.
 - If your Pi has a passcode: a key that the Pi gives the app in exchange for it. It is in the device's keychain. The
   passcode itself is not kept.
 - A copy of your presets and of what your Pi knows about the gear in them, to open without the Pi.
-- What you changed offline, until it is on the pedal.
+- What you changed offline, until it is on the pedal. Earlier versions of it stay for at least 30 days, so that you can bring
+  them back.
 - How you set up the app's screens, such as their colors, and whether the app asks for Face ID. iOS does that. The app only
   hears whether it was you, and never gets a picture of your face.
 

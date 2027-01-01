@@ -94,7 +94,7 @@ final class PartsTests: XCTestCase {
             let answer = try XCTUnwrap(HTTPURLResponse(url: old, statusCode: 302, httpVersion: nil, headerFields: nil))
             let new = URLRequest(url: try XCTUnwrap(URL(string: place)))
             var next: URLRequest?
-            Redirects().urlSession(.shared, task: task, willPerformHTTPRedirection: answer, newRequest: new) { next = $0 }
+            Listening(most: 0).urlSession(.shared, task: task, willPerformHTTPRedirection: answer, newRequest: new) { next = $0 }
             return next
         }
         let again = try XCTUnwrap(moved("POST", to: "https://pi.local/offline-edits"))
