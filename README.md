@@ -33,6 +33,7 @@ that. Do not delete the app first: what it keeps would be gone.
 | `App/LiveLinks.swift` | The live links to the Pi, for the pedal and the tuner |
 | `App/ScreensController.swift` | Shows the screens |
 | `App/Finder.swift`, `App/ConnectView.swift` | Look for the Pi, and ask for its address |
+| `App/OfflineCopy.swift` | Keeps a copy of the screens, the presets of the newest backup and the gear, to look at later without the Pi |
 | `App/Keys.swift` | Keeps the key that the Pi gives for its passcode, in the phone's keychain |
 | `App/Validity.swift` | Until when iOS opens this copy of the app |
 

@@ -10,6 +10,7 @@ final class ScreensController: UIViewController {
     private var web: WKWebView!
     private var watching: NSKeyValueObservation?
     private var downloaded: URL?
+    private var copying: Task<Void, Never>?
     /// Somebody wants another Pi.
     var onChoose: () -> Void = {}
     var onNeedsFiles: () -> Void = {}
@@ -53,6 +54,7 @@ final class ScreensController: UIViewController {
 
     /// Let go of the Pi.
     func finish() {
+        copying?.cancel()
         links.finish()
         UIApplication.shared.isIdleTimerDisabled = false
         web.configuration.userContentController.removeAllScriptMessageHandlers()
@@ -80,8 +82,21 @@ final class ScreensController: UIViewController {
         try! String(contentsOf: Bundle.main.bundleURL.appending(path: "Web/bridge.js"), encoding: .utf8)
     }
 
+    /// Bring the copy for later up to date. A link is there, so the Pi is, and it has let the app in.
+    private func copyForLater() {
+        guard copying == nil else { return }
+        copying = Task { [weak self, address] in
+            // The page itself comes first.
+            try? await Task.sleep(for: .seconds(3))
+            // If it does not work out, the old copy stays, and the next link is another chance.
+            if !Task.isCancelled { _ = try? await Copier(address).update() }
+            self?.copying = nil
+        }
+    }
+
     /// Tell the page about one of its links.
     private func pass(_ id: Int, _ news: LiveLinks.News) {
+        if case .open = news { copyForLater() }
         let words = switch news {
         case .open: "\"open\""
         case let .message(text): "\"message\", \(Self.quoted(text))"

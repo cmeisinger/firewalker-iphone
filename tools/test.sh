@@ -40,9 +40,10 @@ print(found[-1][1])' "$1"
 try_on() (
     kind=$1 open_at=127.0.0.1:$2 closed_at=$ip:$3
     # The server keeps its passcode beside itself. In a new folder it makes a new one, so the app has to ask again.
-    pi=$work/$kind-pi
+    # It is inside the clone, where the server finds the practice set that stands in for Line 6's files.
+    pi=$work/firewalker/target/$kind-pi
     rm -rf "$pi"
-    mkdir "$pi"
+    mkdir -p "$pi"
     cp "$server" "$pi/firewalker"
     server=$pi/firewalker
     "$server" --simulate --listen "$open_at" >"$work/$kind-open.log" 2>&1 &
