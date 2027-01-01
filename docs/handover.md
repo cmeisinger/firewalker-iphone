@@ -15,7 +15,7 @@ a Line 6 HX Stomp XL.
 ## Where it stands
 
 **Step 1, the live app, is done.** The owner used it on an iPhone with the real Pi and pedal on December 31, 2026. Step 2,
-the offline copy, comes next, when the owner says so.
+the offline copy, is being built.
 
 | What | State |
 |---|---|
@@ -25,7 +25,8 @@ the offline copy, comes next, when the owner says so.
 | iPad | The owner wants the app to work there as well as on an iPhone. The screens fit, upright and on its side. Not tried on an iPad: saving a preset as a file, and a split screen |
 | `install.sh` | Put the app on an iPhone 16e on December 31, 2026. iOS opens that copy until January 7, 2027 |
 | On a real iPhone, with a real Pi | It connected on December 31, 2026, after the owner typed the Pi's name. That Pi is not called `firewalker.local`, so the app did not find it by itself. The owner says that these work: snapshots, presets and blocks on the real pedal, coming back after a lock, the phone on its side, and the tuner with the sound back afterwards. Not tried: saving or deleting presets from the app, and a real iPad |
-| Steps 2 to 5, offline and sync | Not started. Only the design below exists |
+| Step 2, the offline copy | The owner approved its [plan](#step-2-the-offline-copy) on December 31, 2026. The app makes and keeps the copy. Opening it without the Pi comes next |
+| Steps 3 to 5, offline editing and sync | Not started. Only the design below exists |
 | Changes in Firewalker's server | None in the app on the Pi, and none approved. The [test server](#a-pretend-pedal-for-sync) is merged in Firewalker's repository, and is not part of that app |
 | `main` | The default branch, with the app |
 | The owner's Mac | Apple silicon, macOS 27, Xcode 27.3 with its license accepted and an iOS 27.3 simulator. Git over SSH and `gh` work. Rust is there, and `tools/test.sh` runs. An iPhone 16e with iOS 27.2 is paired. Xcode has the owner's Apple ID, and the iPhone has Developer Mode on |
@@ -48,8 +49,7 @@ own. Screenshots and a recording are in the run's artifacts for 7 days. Open the
 
 ### What to do next
 
-1. Go on with step 2 [below](#the-plan), when the owner says so. The [test server](#a-pretend-pedal-for-sync) has presets for
-   it.
+1. Go on with [step 2](#step-2-the-offline-copy): open the copy without the Pi, and then try it on the iPhone in airplane mode.
 2. Try the app on a real iPad.
 3. Run `./install.sh` again before January 7, 2027.
 
@@ -180,6 +180,22 @@ Each step ends with something that can be used on the phone.
    This needs the [test server](#a-pretend-pedal-for-sync) first, as `--simulate` can neither export nor import presets.
 5. **Sync with the real pedal.** First only into blank slots, after a full backup and with the owner's go-ahead. Then real
    presets.
+
+### Step 2, the offline copy
+
+Firewalker's screens have an offline mode already, which shows the presets of the newest backup. It asks for all it needs
+while the Pi is there, and works for as long as the page stays open. The app keeps the answers, so that the page can be
+opened later.
+
+- `OfflineCopy.swift` keeps the screens, `/placeholder`, `/own-presets`, `/models` with the details of each, `/photos`,
+  `/settings` and the pictures, in `Application Support/Offline`. It stays out of the phone's backups.
+- It is made 3 seconds after each live link opens. First it asks for `/build`, `/own-presets` and `/models`, and stops if
+  they are as before. A new copy replaces the old one only when it is whole, and from one build of Firewalker.
+- **The presets are those of the newest backup,** not of the pedal as it is now. The owner agreed to that. Reading a backup
+  does not touch the pedal. The Pi makes one each day, when the pedal was left alone for a while.
+- **Firewalker 1.2.2 has no `/own-presets`.** With it, the copy has only placeholder presets. Newer builds of `main` have it.
+- Stars and notes are not in the copy, as they come over the live link. Showing them probably needs a change in Firewalker.
+- Changes that are made in the offline mode are forgotten. Keeping them is step 3.
 
 ### What works where, when all is done
 

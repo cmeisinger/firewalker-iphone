@@ -1,0 +1,134 @@
+import XCTest
+@testable import Firewalker
+
+final class OfflineCopyTests: XCTestCase {
+    /// A pretend Pi. It answers 404 to what it does not have.
+    private final class Pi: @unchecked Sendable {
+        private let lock = NSLock()
+        private var has: [String: (Int, String)]
+        private var count = 0
+
+        init(_ has: [String: String]) { self.has = has.mapValues { (200, $0) } }
+
+        var asked: Int { lock.withLock { count } }
+
+        func set(_ path: String, _ status: Int, _ text: String = "") { lock.withLock { has[path] = (status, text) } }
+
+        /// Does something when a path is asked for.
+        var onAsk: (String) throws -> Void = { _ in }
+
+        func answer(_ path: String) throws -> Copier.Answer {
+            try onAsk(path)
+            let (status, text) = lock.withLock { count += 1; return has[path] ?? (404, "") }
+            return .init(status: status, type: "text/plain", data: Data(text.utf8))
+        }
+    }
+
+    private let address = PiAddress("test-pi.local")!
+    private var folder: URL!
+
+    override func setUp() {
+        folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString).appending(path: "Offline")
+    }
+
+    override func tearDown() { try? FileManager.default.removeItem(at: folder.deletingLastPathComponent()) }
+
+    private func pi() -> Pi {
+        Pi([
+            "/": "page", "/app.js": "script", "/app.css": "style", "/build": "abc1234", "/placeholder": #"{"stored": []}"#,
+            "/own-presets": #"{"taken": 1798760000, "stored": [{"blocks": [{"picture": "a b.jpg", "drawing": null}]}]}"#,
+            "/models": #"[{"id": "57 Dynamic", "drawing": "mic.png"}, {"id": "Amp/1"}]"#,
+            "/models/57%20Dynamic": "about 57", "/models/Amp%2F1": #"{"cabs": [{"picture": "cab.jpg"}]}"#,
+            "/pictures/a%20b.jpg": "photo", "/pictures/mic.png": "drawing", "/pictures/cab.jpg": "cab",
+        ])
+    }
+
+    private func copier(_ pi: Pi) -> Copier { Copier(address: address, folder: folder) { try pi.answer($0) } }
+
+    private func text(_ path: String) -> String? {
+        OfflineCopy(in: folder)?.file(path).map { String(decoding: $0.data, as: UTF8.self) }
+    }
+
+    func testAllOfItIsKept() async throws {
+        XCTAssertNil(OfflineCopy(in: folder))
+        let isNew = try await copier(pi()).update()
+        XCTAssertTrue(isNew)
+        let copy = try XCTUnwrap(OfflineCopy(in: folder))
+        XCTAssertEqual(copy.about.address, address.url)
+        XCTAssertEqual(copy.about.backedUp, Date(timeIntervalSince1970: 1_798_760_000))
+        XCTAssertEqual(text("/"), "page")
+        XCTAssertEqual(text("/models/57%20Dynamic"), "about 57")
+        for (path, was) in ["/pictures/a%20b.jpg": "photo", "/pictures/mic.png": "drawing", "/pictures/cab.jpg": "cab"] {
+            XCTAssertEqual(text(path), was)
+        }
+        XCTAssertNil(text("/backups"))
+        XCTAssertEqual(try folder.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
+    }
+
+    func testOnlyWhatIsNewIsFetched() async throws {
+        let pi = pi()
+        try await copier(pi).update()
+        let before = pi.asked
+        var isNew = try await copier(pi).update()
+        XCTAssertFalse(isNew)
+        XCTAssertEqual(pi.asked - before, 3)
+        pi.set("/own-presets", 200, #"{"taken": 1798850000, "stored": []}"#)
+        isNew = try await copier(pi).update()
+        XCTAssertTrue(isNew)
+        XCTAssertEqual(OfflineCopy(in: folder)?.about.backedUp, Date(timeIntervalSince1970: 1_798_850_000))
+        XCTAssertNil(text("/pictures/a%20b.jpg"), "nothing shows it any more")
+    }
+
+    /// Whatever goes wrong, the copy from before is still whole.
+    func testHalfACopyIsNone() async throws {
+        let first = pi()
+        try await copier(first).update()
+        let before = OfflineCopy(in: folder)?.about
+        let lost = pi(), closed = pi(), updated = pi(), broken = pi()
+        for pi in [lost, closed, updated, broken] { pi.set("/build", 200, "def5678") }
+        lost.onAsk = { if $0.hasPrefix("/pictures") { throw URLError(.networkConnectionLost) } }
+        closed.set("/models", 401)
+        updated.onAsk = { [unowned updated] in if $0 == "/app.js" { updated.set("/build", 200, "0123456") } }
+        broken.set("/app.js", 404)
+        for (pi, name) in [(lost, "lost"), (closed, "closed"), (updated, "updated"), (broken, "broken")] {
+            do {
+                try await copier(pi).update()
+                XCTFail("\(name) made a copy")
+            } catch {}
+            XCTAssertEqual(OfflineCopy(in: folder)?.about, before, name)
+            XCTAssertEqual(text("/"), "page", name)
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.deletingLastPathComponent().path), ["Offline"])
+        }
+    }
+
+    /// Versions up to 1.2.2 have no presets of somebody's own to give, and a new Pi has no backup yet.
+    func testAPiWithoutPresetsOfItsOwn() async throws {
+        let (old, new) = (pi(), pi())
+        old.set("/own-presets", 404)
+        try await copier(old).update()
+        XCTAssertNil(OfflineCopy(in: folder)?.about.backedUp)
+        XCTAssertNil(text("/own-presets"))
+        let isNew = try await copier(old).update()
+        XCTAssertFalse(isNew)
+        new.set("/own-presets", 200, "null")
+        try await copier(new).update()
+        XCTAssertNil(OfflineCopy(in: folder)?.about.backedUp)
+        XCTAssertEqual(text("/own-presets"), "null")
+    }
+
+    /// With Firewalker's own server, if `tools/test.sh` started one.
+    func testACopyOfARealServer() async throws {
+        guard let there = ProcessInfo.processInfo.environment["PI"] else { throw XCTSkip("tools/test.sh says where it is") }
+        try await Copier(try XCTUnwrap(PiAddress(there)), to: folder).update()
+        let copy = try XCTUnwrap(OfflineCopy(in: folder))
+        XCTAssertEqual(copy.file("/")?.type, "text/html; charset=utf-8")
+        let page = try XCTUnwrap(text("/"))
+        for match in page.matches(of: /(?:src|href)="(\/[^"]+)"/) {
+            XCTAssertNotNil(copy.file(String(match.1)), String(match.1))
+        }
+        let gear = Copier.gear(in: try XCTUnwrap(copy.file("/models")).data)
+        XCTAssertFalse(gear.isEmpty)
+        for id in gear { XCTAssertNotNil(copy.file("/models/\(Copier.escaped(id))"), id) }
+        XCTAssertTrue(copy.about.files.keys.contains { $0.hasPrefix("/pictures/") })
+    }
+}
