@@ -1,0 +1,136 @@
+import SwiftUI
+
+/// The colors and shapes of the app's own pages. They are those of Firewalker's page, so that going from one to the other
+/// does not look like another app.
+enum Look {
+    static let ground = Color("Ground")
+    static let raised = Color(hex: 0x20252B) // cards, fields, and the bar at the bottom
+    static let lifted = Color(hex: 0x2C333B) // buttons, also on cards
+    static let line = Color(hex: 0x3B444E)
+    static let text = Color(hex: 0xF1F3F5)
+    static let muted = Color(hex: 0xA5AFBA)
+    static let accent = Color(hex: 0xF2B84B)
+    static let onAccent = Color(hex: 0x1D1503)
+    static let danger = Color(hex: 0xFF8A7A)
+    static let good = Color(hex: 0x5FC9B2)
+}
+
+extension Color {
+    init(hex: UInt32) {
+        self.init(.sRGB, red: Double(hex >> 16 & 255) / 255, green: Double(hex >> 8 & 255) / 255, blue: Double(hex & 255) / 255)
+    }
+}
+
+/// A button as wide as its place. Only one on a page is the main one.
+struct BigButton: ButtonStyle {
+    enum Kind { case main, second, danger }
+
+    var kind = Kind.second
+    @Environment(\.isEnabled) private var isEnabled
+
+    private var colors: (words: Color, ground: Color) {
+        switch kind {
+        case .main: (Look.onAccent, Look.accent)
+        case .second: (Look.text, Look.lifted)
+        case .danger: (Look.danger, Look.lifted)
+        }
+    }
+
+    func makeBody(configuration: Configuration) -> some View {
+        let (words, ground) = isEnabled ? colors : (Look.muted, Look.raised)
+        configuration.label
+            .font(.body.weight(.semibold)).multilineTextAlignment(.center).foregroundStyle(words)
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: kind == .main ? 52 : 48)
+            .background(ground, in: .rect(cornerRadius: 12))
+            .overlay { if !isEnabled { RoundedRectangle(cornerRadius: 12).strokeBorder(Look.line) } }
+            .opacity(configuration.isPressed ? 0.7 : 1)
+            .contentShape(.rect)
+    }
+}
+
+extension View {
+    /// What all of the app's pages have in common.
+    func page() -> some View {
+        background(Look.ground).tint(Look.accent).environment(\.colorScheme, .dark)
+    }
+
+    func card(outline: Color? = nil) -> some View {
+        padding(16)
+            .background(Look.raised, in: .rect(cornerRadius: 16))
+            .overlay { if let outline { RoundedRectangle(cornerRadius: 16).strokeBorder(outline, lineWidth: 2) } }
+    }
+
+    /// A place to type in.
+    func field() -> some View {
+        padding(.horizontal, 16).frame(minHeight: 52).background(Look.raised, in: .rect(cornerRadius: 12))
+            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Look.line) }
+    }
+
+    /// What went wrong, for a few seconds.
+    func notice(_ words: String, above bottom: CGFloat = 0) -> some View {
+        overlay(alignment: .bottom) {
+            if !words.isEmpty {
+                Text(words).padding(16).background(Look.lifted, in: .rect(cornerRadius: 12))
+                    .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Look.line) }
+                    .padding(16).padding(.bottom, bottom)
+            }
+        }
+        .sensoryFeedback(.warning, trigger: words) { $1 != $0 && !$1.isEmpty }
+    }
+}
+
+/// A page with its title and one column. On an iPad it is in the middle, and on its side the title is at the left.
+struct Column<Head: View, Content: View>: View {
+    @ViewBuilder let head: Head
+    @ViewBuilder let content: Content
+    /// The size without a keyboard. If the page moved to another middle when that goes, a button would move from under a
+    /// finger.
+    @State private var full = CGSize.zero
+
+    var body: some View {
+        GeometryReader { space in
+            let isPad = UIDevice.current.userInterfaceIdiom == .pad
+            let hasHalves = isPad && space.size.width >= 1100 // on its side
+            ScrollView {
+                Group {
+                    if hasHalves {
+                        HStack(spacing: 48) {
+                            VStack(spacing: 16) { head }.frame(width: 400)
+                            VStack(spacing: 16) { content }.frame(width: 400)
+                        }
+                    } else {
+                        VStack(spacing: 16) { head; content }.frame(maxWidth: 480)
+                    }
+                }
+                .padding(.horizontal, isPad ? 24 : 16)
+                .padding(.vertical, 20)
+                // On a phone it starts at the top, so that nothing moves if it grows.
+                .frame(maxWidth: .infinity, minHeight: isPad ? max(full.height, space.size.height) : nil)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .onChange(of: space.size, initial: true) { _, now in
+                if now.width != full.width || now.height > full.height { full = now }
+            }
+        }
+    }
+}
+
+/// The flame and the name of the app.
+struct Brand: View {
+    /// In one line, where there is more to show below.
+    var isSmall = false
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        let isPad = UIDevice.current.userInterfaceIdiom == .pad
+        let size: CGFloat = textSize.isAccessibilitySize ? 56 : isPad ? 120 : isSmall ? 72 : 112
+        let layout = isSmall && !isPad ? AnyLayout(HStackLayout(spacing: 16)) : AnyLayout(VStackLayout(spacing: 12))
+        layout {
+            Image("Flame").resizable().scaledToFit().frame(width: size, height: size)
+                .clipShape(.rect(cornerRadius: size * 0.19)).accessibilityHidden(true)
+            Text("Firewalker").font(.largeTitle.bold()).lineLimit(1).minimumScaleFactor(0.5)
+                .accessibilityAddTraits(.isHeader)
+        }
+    }
+}

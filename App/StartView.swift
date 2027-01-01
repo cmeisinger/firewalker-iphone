@@ -38,6 +38,15 @@ final class PagesModel: ObservableObject {
         case goOn = "continue", goOffline = "offline", send
     }
 
+    /// Whether Live opens without a tap once the pedal is there: once each time the app is opened, and never after somebody
+    /// did something on the start page. Tests stay there, unless they say so.
+    static var goesOnByItself = {
+        #if DEBUG
+            if let told = ProcessInfo.processInfo.environment["FIREWALKER_STAY"] { return told != "yes" }
+        #endif
+        return true
+    }()
+
     @Published var state = StartState()
     /// The list of offline changes, while it is open.
     @Published var sending: SendingState?
@@ -85,109 +94,97 @@ struct PagesView: View {
 struct StartView: View {
     @ObservedObject var model: PagesModel
     @ObservedObject var link: PiLink
-    @Environment(\.dynamicTypeSize) private var textSize
     @State private var isAboutOpen = false
     private var state: StartState { model.state }
 
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                title
-                if let validity = model.validity, validity.isUrgent { Text(validity.words).multilineTextAlignment(.center) }
-                if !state.sending.isEmpty { unsent }
-                pedal
-                big("Continue", isMain: true, isOn: state.canContinue && link.isPedalThere) { model.onAction(.goOn) }
-                big("Offline", isMain: false, isOn: state.canGoOffline) { model.onAction(.goOffline) }
-                small(state.offline)
-                footer
-            }
-            .padding(20)
-            .frame(maxWidth: 420)
-            .frame(maxWidth: .infinity)
-        }
-        .overlay(alignment: .bottom) { message }
-        .background(Color("Ground"))
-        .tint(Color("Flames"))
-        .environment(\.colorScheme, .dark)
-        .sheet(isPresented: $isAboutOpen) { AboutView() }
-        .asking(state.question, model.onAnswer)
+    /// Whether Live can open by itself: nothing here needs a look.
+    private var canGoOn: Bool {
+        state.isShown && state.canContinue && link.isPedalThere && state.sending.isEmpty && state.question == nil
+            && state.message.isEmpty && model.validity?.isUrgent != true
     }
 
-    private var title: some View {
-        VStack(spacing: 8) {
-            if !textSize.isAccessibilitySize {
-                Image("Flame").resizable().scaledToFit().frame(width: 96, height: 96).clipShape(.rect(cornerRadius: 18))
-                    .accessibilityHidden(true)
-            }
-            Text("Firewalker").font(.largeTitle.bold()).lineLimit(1).minimumScaleFactor(0.5).accessibilityAddTraits(.isHeader)
-            Button("\(model.address) · Change") { model.onChoose() }
-                .font(.subheadline).frame(minHeight: 44)
-                .accessibilityLabel("Connected to \(model.address). Change")
+    var body: some View {
+        Column {
+            Brand(isSmall: true)
+        } content: {
+            if let validity = model.validity, validity.isUrgent { Text(validity.words).multilineTextAlignment(.center) }
+            if !state.sending.isEmpty { unsent }
+            pedal
+            Button("Play") { act(.goOn) }.buttonStyle(BigButton(kind: .main)).disabled(!state.canContinue || !link.isPedalThere)
+            Button("Work offline") { act(.goOffline) }.buttonStyle(BigButton()).disabled(!state.canGoOffline)
+            small(state.offline)
+            footer
         }
+        .notice(link.message.isEmpty ? state.message : link.message) // first what somebody tapped here
+        .page()
+        .sheet(isPresented: $isAboutOpen) { AboutView(pi: facts) }
+        .asking(state.question, model.onAnswer)
+        .onChange(of: canGoOn, initial: true) { _, canGoOn in
+            if canGoOn, PagesModel.goesOnByItself { act(.goOn) }
+        }
+    }
+
+    /// Somebody who did something here wants to stay, or to come back here. So Live opens by itself only before that.
+    private func act(_ action: PagesModel.Action) {
+        PagesModel.goesOnByItself = false
+        model.onAction(action)
     }
 
     /// At the top, as it is easy to forget.
     private var unsent: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("You have changes that are not on the pedal yet.").frame(maxWidth: .infinity, alignment: .leading)
-            Button { model.onAction(.send) } label: {
-                Text(state.sending).bold().frame(maxWidth: .infinity, minHeight: 36)
-            }
-            .buttonStyle(.bordered)
-            .disabled(!state.canSend)
+            Button(state.sending) { act(.send) }.buttonStyle(BigButton()).disabled(!state.canSend)
         }
-        .padding()
-        .background(.quaternary, in: .rect(cornerRadius: 16))
+        .card()
     }
 
     private var pedal: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Circle().fill(link.isPedalThere ? .green : .orange).frame(width: 12, height: 12).accessibilityHidden(true)
+        let canSwitch = link.isOnline && !link.isLate
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                Circle().fill(link.isPedalThere ? Look.good : Look.danger).frame(width: 12, height: 12).accessibilityHidden(true)
                 Text(link.isOnline || state.usb.isEmpty ? PiLink.inWords(link.state, isOnline: link.isOnline) : state.usb)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                // Rare, so it is small.
+                if link.isPedalThere {
+                    Button("Disconnect") { switchUSB(false) }
+                        .font(.subheadline).foregroundStyle(Look.muted).frame(minHeight: 44).disabled(!canSwitch)
+                }
             }
-            Button { link.setConnected(!link.isPedalThere) } label: {
-                Text(link.isPedalThere ? "Disconnect" : "Reconnect").frame(maxWidth: .infinity, minHeight: 36)
+            // The one thing to do then.
+            if !link.isPedalThere {
+                Button("Reconnect") { switchUSB(true) }.buttonStyle(BigButton(kind: .main)).disabled(!canSwitch)
             }
-            .buttonStyle(.bordered)
-            .tint(.primary)
-            .disabled(!link.isOnline || link.isLate)
         }
-        .padding()
-        .background(.quaternary, in: .rect(cornerRadius: 16))
+        .card()
+    }
+
+    private func switchUSB(_ isOn: Bool) {
+        PagesModel.goesOnByItself = false
+        link.setConnected(isOn)
     }
 
     private var footer: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 4) {
             if let validity = model.validity, !validity.isUrgent { small(validity.words) }
-            small("Version \(state.version) on the Pi, build \(link.build)")
-            if let uptime = link.uptime { small("System up for \(PiLink.lengthInWords(uptime))") }
-            Button("Settings and privacy") { isAboutOpen = true }.font(.subheadline).frame(minHeight: 44)
+            Button("\(model.address) · Change") { model.onChoose() }.font(.subheadline).frame(minHeight: 44)
+                .accessibilityLabel("Connected to \(model.address). Change")
+            Button("Settings and privacy") {
+                PagesModel.goesOnByItself = false
+                isAboutOpen = true
+            }
+            .font(.subheadline).frame(minHeight: 44)
         }
     }
 
-    @ViewBuilder
-    private var message: some View {
-        // First what somebody tapped here, and then what the page says.
-        let words = link.message.isEmpty ? state.message : link.message
-        if !words.isEmpty {
-            Text(words).padding().background(.thickMaterial, in: .rect(cornerRadius: 12)).padding()
-        }
+    private var facts: [(what: String, value: String)] {
+        [("Firewalker", state.version), ("Build", link.build), ("On for", link.uptime.map(PiLink.lengthInWords) ?? "")]
+            .filter { !$0.1.isEmpty }.map { (what: $0.0, value: $0.1) }
     }
 
     @ViewBuilder
     private func small(_ words: String) -> some View {
-        if !words.isEmpty { Text(words).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center) }
-    }
-
-    @ViewBuilder
-    private func big(_ words: String, isMain: Bool, isOn: Bool, _ action: @escaping () -> Void) -> some View {
-        let button = Button(action: action) {
-            Text(words).bold().foregroundStyle(isMain && isOn ? Color("Ground") : .primary)
-                .frame(maxWidth: .infinity, minHeight: 40)
-        }
-        .disabled(!isOn)
-        if isMain { button.buttonStyle(.borderedProminent) } else { button.buttonStyle(.bordered).tint(.primary) }
+        if !words.isEmpty { Text(words).font(.subheadline).foregroundStyle(Look.muted).multilineTextAlignment(.center) }
     }
 }

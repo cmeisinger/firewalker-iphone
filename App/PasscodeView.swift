@@ -16,36 +16,28 @@ struct PasscodeView: View {
     private var canConnect: Bool { !typed.isEmpty && !isBusy }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 20) {
-                Text("Passcode").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
-                Text("It is in the file passcode.txt on your Pi.").multilineTextAlignment(.center)
-                TextField("Passcode", text: $typed)
-                    .keyboardType(.numberPad)
-                    .autocorrectionDisabled()
-                    .focused($isTyping)
-                    .onSubmit(connect)
-                    .padding(.horizontal)
-                    .frame(minHeight: 48)
-                    .background(.quaternary, in: .rect(cornerRadius: 12))
-                if !problem.isEmpty { Text(problem).bold() }
-                Button(action: connect) {
-                    Text("Connect").bold().foregroundStyle(canConnect ? Color("Ground") : .primary)
-                        .frame(maxWidth: .infinity, minHeight: 36)
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(!canConnect)
-                Button("\(address) · Go back", action: onChoose).font(.subheadline).frame(minHeight: 44)
-                    .accessibilityLabel("This is \(address). Go back")
-            }
-            .padding(20)
-            .frame(maxWidth: 420)
-            .frame(maxWidth: .infinity)
+        Column {
+            Brand(isSmall: true)
+            Text("Passcode").font(.title.bold()).accessibilityAddTraits(.isHeader)
+            Text("It is in the file passcode.txt on your Pi.").foregroundStyle(Look.muted).multilineTextAlignment(.center)
+        } content: {
+            TextField("Passcode", text: $typed)
+                .keyboardType(.numberPad)
+                .autocorrectionDisabled()
+                .focused($isTyping)
+                .onSubmit(connect)
+                .field()
+            // It has its place from the start, so that the button does not move.
+            Label(problem.isEmpty ? " " : problem, systemImage: "exclamationmark.circle.fill").bold()
+                .foregroundStyle(Look.danger).frame(maxWidth: .infinity, alignment: .leading)
+                .opacity(problem.isEmpty ? 0 : 1).accessibilityHidden(problem.isEmpty)
+            Button("Connect", action: connect).buttonStyle(BigButton(kind: .main)).disabled(!canConnect)
+            Button("\(address) · Go back", action: onChoose).font(.subheadline).frame(minHeight: 44)
+                .accessibilityLabel("This is \(address). Go back")
         }
         .scrollDismissesKeyboard(.interactively)
-        .background(Color("Ground"))
-        .tint(Color("Flames"))
-        .environment(\.colorScheme, .dark)
+        .page()
+        .sensoryFeedback(.error, trigger: problem) { !$1.isEmpty }
         .onChange(of: problem) { _, problem in
             if !problem.isEmpty { UIAccessibility.post(notification: .announcement, argument: problem) }
         }
@@ -61,7 +53,7 @@ struct PasscodeView: View {
             case .right: return onSignedIn()
             case .wrong: problem = "That is not the passcode."
             case .busy: problem = "There were too many tries. Wait a moment."
-            case .silent: problem = "The Pi did not answer. Try again."
+            case .silent: problem = "Your Pi did not answer. Try again."
             }
             isBusy = false
         }

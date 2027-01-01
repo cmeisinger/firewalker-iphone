@@ -52,13 +52,12 @@ struct PresetBook: Equatable {
     var showsUnused = false
     private var picked: PresetEntry?
     private var asked: Asked?
-    /// The version of the backups when a move was asked for here. It goes up once that is done.
+    /// The version of the backups when a move was asked for here. It goes up once that has ended, well or not.
     private var movedAt: Int?
+    /// The Pi started again before it said how a move went.
+    private var isCutOff = false
 
     // MARK: What somebody does
-
-    /// Somebody came to the list anew.
-    mutating func open() { (mode, find, picked, asked, movedAt) = (.play, "", nil, nil, nil) }
 
     /// What a tap leads to. `words` is what was on it, or what was typed. If it says something else by now, nothing happens.
     mutating func tap(_ action: PresetsView.Action, _ at: Int, _ words: String) -> Command? {
@@ -102,13 +101,15 @@ struct PresetBook: Equatable {
         case let .move(from, to):
             let swap = at == 2
             picked = nil
-            movedAt = pedal?.backups?.version
+            (movedAt, isCutOff) = (pedal?.backups?.version, false)
             return .move(from: from.index, to: to.index, swap: swap, name: from.name, discard: loses(from, to, swap))
         }
     }
 
     /// Another phone, or the pedal itself, may have changed what was picked. Then it is not what somebody meant.
     mutating func refresh() {
+        // A Pi that starts again counts from the beginning, and does not know of the move any more.
+        if let before = movedAt, let now = pedal?.backups?.version, now < before { (movedAt, isCutOff) = (nil, true) }
         let isSame = { [presets] (preset: PresetEntry) in presets.contains(preset) }
         if let picked, !isSame(picked) { self.picked = nil }
         switch asked {
@@ -153,8 +154,8 @@ struct PresetBook: Equatable {
     }
 
     private func aboutDeleting(_ preset: PresetEntry) -> Question {
-        var words = [pedal?.simulated == true ? "The pretend pedal has it again when the server restarts."
-            : "This empties the slot on the pedal. A copy is kept on the server first, so you can put it back from Backups."]
+        var words = [pedal?.simulated == true ? "The pretend pedal has it again when your Pi restarts."
+            : "This empties the slot on the pedal. A copy is kept on your Pi first, so you can put it back from Backups."]
         if losesByDeleting(preset) { words.append(droppedInWords) }
         return Question(title: "Delete \(shown(preset.label)) \(preset.name)?", text: words.joined(separator: " "), answers: [
             .init(words: "Keep it", isDangerous: false), .init(words: "Delete", isDangerous: true),
@@ -169,7 +170,7 @@ struct PresetBook: Equatable {
             : "Make room: everything from \(label(first)) to \(label(last)) goes \(way) one slot."
                 + " Swap: only “\(to.name)” moves, to \(shown(from.label))."]
         if pedal?.simulated != true {
-            words.append("What is replaced is copied to the server first, so you can put it back from Backups.")
+            words.append("What is replaced is copied to your Pi first, so you can put it back from Backups.")
         }
         if loses(from, to, true) {
             words.append(droppedInWords)
@@ -211,9 +212,13 @@ struct PresetBook: Equatable {
         if let backups = pedal?.backups {
             if let percent = backups.restoring {
                 notes.append("Writing to the pedal… \(percent)%. Leave it alone until this is done.")
-            } else if let movedAt, backups.version != movedAt, let how = backups.problem ?? backups.restored {
+            } else if let movedAt, backups.version > movedAt, let how = backups.problem ?? backups.restored {
                 notes.append(shown(how))
             }
+        }
+        if isCutOff {
+            notes.append("Your Pi started again during the move, so look whether every preset is where it belongs. "
+                + "What was replaced is in Backups.")
         }
         return notes
     }
@@ -241,14 +246,14 @@ struct PresetBook: Equatable {
                 isPicked: entry == picked, isChangedHere: false, isStarred: favorites.contains(entry.index), canStar: canChange
             ))
         }
-        let empty = hidden > 0 ? "Only New Presets match, and they are hidden."
+        let empty = hidden > 0 ? "Only unused slots match, and they are hidden."
             : !isOnlyFavorites ? "No presets match."
             : !find.isEmpty ? "No favorites match."
             : "No favorites yet. Tap All, then the star on a preset to add it here."
         return PresetsState(
             mode: mode, banks: banks, notes: notes, find: find, isOnlyFavorites: isOnlyFavorites,
             canMove: canChange, canDelete: canChange, empty: found.isEmpty && !presets.isEmpty ? empty : "",
-            unused: hidden == 0 ? "" : "\(showsUnused ? "Hide" : "Show") \(hidden) New Preset\(hidden == 1 ? "" : "s")",
+            unused: hidden == 0 ? "" : "\(showsUnused ? "Hide" : "Show") \(hidden) unused slot\(hidden == 1 ? "" : "s")",
             offline: "", question: question
         )
     }

@@ -12,6 +12,8 @@ struct SendingState: Codable, Equatable {
         var canTick: Bool
         var isSent: Bool
         var parts: [Part]
+        /// It waits for an answer.
+        var isOpen: Bool { parts.contains { $0.answers != nil } }
     }
 
     /// One thing in a row, in the page's order. It has only one of these.
@@ -31,6 +33,7 @@ struct SendingState: Codable, Equatable {
     struct Answer: Codable, Equatable {
         var words: String
         var canTap: Bool
+        var isDeletion: Bool { words.hasPrefix("Delete") }
     }
 
     /// Counts what the page has shown. A tap goes along with it, and does nothing if the page has moved on.
@@ -52,66 +55,86 @@ struct SendingView: View {
     let state: SendingState
     let onAction: (Action, _ row: String, _ answer: Int) -> Void
 
+    private var open: Int { state.rows.filter(\.isOpen).count }
+    private var sent: Int { state.rows.filter(\.isSent).count }
+    private var isDone: Bool { sent > 0 && sent == state.rows.count }
+
     var body: some View {
         VStack(spacing: 0) {
             header
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(state.text).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(state.text).foregroundStyle(Look.muted).frame(maxWidth: .infinity, alignment: .leading)
                     ForEach(state.rows) { row($0) }
                 }
-                .padding(20)
+                .padding(16)
                 .frame(maxWidth: 640)
                 .frame(maxWidth: .infinity)
             }
-            Button { onAction(.sendAll, "", 0) } label: {
-                Text(state.sendWords).bold().foregroundStyle(state.canSend ? Color("Ground") : .primary)
-                    .frame(maxWidth: .infinity, minHeight: 40)
-            }
-            .buttonStyle(.borderedProminent)
-            .disabled(!state.canSend)
-            .frame(maxWidth: 600)
-            .padding(20)
+            bottom.buttonStyle(BigButton(kind: .main)).frame(maxWidth: 608).padding(16)
         }
-        .background(Color("Ground"))
-        .tint(Color("Flames"))
-        .environment(\.colorScheme, .dark)
+        .page()
         .onChange(of: state.text) { _, text in UIAccessibility.post(notification: .announcement, argument: text) }
+        .sensoryFeedback(.success, trigger: sent) { $1 > $0 }
+        .sensoryFeedback(.warning, trigger: open) { $1 > $0 }
+    }
+
+    @ViewBuilder
+    private var bottom: some View {
+        if isDone {
+            Button("Done") { onAction(.close, "", 0) }.disabled(!state.canClose)
+        } else {
+            // While it sends, the page says so on the button.
+            let isWaiting = open > 0 && !state.canSend && state.canClose
+            Button(isWaiting ? "Answer \(open) question\(open == 1 ? "" : "s") first" : state.sendWords) {
+                onAction(.sendAll, "", 0)
+            }
+            .disabled(!state.canSend)
+        }
     }
 
     private var header: some View {
         HStack {
             Text("Your offline changes").font(.title2.bold()).accessibilityAddTraits(.isHeader)
             Spacer()
-            Button("Close") { onAction(.close, "", 0) }.frame(minWidth: 44, minHeight: 44).disabled(!state.canClose)
+            if !isDone {
+                Button("Close") { onAction(.close, "", 0) }.frame(minWidth: 44, minHeight: 44).disabled(!state.canClose)
+            }
         }
-        .padding(.horizontal, 20)
+        .frame(minHeight: 44)
+        .padding(.horizontal, 16)
         .padding(.top, 8)
         .frame(maxWidth: 640)
     }
 
     private func row(_ row: SendingState.Row) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             if row.isSent {
-                Label(row.title, systemImage: "checkmark.circle.fill").font(.headline)
+                Label { Text(row.title) } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(Look.good) }
+                    .font(.headline)
+            } else if row.isOpen {
+                title(of: row) // it is sent with an answer, and not with a tick
             } else {
                 // The page has the last word on whether it is ticked.
-                Toggle(isOn: Binding(get: { row.isTicked }, set: { _ in onAction(.tick, row.id, 0) })) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(row.title).font(.headline)
-                        if !row.what.isEmpty { Text(row.what).font(.subheadline).foregroundStyle(.secondary) }
-                    }
-                }
-                .toggleStyle(Tick())
-                .disabled(!row.canTick)
-                .accessibilityLabel("Send \(row.title)")
-                .accessibilityHint(row.what)
+                Toggle(isOn: Binding(get: { row.isTicked }, set: { _ in onAction(.tick, row.id, 0) })) { title(of: row) }
+                    .toggleStyle(Tick())
+                    .disabled(!row.canTick)
+                    .accessibilityLabel("Send \(row.title)")
+                    .accessibilityHint(row.what)
             }
-            ForEach(Array(row.parts.enumerated()), id: \.offset) { _, part in self.part(part, of: row) }
+            ForEach(Array(row.parts.enumerated()), id: \.offset) { _, part in
+                self.part(part, of: row).foregroundStyle(row.isSent ? Look.muted : Look.text)
+            }
         }
-        .padding()
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.quaternary, in: .rect(cornerRadius: 16))
+        .card(outline: row.isOpen ? Look.accent : nil)
+    }
+
+    private func title(of row: SendingState.Row) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(row.title).font(.headline)
+            if !row.what.isEmpty { Text(row.what).font(.subheadline).foregroundStyle(Look.muted) }
+        }
     }
 
     @ViewBuilder
@@ -129,14 +152,22 @@ struct SendingView: View {
             .font(.subheadline)
         }
         if let more = part.more { Button(more) { onAction(.more, row.id, 0) }.font(.subheadline).frame(minHeight: 44) }
-        if let answers = part.answers {
-            ForEach(Array(answers.enumerated()), id: \.offset) { at, answer in
-                Button { onAction(.answer, row.id, at) } label: {
-                    Text(answer.words).multilineTextAlignment(.center).frame(maxWidth: .infinity, minHeight: 36)
-                }
-                .buttonStyle(.bordered)
-                .tint(.primary)
-                .disabled(!answer.canTap)
+        if let answers = part.answers { self.answers(answers, of: row) }
+    }
+
+    /// The page begins with the way out, which is the last here. If there are two ways to send, the one that replaces
+    /// nothing comes last on the page, and is the main one here.
+    private func answers(_ answers: [SendingState.Answer], of row: SendingState.Row) -> some View {
+        let main = answers.indices.last.flatMap { $0 > 0 && !answers[$0].isDeletion ? $0 : nil }
+        return VStack(spacing: 8) {
+            ForEach(answers.indices.dropFirst().sorted { one, _ in one == main }, id: \.self) { at in
+                Button(answers[at].words) { onAction(.answer, row.id, at) }
+                    .buttonStyle(BigButton(kind: answers[at].isDeletion ? .danger : at == main ? .main : .second))
+                    .disabled(!answers[at].canTap)
+            }
+            if let first = answers.first {
+                Button(first.words) { onAction(.answer, row.id, 0) }
+                    .frame(maxWidth: .infinity, minHeight: 44).disabled(!first.canTap)
             }
         }
     }

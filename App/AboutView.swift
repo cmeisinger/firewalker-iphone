@@ -23,6 +23,8 @@ struct AboutView: View {
     static let independence = "Not made, endorsed or supported by Line 6 or Yamaha Guitar Group. Names of products belong to "
         + "their owners, and only say what the app works with or what a model is based on."
     private static let project = URL(string: "https://github.com/cmeisinger/firewalker-iphone")!
+    /// What the Pi says of itself, if it is there.
+    var pi: [(what: String, value: String)] = []
     @Environment(\.dismiss) private var dismiss
 
     private var version: String {
@@ -35,6 +37,9 @@ struct AboutView: View {
                 Section {
                     LabeledContent("Version", value: version)
                     SwiftUI.Text(Self.independence)
+                }
+                if !pi.isEmpty {
+                    Section("Your Pi") { ForEach(pi, id: \.what) { LabeledContent($0.what, value: $0.value) } }
                 }
                 Section {
                     LockSwitch()
@@ -49,7 +54,7 @@ struct AboutView: View {
                     SwiftUI.Text("Who made the photos of the gear is in the menu of the screens, under Settings, Photo credits.")
                 }
                 Section("Before you play") {
-                    ForEach(NoticeView.points, id: \.self) { SwiftUI.Text($0) }
+                    ForEach(NoticeView.points) { SwiftUI.Text($0.words) }
                 }
                 Section {
                     Link("Help and questions", destination: Self.project.appending(path: "issues"))
@@ -60,7 +65,7 @@ struct AboutView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Done") { dismiss() } }
         }
-        .tint(Color("Flames"))
+        .tint(Look.accent)
         .preferredColorScheme(.dark)
     }
 }

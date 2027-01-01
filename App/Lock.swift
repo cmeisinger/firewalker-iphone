@@ -98,19 +98,13 @@ struct LockView: View {
     let onUnlock: () -> Void
 
     var body: some View {
-        VStack(spacing: 20) {
-            Image("Flame").resizable().scaledToFit().frame(width: 96, height: 96).clipShape(.rect(cornerRadius: 18))
-                .accessibilityHidden(true)
+        Column {
+            Brand()
+        } content: {
             Text("Firewalker is locked").font(.title2.bold()).multilineTextAlignment(.center)
-            Button(action: onUnlock) {
-                Text("Unlock").bold().foregroundStyle(Color("Ground")).frame(maxWidth: 240, minHeight: 36)
-            }
-            .buttonStyle(.borderedProminent)
+            Button("Unlock", action: onUnlock).buttonStyle(BigButton(kind: .main))
         }
-        .padding(20)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color("Ground"))
-        .tint(Color("Flames"))
+        .page()
     }
 }
 

@@ -67,6 +67,8 @@ struct LivePresetsView: View {
             (book, showsUnused, isOnlyFavorites) = (next, next.showsUnused, next.isOnlyFavorites)
             if let command { link.send(command.type, command.values) }
         }
+        // So that it stays known when the Pi has counted on.
+        .onChange(of: link.state?.backups?.version) { book = self.now }
     }
 }
 
@@ -83,64 +85,63 @@ struct PresetsView: View {
     /// With the slot or the number of the answer, and the words that were on what somebody tapped, or that they typed.
     let onAction: (Action, _ at: Int, _ words: String) -> Void
     @State private var find = ""
+    @State private var taps = 0
     @FocusState private var isFinding: Bool
 
     var body: some View {
         VStack(spacing: 0) {
-            header
-            ScrollViewReader { reader in
-                List {
-                    ForEach(state.banks, id: \.first?.id) { bank in
-                        Section { ForEach(bank) { row($0).id($0.id) } }
-                    }
-                    if !state.empty.isEmpty { Text(state.empty).foregroundStyle(.secondary) }
-                    if !state.unused.isEmpty { Button(state.unused) { onAction(.unused, 0, "") } }
+            GeometryReader { space in
+                let margin: CGFloat = space.size.width < 600 ? 16 : 24
+                // On an iPad on its side, a bank is a line.
+                let columns = space.size.width < 600 ? 1 : space.size.width < 1000 ? 2 : 4
+                VStack(spacing: 0) {
+                    header.padding(.horizontal, margin).frame(maxWidth: 1100)
+                    list(columns).contentMargins(.horizontal, margin, for: .scrollContent)
                 }
-                .listSectionSpacing(.compact)
-                .scrollContentBackground(.hidden)
-                .scrollDismissesKeyboard(.immediately)
-                .frame(maxWidth: 680)
-                .onAppear {
-                    guard let playing = state.banks.joined().first(where: \.isPlaying) else { return }
-                    reader.scrollTo(playing.id, anchor: .center)
-                }
+                .frame(maxWidth: .infinity)
             }
             bottom
         }
-        .overlay(alignment: .bottom) {
-            if !message.isEmpty {
-                Text(message).padding().background(.thickMaterial, in: .rect(cornerRadius: 12)).padding().padding(.bottom, 56)
-            }
-        }
-        .background(Color("Ground"))
-        .tint(Color("Flames"))
-        .environment(\.colorScheme, .dark)
+        .notice(message, above: 64)
+        .page()
         .onAppear { find = state.find }
         .onChange(of: find) { _, words in if words != state.find { onAction(.find, 0, words) } }
         .asking(state.question) { onAction(.answer, $0, state.question?.title ?? "") }
+        .sensoryFeedback(.impact(weight: .light), trigger: taps)
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Presets").font(.title.bold()).accessibilityAddTraits(.isHeader)
+                Text(title).font(.title.bold()).accessibilityAddTraits(.isHeader)
                 Spacer()
-                if state.canMove { mode(.move, "Move…") }
-                if state.canDelete { mode(.delete, "Delete…") }
+                if state.mode != .play {
+                    Button("Done") { onAction(state.mode == .move ? .move : .delete, 0, "") }
+                        .bold().frame(minWidth: 44, minHeight: 44)
+                } else if state.canMove || state.canDelete {
+                    Menu("Edit") {
+                        if state.canMove { Button("Move presets", systemImage: "arrow.up.arrow.down") { onAction(.move, 0, "") } }
+                        if state.canDelete {
+                            Button("Delete presets…", systemImage: "trash", role: .destructive) { onAction(.delete, 0, "") }
+                        }
+                    }
+                    .frame(minWidth: 44, minHeight: 44)
+                }
             }
-            ForEach(state.notes, id: \.self) { Text($0).font(.subheadline) }
+            ForEach(state.notes, id: \.self) { note in
+                Text(note).frame(maxWidth: .infinity, alignment: .leading).padding(12)
+                    .background(Look.raised, in: .rect(cornerRadius: 12))
+            }
             HStack {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
-                TextField("Name or slot", text: $find).focused($isFinding).submitLabel(.search)
+                Image(systemName: "magnifyingglass").foregroundStyle(Look.muted).accessibilityHidden(true)
+                TextField("Find by name or slot", text: $find).focused($isFinding).submitLabel(.search)
                     .autocorrectionDisabled().textInputAutocapitalization(.never).accessibilityLabel("Find a preset")
                 if !find.isEmpty {
                     Button { find = "" } label: { Image(systemName: "xmark.circle.fill") }
-                        .frame(minWidth: 44).accessibilityLabel("Clear")
+                        .frame(minWidth: 44, minHeight: 44).accessibilityLabel("Clear")
                 }
             }
-            .padding(.leading, 12)
-            .frame(minHeight: 44)
-            .background(.quaternary, in: .rect(cornerRadius: 12))
+            .field()
             Picker("Presets to show", selection: Binding(
                 get: { state.isOnlyFavorites }, set: { onAction($0 ? .showFavorites : .showAll, 0, "") }
             )) {
@@ -149,66 +150,125 @@ struct PresetsView: View {
             }
             .pickerStyle(.segmented)
         }
-        .padding(.horizontal, 20)
         .padding(.vertical, 8)
-        .frame(maxWidth: 640)
     }
 
-    private func mode(_ mode: PresetsState.Mode, _ words: String) -> some View {
-        Button(state.mode == mode ? "Done" : words) { onAction(mode == .move ? .move : .delete, 0, "") }
-            .frame(minWidth: 44, minHeight: 44)
+    private var title: String {
+        switch state.mode {
+        case .play: "Presets"
+        case .move: "Move a preset"
+        case .delete: "Delete a preset"
+        }
     }
 
-    private func row(_ preset: PresetsState.Preset) -> some View {
-        HStack {
-            Button { onAction(.preset, preset.id, preset.spoken) } label: {
-                HStack(spacing: 12) {
-                    Text(preset.label).monospacedDigit().foregroundStyle(preset.isPlaying ? Color("Flames") : .secondary)
-                    VStack(alignment: .leading) {
-                        Text(preset.name).bold(preset.isPlaying)
-                            .foregroundStyle(state.mode == .delete ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
-                        if preset.isChangedHere { Text("Changed here").font(.caption).foregroundStyle(.secondary) }
+    private func list(_ columns: Int) -> some View {
+        ScrollViewReader { reader in
+            ScrollView {
+                LazyVStack(spacing: 20) {
+                    ForEach(state.banks, id: \.first?.id) { bank in
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: 8) {
+                            ForEach(bank) { tile($0).id($0.id) }
+                        }
                     }
-                    Spacer()
-                    if preset.isPicked { Image(systemName: "checkmark").accessibilityHidden(true) }
+                    if !state.empty.isEmpty { Text(state.empty).foregroundStyle(Look.muted).padding(.vertical, 20) }
+                    if !state.unused.isEmpty { Button(state.unused) { onAction(.unused, 0, "") }.buttonStyle(BigButton()) }
                 }
-                .frame(minHeight: 36)
+                .frame(maxWidth: 1100)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+            }
+            .scrollDismissesKeyboard(.immediately)
+            .onAppear {
+                guard let playing = state.banks.joined().first(where: \.isPlaying) else { return }
+                reader.scrollTo(playing.id, anchor: .center)
+            }
+        }
+    }
+
+    private func tile(_ preset: PresetsState.Preset) -> some View {
+        HStack(spacing: 0) {
+            Button {
+                taps += 1
+                onAction(.preset, preset.id, preset.spoken)
+            } label: {
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(preset.label).font(.subheadline.weight(.semibold)).monospacedDigit()
+                            .foregroundStyle(preset.isPlaying ? AnyShapeStyle(Look.accent) : AnyShapeStyle(Look.muted))
+                        Text(preset.name).font(.title3.weight(.semibold)).multilineTextAlignment(.leading)
+                            .foregroundStyle(Look.text)
+                        if preset.isChangedHere { Text("Changed here").font(.caption).foregroundStyle(Look.muted) }
+                    }
+                    Spacer(minLength: 0)
+                    if preset.isPlaying { Text("Playing").font(.footnote.weight(.semibold)).foregroundStyle(Look.accent) }
+                    if preset.isPicked { Image(systemName: "checkmark").foregroundStyle(Look.accent) }
+                    if state.mode == .delete, preset.canTap { Image(systemName: "trash").foregroundStyle(Look.danger) }
+                }
+                .padding(.leading, 16).padding(.vertical, 8).padding(.trailing, state.mode == .play ? 4 : 16)
+                .frame(maxWidth: .infinity, minHeight: 64)
                 .contentShape(.rect)
             }
             .disabled(!preset.canTap)
             .accessibilityLabel(preset.spoken)
-            .accessibilityValue(preset.isChangedHere ? "Changed here" : "")
+            .accessibilityValue([preset.isPlaying ? "Playing" : "", preset.isChangedHere ? "Changed here" : ""]
+                .filter { !$0.isEmpty }.joined(separator: ", "))
             .accessibilityAddTraits(preset.isPlaying || preset.isPicked ? .isSelected : [])
             if state.mode == .play {
-                Button { onAction(.star, preset.id, preset.spoken) } label: {
-                    Image(systemName: preset.isStarred ? "star.fill" : "star").frame(minWidth: 44, minHeight: 36)
+                Button {
+                    taps += 1
+                    onAction(.star, preset.id, preset.spoken)
+                } label: {
+                    Image(systemName: preset.isStarred ? "star.fill" : "star").font(.title3)
+                        .foregroundStyle(preset.isStarred ? Look.accent : Look.muted).frame(width: 48, height: 48)
+                        .contentShape(.rect)
                 }
                 .disabled(!preset.canStar)
                 .accessibilityLabel("Favorite \(preset.spoken)")
                 .accessibilityAddTraits(preset.isStarred ? .isSelected : [])
+                .padding(.trailing, 8)
             }
         }
-        .buttonStyle(.borderless)
-        .foregroundStyle(.primary)
+        .buttonStyle(Pressed())
+        .opacity(preset.canTap ? 1 : 0.5)
+        .background(Look.raised, in: .rect(cornerRadius: 12))
+        .overlay {
+            // While moving, only the one that was picked.
+            if state.mode == .move ? preset.isPicked : preset.isPlaying {
+                RoundedRectangle(cornerRadius: 12).strokeBorder(Look.accent, lineWidth: 2)
+            }
+        }
     }
 
-    /// In the places of the page's own bar.
+    /// In the places of the page's own bar. Once the Live page is the app's own, all its pages get one with Live, Presets,
+    /// Tuner and More.
     private var bottom: some View {
         HStack {
-            Button { onAction(.toStart, 0, "") } label: {
-                Image("Flame").resizable().scaledToFit().frame(width: 32, height: 32).clipShape(.rect(cornerRadius: 8))
-                    .frame(width: 56, height: 56)
-            }
-            .accessibilityLabel("Start page")
+            place("Start", icon: "house") { onAction(.toStart, 0, "") }.accessibilityLabel("Start page")
             Spacer()
             if !state.offline.isEmpty { Text(state.offline).font(.footnote).multilineTextAlignment(.center) }
             Spacer()
-            Button { onAction(.menu, 0, "") } label: {
-                Image(systemName: "line.3.horizontal").font(.title2).frame(width: 56, height: 56)
-            }
-            .accessibilityLabel("Menu")
+            place("Menu", icon: "line.3.horizontal") { onAction(.menu, 0, "") }
         }
-        .tint(.primary)
-        .background(.quaternary)
+        .padding(.horizontal, 16)
+        .background(Look.raised, ignoresSafeAreaEdges: .bottom)
+        .overlay(alignment: .top) { Look.line.frame(height: 1) }
     }
+
+    private func place(_ words: String, icon: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 2) {
+                Image(systemName: icon).font(.title3).frame(height: 24)
+                Text(words).font(.caption)
+            }
+            .foregroundStyle(Look.text)
+            .frame(minWidth: 64, minHeight: 56)
+            .contentShape(.rect)
+        }
+        .buttonStyle(Pressed())
+    }
+}
+
+/// Only shows that it is pressed.
+private struct Pressed: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { configuration.label.opacity(configuration.isPressed ? 0.6 : 1) }
 }

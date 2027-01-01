@@ -452,7 +452,7 @@ Done of the parts below: 3, except that the search and the passcode are pages of
   tests cut the connection: one opens the app while the Pi is away, one loses it while the question shows.
 - In the preset list, a tap goes along with the words that were on the button. If that slot says something else by now,
   nothing happens. Presets cannot be
-  dragged there, as on the page. **Move…** does the same.
+  dragged there, as on the page. **Move presets** under **Edit** does the same.
 
 **On the owner's iPhone,** with their Pi and pedal, the start page, the preset list, a knob turned offline and the question on
 connecting worked on January 1, 2027. The owner also sent a change with the new list, and says that it is on the pedal.
@@ -478,6 +478,8 @@ At first the app only drew the new screens, and Firewalker's page behind them di
   owner has tried the new sending list on the real pedal.
 - To publish, the app also needs Apple's paid membership, a privacy policy, screenshots and probably a video.
 
+How the pages look, and the designer's layout for the Live page, is in [design.md](design.md).
+
 ### Direct calls to the Pi
 
 **The owner decided on January 1, 2027,** that the app uses the Pi's interface directly, without Firewalker's pages. They
@@ -488,7 +490,7 @@ move over in this order, and the app works after each step. What has not moved y
 | Start page and passcode | Built. `PiLink.swift` is the connection, with the page's rules for a silent Pi and for trying again |
 | Preset list | Built, with the Pi there. `PresetBook.swift` has the rules and the questions, without a connection, so that unit tests can check them. Playing a preset opens the Live page, so the page does that, with its question about unsaved changes |
 | Sending list | Next |
-| Live page | After that. It has the most rules, such as how fast a knob may send |
+| Live page | After that, as in [design.md](design.md#the-live-page-to-come). It has the most rules. A knob may send one value every 40 ms at most, for all knobs together, and always the last one. Never try on a real pedal how much it takes |
 | Offline editing, the offline preset list and all others | Last. Then the web page goes |
 
 - Until then there are two connections to the Pi, the page's and the app's. An error only comes to the one that sent the
