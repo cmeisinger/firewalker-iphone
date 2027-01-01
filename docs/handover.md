@@ -52,7 +52,8 @@ own. Screenshots and a recording are in the run's artifacts for 7 days. Open the
 1. Finish [step 2](#step-2-the-offline-copy): install the app on the iPhone, connect to the Pi for a minute, and then open
    the copy in airplane mode. The Pi needs a build of Firewalker that has `/own-presets`.
 2. Try the app on a real iPad.
-3. Run `./install.sh` again before January 7, 2027.
+3. Run `./install.sh` again around January 7, 2027. Installing again on December 31 did not move that date: Xcode used the
+   provisioning profile that it had. When it makes a new one is not known yet, so look at the date after installing.
 
 ## Decisions
 
