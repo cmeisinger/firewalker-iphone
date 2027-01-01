@@ -27,7 +27,7 @@ the offline copy, is done too. So is step 3, offline editing. Next is sync.
 | On a real iPhone, with a real Pi | It connected on December 31, 2026, after the owner typed the Pi's name. That Pi is not called `firewalker.local`, so the app did not find it by itself. The owner says that these work: snapshots, presets and blocks on the real pedal, coming back after a lock, the phone on its side, and the tuner with the sound back afterwards. Not tried: saving or deleting presets from the app, and a real iPad |
 | Step 2, the offline copy | The owner approved its [plan](#step-2-the-offline-copy) on December 31, 2026. Done. Tested on a simulated iPhone and iPad. On December 31, 2026, the owner's own presets, copied from the real Pi, opened on the iPhone without it, and matched |
 | Step 3, offline editing | The owner approved its [plan](#step-3-offline-editing) on December 31, 2026. Keeping changes is built on both sides, and tested together on a simulated iPhone and iPad. Adding blocks offline too. Firewalker has both on `main` since `9bb9208`, which the owner's Pi runs since December 31, 2026. Done: the owner built a preset in airplane mode on the real iPhone, closed the app, and found it again |
-| Steps 4 and 5, sync | A [plan](#the-plan-for-sync) for both sides, which the owner approved on January 1, 2027, for the pretend pedal. Parts 1, 3 and 4 are built, and work together on a simulated iPhone and iPad. Sending is switched off on the owner's Pi until the trial on the real pedal, which still needs the owner's yes |
+| Steps 4 and 5, sync | A [plan](#the-plan-for-sync) for both sides, which the owner approved on January 1, 2027, for the pretend pedal. Parts 1, 3 and 4 are built, and work together on a simulated iPhone and iPad. The trial on the real pedal passed on January 1, 2027, as Firewalker's session says. Sending is still switched off on the owner's Pi, and the owner decides when that changes |
 | Changes in Firewalker's server | Fingerprints, the safe store and the page that sends are in Firewalker's `main` at `ac50a54`, which the screens in this app are from. The Pi gets each merged version right away, with sending switched off. The [test server](#a-pretend-pedal-for-sync) is merged in Firewalker's repository, and is not part of that app |
 | `main` | The default branch, with the app |
 | The owner's Mac | Apple silicon, macOS 27, Xcode 27.3 with its license accepted and an iOS 27.3 simulator. Git over SSH and `gh` work. Rust is there, and `tools/test.sh` runs. An iPhone 16e with iOS 27.2 is paired. Xcode has the owner's Apple ID, and the iPhone has Developer Mode on |
@@ -52,8 +52,8 @@ own. Screenshots and a recording are in the run's artifacts for 7 days. Open the
 
 ### What to do next
 
-1. The trial of the [plan for sync](#the-plan-for-sync) on the real pedal, which Firewalker's session runs once the owner
-   says yes. Its script is `tests/real/offline.mjs` there. Then part 5 of the plan, and the release.
+1. Part 5 of the [plan for sync](#the-plan-for-sync), which is Firewalker's: new presets, and added or changed blocks. The
+   owner decides whether sending is switched on before that.
 2. Try the app on a real iPad.
 3. Once sending is switched on, try on the real iPhone whether it locks itself during a long wait, and what the list says
    when it is opened again. On a simulator, leaving the app while it sends did no harm.
@@ -285,9 +285,9 @@ blocks and set lists never touch the pedal, so they sync without a tap.
 
 ### The plan for sync
 
-**The owner approved this on January 1, 2027, for the pretend pedal only. The trial on the real pedal is not approved,**
-and needs the owner's yes right before it. Written with Firewalker's session. What it says about the server comes from that
-session's reading of the code.
+**The owner approved this on January 1, 2027, for the pretend pedal, and then said yes to one trial on the real one.** Each
+other run that writes to the real pedal needs a yes of its own. Written with Firewalker's session. What it says about the
+server comes from that session's reading of the code.
 
 What the owner sees:
 
@@ -317,7 +317,10 @@ What keeps the presets safe:
 | 4. A test for each row of the table above, and for a connection lost halfway, on a simulated iPhone and iPad | This app | 200 to 400 |
 | 5. New presets, and added, changed or removed blocks | Firewalker's server | 500 or more, and the least certain |
 
-- The trial comes early, as parts 1 and 3 are of little use if a real pedal refuses changed bytes.
+- **The trial passed** on January 1, 2027, as Firewalker's session reports. It ran in two blank slots: only what was changed
+  was different, also in a snapshot that did not play. The questions, keeping both, a copy, a deletion and a refusal were
+  right, and all 128 slots were as before at the end. Sending one edit took about 3 seconds, and a question about 1. Not
+  tried: somebody using the pedal while an edit is written, and this app on a real iPhone with the real pedal.
 - Parts 1, 3 and 4 are released together. The app gives the page the edits also when it is connected, and `keep` is
   fulfilled only once the file is written.
 - **The offline copy has to follow.** Without that, Offline would show the old preset again once its edit is gone. So after
@@ -329,8 +332,8 @@ What keeps the presets safe:
 - **The request,** as agreed with Firewalker's session: `POST /offline-edits` with one edit at a time. `answer` is `done`,
   `ask`, `wait`, `refused` or `failed`, and `words` says it for people. Without an answer, the same is sent again with the
   same `id`. The app gives up after 30 seconds without any data. It was tried from here over HTTP with every scene of the controls, and never changed another slot.
-- **The owner's Pi refuses every edit** until the trial on the real pedal: a normal server takes them only if it is started
-  with `--try-offline-edits`. The pretend XL always does.
+- **The owner's Pi refuses every edit** until the owner wants sending switched on: a normal server takes them only if it
+  is started with `--try-offline-edits`. The pretend XL always does.
 - **Changed copies can be sent too.** An edit that was copied from another slot has `copied_from`, the fingerprint of the
   original, and an `id` for its version. The app keeps both as they are.
 - **The tests here** are the three in `UITests/LiveTests.swift` whose names begin with `testSending`. They cover the questions
@@ -398,12 +401,11 @@ real driver code runs against it, with import and export, sample presets that ar
   other snapshots, but skips those that never played and, for knobs, the one that played when the preset was saved.
 - C should answer with the fingerprint of what it read back, not of what was sent, as a real pedal may rewrite parts.
 - The pretend XL cannot prove that a write is silent, what a real pedal does with edited presets or values out of range,
-  or where a real one keeps the knobs that snapshots move. Before C is switched on, try it on the real pedal: in a blank
-  slot, after a full backup, and with the owner's yes for that run.
+  or where a real one keeps the knobs that snapshots move. The trial on the real pedal covered some of that.
 
 ## Open points
 
-- Can stored bytes be changed on a real pedal without a sound? Nobody knows yet.
+- Can stored bytes be changed on a real pedal without a sound? The trial did not report on that.
 - Should the app find a Pi with another name by itself? The server would have to announce itself in the network, which is a
   change there. Until then its name has to be typed once, and the app keeps it.
 - If the app's 7 days end away from the Mac, it cannot be opened until it is installed again. A paid Apple membership would
