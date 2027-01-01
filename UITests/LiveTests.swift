@@ -274,7 +274,14 @@ final class LiveTests: XCTestCase {
         try tap(atStart, until: app.buttons["Mono: Klon Centaur"])
         keepPicture("offline-add")
         try tap(app.buttons["Mono: Klon Centaur"], until: first)
-        try tap(find(app.buttons["Add a block after Klon Centaur"]), until: app.buttons["Mono: Ibanez TS808 Tube Screamer"])
+        // The page shows the new block's knobs, and the row of blocks can be above the screen then. The tests would scroll to
+        // it by themselves, but that tap never reaches the page. So this scrolls as a finger does.
+        let after = try find(app.buttons["Add a block after Klon Centaur"])
+        if !settled(after).isHittable {
+            let from = first.coordinate(withNormalizedOffset: CGVector(dx: -1.5, dy: 0.5))
+            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 450)))
+        }
+        try tap(after, until: app.buttons["Mono: Ibanez TS808 Tube Screamer"])
         try tap(app.buttons["Mono: Ibanez TS808 Tube Screamer"], until: second)
         keepPicture("offline-built")
 
