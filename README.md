@@ -88,7 +88,7 @@ that, the screen that looks for the Pi has a button, **Open offline copy**, with
 - Favorites and notes are not in the copy yet.
 - To go back to the pedal, tap **Start page**. The app looks for the Pi again.
 
-Your own presets need a version of Firewalker that is newer than 1.2.2. With an older one, or before the first backup,
+Your own presets need Firewalker 1.3.0 or later. With an older one, or before the first backup,
 you see example presets.
 
 ## Every 7 days
