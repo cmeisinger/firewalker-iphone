@@ -88,6 +88,13 @@
   });
   document.addEventListener("visibilitychange", () => { if (document.hidden) letGo(); });
 
+  /* What is changed in the page's offline mode. Firewalker's `offline.js` says what it is, and the app only keeps it. */
+
+  window.firewalkerApp.offline = {
+    edits: window.firewalkerApp.edits,
+    async keep(edits) { await webkit.messageHandlers.firewalkerEdits.postMessage(JSON.stringify(edits)); },
+  };
+
   /* With the copy that the app keeps, the page goes right to its own offline mode, once it has all for it. Leaving that
      leads to the app's search for the Pi, as the start page could not reach it. */
 

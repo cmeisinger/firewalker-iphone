@@ -26,7 +26,7 @@ the offline copy, is done too. Step 3, offline editing, has begun.
 | `install.sh` | Put the app on an iPhone 16e on December 31, 2026. iOS opens that copy until January 7, 2027 |
 | On a real iPhone, with a real Pi | It connected on December 31, 2026, after the owner typed the Pi's name. That Pi is not called `firewalker.local`, so the app did not find it by itself. The owner says that these work: snapshots, presets and blocks on the real pedal, coming back after a lock, the phone on its side, and the tuner with the sound back afterwards. Not tried: saving or deleting presets from the app, and a real iPad |
 | Step 2, the offline copy | The owner approved its [plan](#step-2-the-offline-copy) on December 31, 2026. Done. Tested on a simulated iPhone and iPad. On December 31, 2026, the owner's own presets, copied from the real Pi, opened on the iPhone without it, and matched |
-| Step 3, offline editing | The owner approved its [plan](#step-3-offline-editing) on December 31, 2026. It waits for two changes in Firewalker, which its own session was asked for |
+| Step 3, offline editing | The owner approved its [plan](#step-3-offline-editing) on December 31, 2026. The app's side of keeping changes is built. It does nothing until Firewalker's screens have theirs, which the owner approved in its own session |
 | Steps 4 and 5, sync | Not started. Only the design below exists |
 | Changes in Firewalker's server | None in the app on the Pi, and none approved. The [test server](#a-pretend-pedal-for-sync) is merged in Firewalker's repository, and is not part of that app |
 | `main` | The default branch, with the app |
@@ -215,6 +215,14 @@ changes in Firewalker:
 2. **Add blocks.** Firewalker's gear list gives ranges and starting values as numbers, and its offline mode can add and
    change blocks.
 
+- **The hook.** `bridge.js` sets `firewalkerApp.offline`, with the `edits` that were kept last, and `keep(edits)`, which takes
+  all of them each time and is fulfilled once they are on disk. `OfflineEdits.swift` stores the text as it is in
+  `Application Support/Edits`, and puts aside what it cannot read. Firewalker's `web/app/offline.js` decides what is in it.
+- **Format 1,** as agreed with Firewalker's session: `{format: 1, slots: {index: {taken, base, stored, playing?, snapshot?}}}`.
+  `base` is the preset as the backup of `taken` had it, and stays untouched, as sync compares with it.
+- **Each page has to begin with the newest edits.** One that began with older ones would keep those. So the scripts are made
+  anew before each load, also when the page loads itself again. `testThePageGetsWhatWasKeptLast` checks that.
+- There is one set of edits, whichever Pi they are from, as there is one copy. Somebody with two pedals would mix them up.
 - The first part is useful without the second, so it is built and released first.
 - Presets cannot be moved to other slots offline. Knobs that snapshots control are locked there, as `/own-presets` has only
   one value for them.

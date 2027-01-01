@@ -6,6 +6,7 @@ import WebKit
 final class ScreensController: UIViewController {
     private let address: PiAddress
     private let copy: OfflineCopy?
+    private let edits: OfflineEdits
     private let screens: Screens
     private var links: LiveLinks!
     private var web: WKWebView!
@@ -18,9 +19,10 @@ final class ScreensController: UIViewController {
     /// Somebody is done with the copy.
     var onLeave: () -> Void = {}
 
-    init(address: PiAddress, copy: OfflineCopy? = nil) {
+    init(address: PiAddress, copy: OfflineCopy? = nil, edits: OfflineEdits = OfflineEdits()) {
         self.address = address
         self.copy = copy
+        self.edits = edits
         screens = Screens(address: address, copy: copy)
         super.init(nibName: nil, bundle: nil)
     }
@@ -34,11 +36,9 @@ final class ScreensController: UIViewController {
         let settings = WKWebViewConfiguration()
         settings.setURLSchemeHandler(screens, forURLScheme: Screens.scheme)
         settings.userContentController.add(Listener(self), name: "firewalker")
-        for source in [about(), bridge()] {
-            let script = WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true)
-            settings.userContentController.addUserScript(script)
-        }
+        settings.userContentController.addScriptMessageHandler(Keeper(edits), contentWorld: .page, name: "firewalkerEdits")
         web = WKWebView(frame: .zero, configuration: settings)
+        prepare()
         web.navigationDelegate = self
         web.uiDelegate = self
         // The screens keep clear of the notch themselves.
@@ -54,6 +54,17 @@ final class ScreensController: UIViewController {
             Task { @MainActor in self?.setNeedsStatusBarAppearanceUpdate() }
         }
         web.load(URLRequest(url: Screens.start))
+    }
+
+    /// What runs before the page does. Each page has to begin with the edits that were kept last: one that began with
+    /// older ones would keep those, and the newer ones would be lost.
+    private func prepare() {
+        let content = web.configuration.userContentController
+        content.removeAllUserScripts()
+        let kept = edits.kept().map { "JSON.parse(\(Self.quoted($0)))" } ?? "null"
+        for source in [about(), "window.firewalkerApp.edits = \(kept);", bridge()] {
+            content.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
     }
 
     /// Let go of the Pi.
@@ -143,12 +154,35 @@ private final class Listener: NSObject, WKScriptMessageHandler {
     }
 }
 
+/// Keeps the page's offline edits. The page hears whether that worked.
+private final class Keeper: NSObject, WKScriptMessageHandlerWithReply {
+    private let edits: OfflineEdits
+
+    init(_ edits: OfflineEdits) { self.edits = edits }
+
+    func userContentController(
+        _: WKUserContentController, didReceive message: WKScriptMessage, replyHandler: @escaping (Any?, String?) -> Void
+    ) {
+        guard message.frameInfo.isMainFrame, let json = message.body as? String else { return replyHandler(nil, "not edits") }
+        do {
+            try edits.keep(json)
+            replyHandler(true, nil)
+        } catch {
+            replyHandler(nil, error.localizedDescription)
+        }
+    }
+}
+
 extension ScreensController: WKNavigationDelegate, WKUIDelegate {
     func webView(
         _: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
     ) {
         if action.shouldPerformDownload { return decisionHandler(.download) }
-        if action.request.url?.scheme == Screens.scheme { return decisionHandler(.allow) }
+        if action.request.url?.scheme == Screens.scheme {
+            // The page can load itself again.
+            if action.targetFrame?.isMainFrame == true { prepare() }
+            return decisionHandler(.allow)
+        }
         // Links that ask for a window of their own come below. Nothing else may take the place of the screens.
         decisionHandler(action.targetFrame == nil ? .allow : .cancel)
     }

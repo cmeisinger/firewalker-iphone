@@ -16,6 +16,8 @@ final class Connecting: ObservableObject {
     @Published var isLooking = true
     /// What can be looked at without the Pi.
     let copy: OfflineCopy?
+    /// How many of its presets were changed here.
+    private let changed = OfflineEdits().count
     var onOffline: (OfflineCopy) -> Void = { _ in }
     private let places: [PiAddress]
     private let found: (PiAddress) -> Void
@@ -53,7 +55,17 @@ final class Connecting: ObservableObject {
     }
 
     /// What is in the copy.
-    static func inWords(_ copy: OfflineCopy) -> String {
+    var copyInWords: String? {
+        guard let copy else { return nil }
+        let more = switch changed {
+        case 0: ""
+        case 1: " You changed 1 preset on this \(UIDevice.current.model)."
+        default: " You changed \(changed) presets on this \(UIDevice.current.model)."
+        }
+        return Self.inWords(copy) + (copy.about.backedUp == nil ? "" : more)
+    }
+
+    private static func inWords(_ copy: OfflineCopy) -> String {
         guard let day = copy.about.backedUp else { return "Example presets, as your Pi had none of yours to give yet." }
         return "Your presets, as backed up on \(day.formatted(date: .abbreviated, time: .omitted))."
     }
@@ -115,13 +127,13 @@ struct ConnectView: View {
                     Text("Connect").bold().frame(maxWidth: .infinity, minHeight: 36)
                 }
                 .buttonStyle(.borderedProminent)
-                if let copy = connecting.copy {
+                if let words = connecting.copyInWords {
                     VStack(spacing: 8) {
                         Button(action: connecting.openCopy) {
                             Text("Open offline copy").bold().frame(maxWidth: .infinity, minHeight: 36)
                         }
                         .buttonStyle(.bordered)
-                        Text(Connecting.inWords(copy)).font(.subheadline).foregroundStyle(.secondary)
+                        Text(words).font(.subheadline).multilineTextAlignment(.center).foregroundStyle(.secondary)
                     }
                 }
                 if let validity = Validity.inWords(Validity.end) {

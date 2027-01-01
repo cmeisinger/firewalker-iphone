@@ -155,6 +155,7 @@ so they always fit the version that runs there. Everything they ask for goes thr
 | `App/ScreensController.swift` | Shows the screens in the web view, and hands over files to save |
 | `App/Screens.swift` | Gets the screens, and all they ask for, from the Pi or the offline copy |
 | `App/OfflineCopy.swift` | Makes and keeps the copy for when the Pi is not there |
+| `App/OfflineEdits.swift` | Keeps the presets that are changed offline |
 | `App/LiveLinks.swift` | Holds the live links to the Pi, for the pedal and the tuner |
 | `App/Keys.swift` | Keeps the key that the Pi gives for its passcode, in the keychain |
 | `App/Validity.swift` | Reads until when iOS opens this copy of the app |

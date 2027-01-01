@@ -1,0 +1,100 @@
+import WebKit
+import XCTest
+@testable import Firewalker
+
+final class OfflineEditsTests: XCTestCase {
+    private var edits = OfflineEdits()
+
+    override func setUp() {
+        edits.folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+    }
+
+    override func tearDown() { try? FileManager.default.removeItem(at: edits.folder) }
+
+    private var files: [String] { (try? FileManager.default.contentsOfDirectory(atPath: edits.folder.path)) ?? [] }
+
+    func testTheyComeBackAsTheyWere() throws {
+        XCTAssertNil(edits.kept())
+        XCTAssertEqual(edits.count, 0)
+        // A number that would be rounded, and letters that end a line in JavaScript.
+        let some = #"{"format":1,"slots":{"3":{"stored":{"name":"Höhe \u2028 \"x\"","value":0.30000001192092896}}}}"#
+        try edits.keep(some)
+        XCTAssertEqual(edits.kept(), some)
+        XCTAssertEqual(edits.count, 1)
+        try edits.keep(#"{"format":1,"slots":{}}"#)
+        XCTAssertEqual(edits.count, 0)
+        XCTAssertEqual(files, ["edits.json"])
+    }
+
+    func testWhatIsNoneDoesNotReplaceThem() throws {
+        let some = #"{"format":1,"slots":{"0":{}}}"#
+        try edits.keep(some)
+        for bad in ["", "null", "[]", #"{"format":1}"#, #"{"format":1,"slots":{"0""#] {
+            XCTAssertThrowsError(try edits.keep(bad), bad)
+        }
+        XCTAssertEqual(edits.kept(), some)
+    }
+
+    func testWhatCannotBeReadIsPutAside() throws {
+        try edits.keep(#"{"format":1,"slots":{"0":{}}}"#)
+        try Data("half a fi".utf8).write(to: edits.folder.appending(path: "edits.json"))
+        XCTAssertNil(edits.kept())
+        try edits.keep(#"{"format":1,"slots":{"1":{}}}"#)
+        XCTAssertEqual(files.count, 2)
+        let aside = try XCTUnwrap(files.first { $0.hasPrefix("unreadable") })
+        XCTAssertEqual(try String(contentsOf: edits.folder.appending(path: aside), encoding: .utf8), "half a fi")
+    }
+
+    /// A newer format is the page's to refuse. Here it has to stay as it is.
+    func testALaterFormatIsPassedOn() throws {
+        let later = #"{"format":9,"slots":{"0":{}},"more":true}"#
+        try edits.keep(later)
+        XCTAssertEqual(edits.kept(), later)
+    }
+
+    /// A page in place of Firewalker's, in the app's own web view.
+    @MainActor
+    func testThePageGetsWhatWasKeptLast() async throws {
+        let copy = edits.folder.appending(path: "copy", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: copy, withIntermediateDirectories: true)
+        try Data("<!DOCTYPE html><div id=start></div><button id=go-offline disabled></button>".utf8)
+            .write(to: copy.appending(path: "0"))
+        let address = try XCTUnwrap(PiAddress("test-pi.local"))
+        let about = OfflineCopy.About(address: address.url, build: "abc1234", backedUp: nil,
+                                      files: ["/": .init(name: "0", type: "text/html")])
+        try JSONEncoder().encode(about).write(to: copy.appending(path: OfflineCopy.list))
+        let screens = ScreensController(address: address, copy: try XCTUnwrap(OfflineCopy(in: copy)), edits: edits)
+        defer { screens.finish() }
+        let web = try XCTUnwrap(screens.view as? WKWebView)
+        func ask(_ script: String) async throws -> String? {
+            try await web.callAsyncJavaScript(script, contentWorld: .page) as? String
+        }
+        func waitForPage(without mark: String) async throws {
+            for _ in 0..<100 {
+                let there = try? await ask("return document.getElementById('choose-pi') && !window.\(mark) ? 'yes' : null")
+                if there == "yes" { return }
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            XCTFail("the page did not load")
+        }
+        let now = "return JSON.stringify(firewalkerApp.offline.edits)"
+
+        try await waitForPage(without: "old")
+        var has = try await ask(now)
+        XCTAssertEqual(has, "null")
+        let some = #"{"format":1,"slots":{"3":{"stored":{"name":"Höhe \"x\""}}}}"#
+        _ = try await ask("window.old = true; await firewalkerApp.offline.keep(\(some))")
+        XCTAssertEqual(edits.kept(), some)
+
+        // As Firewalker's page does it for another version.
+        _ = try? await ask("location.reload()")
+        try await waitForPage(without: "old")
+        has = try await ask(now)
+        XCTAssertEqual(has, some)
+
+        // What cannot be kept is not taken for kept.
+        has = try await ask("return firewalkerApp.offline.keep({}).then(() => 'kept', () => 'refused')")
+        XCTAssertEqual(has, "refused")
+        XCTAssertEqual(edits.kept(), some)
+    }
+}
