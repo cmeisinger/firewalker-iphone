@@ -301,7 +301,7 @@ main {
 }
 
 /* Out of date until the link is back, so it should not look live. */
-main[inert]:not(:has(~ .menu:not([hidden]))) {
+main:is([inert], .late):not(:has(~ .menu:not([hidden]))) > .page > * {
   opacity: .45;
 }
 
@@ -2632,6 +2632,38 @@ body:has(.offline-bar:not([hidden])) .afloat {
   bottom: calc(72px + var(--offline-bar, 58px) + env(safe-area-inset-bottom));
 }
 
+/* A phone on its side has little height, and room in the bar at the bottom. There they cover nothing. */
+@media (max-height: 480px) and (min-width: 480px) {
+  html:has(.afloat:not([hidden])) {
+    scroll-padding-bottom: calc(60px + env(safe-area-inset-bottom));
+  }
+
+  html:has(.offline-bar:not([hidden])) {
+    scroll-padding-bottom: calc(60px + var(--offline-bar, 58px) + env(safe-area-inset-bottom));
+  }
+
+  .afloat,
+  body:has(.offline-bar:not([hidden])) .afloat {
+    position: fixed;
+    z-index: 5;
+    inset: auto calc(76px + env(safe-area-inset-right)) env(safe-area-inset-bottom)
+      calc(76px + env(safe-area-inset-left));
+  }
+
+  #compare small {
+    display: none;
+  }
+
+  .afloat button {
+    min-height: 44px;
+    box-shadow: none;
+  }
+
+  body:has(.page:not([hidden]) > .afloat:not([hidden])):not(:has(.menu:not([hidden]))) > .message {
+    bottom: calc(60px + env(safe-area-inset-bottom));
+  }
+}
+
 /* Pages */
 .page {
   display: grid;
@@ -3069,7 +3101,10 @@ body:has(.menu:not([hidden])) .message {
   min-height: 44px;
 }
 
+/* In the middle of what the phone's keyboard leaves, which pages.js measures. */
 .ask {
+  inset-block: var(--above, 0) var(--keyboard, 0);
+  max-height: calc(100% - var(--above, 0px) - var(--keyboard, 0px) - 40px);
   width: calc(100% - 32px);
   max-width: 420px;
   border-radius: 18px;

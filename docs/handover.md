@@ -319,7 +319,7 @@ real driver code runs against it, with import and export, sample presets that ar
   for the simulator's first start. So `tools/test.sh` starts it before it builds, and prints how long each part took.
   Pull requests that change only text skip the simulators. The two offline tests share one copy, so their names keep them
   next to each other.
-- `tools/test.sh` builds the server from the commit in `Web/screens/from.json`. That is `9bb9208` now, which
+- `tools/test.sh` builds the server from the commit in `Web/screens/from.json`. That is `508d5f1` now, which
   has the test server, and the tests of the offline copy use it.
 - C can share much of `src/pedal/restoring.rs`. Its stricter check needs new work: `elsewhere` in `src/edits.rs` compares
   other snapshots, but skips those that never played and, for knobs, the one that played when the preset was saved.
