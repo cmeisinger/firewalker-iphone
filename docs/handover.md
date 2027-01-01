@@ -323,7 +323,7 @@ What keeps the presets safe:
 - **The trial passed** on January 1, 2027, as Firewalker's session reports. It ran in two blank slots: only what was changed
   was different, also in a snapshot that did not play. The questions, keeping both, a copy, a deletion and a refusal were
   right, and all 128 slots were as before at the end. Sending one edit took about 3 seconds, and a question about 1. Not
-  tried: somebody using the pedal while an edit is written, and this app on a real iPhone with the real pedal.
+  tried: somebody using the pedal while an edit is written. The owner has sent from the real iPhone since.
 - Parts 1, 3 and 4 are released together. The app gives the page the edits also when it is connected, and `keep` is
   fulfilled only once the file is written.
 - **The offline copy has to follow.** Without that, Offline would show the old preset again once its edit is gone. So after
@@ -451,8 +451,7 @@ Done of the parts below: 3, except that the search and the passcode are pages of
   dragged there, as on the page. **Move…** does the same.
 
 **On the owner's iPhone,** with their Pi and pedal, the start page, the preset list, a knob turned offline and the question on
-connecting worked on January 1, 2027. Whether something was sent with the new list was not said, so that is still to be
-confirmed.
+connecting worked on January 1, 2027. The owner also sent a change with the new list, and says that it is on the pedal.
 
 Two of Apple's [review guidelines](https://developer.apple.com/app-store/review/guidelines/), as read that day, shape it. 4.2
 wants more than a repackaged website. 2.5.2 forbids to load code that changes what the app does, and today the app loads its
@@ -472,8 +471,8 @@ stay as they are.
 | 6. Demo | Made-up presets, so that Apple can try the app without a Pi. Nothing of Line 6's is in it | Both |
 
 - Each part is a pull request of its own, and the app works after each.
-- Each is tested on a simulated iPhone and iPad with the pretend pedal, also with large text and VoiceOver. Trying the new
-  sending list on the real pedal needs the owner's yes.
+- Each is tested on a simulated iPhone and iPad with the pretend pedal, also with large text and VoiceOver. The
+  owner has tried the new sending list on the real pedal.
 - To publish, the app also needs Apple's paid membership, a privacy policy, screenshots and probably a video.
 
 ## Open points
