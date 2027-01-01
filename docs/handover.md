@@ -433,8 +433,8 @@ Done so far, for any release:
 - **A lock,** in `Lock.swift`, which the owner asked for. It is off until somebody switches it on. Nothing looks for the Pi
   before it opens. `FIREWALKER_LOCK` makes up the answer of iOS in `DEBUG` builds. iOS's own question was tried by hand on a
   simulator, with a wrong and a right face.
-- **A page Settings and privacy,** from the search and from the start page, with the lock, privacy, notices, license and a way to ask. What it shows
-  are copies of `PRIVACY.md`, `NOTICE` and `LICENSE` in `App/`, and a unit test compares them.
+- **A page Settings and privacy,** from the search and from the start page, with the lock, privacy, notices, license
+  and a way to ask. What it shows are copies of `PRIVACY.md`, `NOTICE` and `LICENSE` in `App/`, and a unit test compares them.
 - **`PrivacyInfo.xcprivacy`** says that nothing is collected, and why `UserDefaults` is used. Keep it and `PRIVACY.md` true.
 
 Done of the parts below: 3, except that the search and the passcode are pages of their own, 4 and 5.
@@ -450,7 +450,8 @@ Done of the parts below: 3, except that the search and the passcode are pages of
 - **The question on connecting.** Once the pedal is there and something was changed offline, Firewalker's page opens
   `#ask-sending` on its start page, once per opening. The app asks it as its own, as soon as the page takes an answer. Two
   tests cut the connection: one opens the app while the Pi is away, one loses it while the question shows.
-- In the preset list, a tap goes along with the words that were on the button, and the page compares them. Presets cannot be
+- In the preset list, a tap goes along with the words that were on the button. If that slot says something else by now,
+  nothing happens. Presets cannot be
   dragged there, as on the page. **Move…** does the same.
 
 **On the owner's iPhone,** with their Pi and pedal, the start page, the preset list, a knob turned offline and the question on
@@ -460,9 +461,8 @@ Two of Apple's [review guidelines](https://developer.apple.com/app-store/review/
 wants more than a repackaged website. 2.5.2 forbids to load code that changes what the app does, and today the app loads its
 screens from the Pi. That both apply to this app in that way is a reading of ours, not Apple's word.
 
-The app draws the new screens. Firewalker's page goes on running behind them and does the work: the connection, the edits,
-and all checks before something is written. So what protects the presets is there only once. The Live page and all others
-stay as they are.
+At first the app only drew the new screens, and Firewalker's page behind them did the work. Since then the owner decided on
+[direct calls](#direct-calls-to-the-pi).
 
 | Part | What it is | Who |
 |---|---|---|
@@ -477,6 +477,30 @@ stay as they are.
 - Each is tested on a simulated iPhone and iPad with the pretend pedal, also with large text and VoiceOver. The
   owner has tried the new sending list on the real pedal.
 - To publish, the app also needs Apple's paid membership, a privacy policy, screenshots and probably a video.
+
+### Direct calls to the Pi
+
+**The owner decided on January 1, 2027,** that the app uses the Pi's interface directly, without Firewalker's pages. They
+move over in this order, and the app works after each step. What has not moved yet is still the web page's.
+
+| Step | State |
+|---|---|
+| Start page and passcode | Built. `PiLink.swift` is the connection, with the page's rules for a silent Pi and for trying again |
+| Preset list | Built, with the Pi there. `PresetBook.swift` has the rules and the questions, without a connection, so that unit tests can check them. Playing a preset opens the Live page, so the page does that, with its question about unsaved changes |
+| Sending list | Next |
+| Live page | After that. It has the most rules, such as how fast a knob may send |
+| Offline editing, the offline preset list and all others | Last. Then the web page goes |
+
+- Until then there are two connections to the Pi, the page's and the app's. An error only comes to the one that sent the
+  command.
+- A command that cannot be sent is refused and not kept for later. After a lost connection nothing is sent again by itself.
+- The page reads the offline edits once, and replaces all of them each time it keeps some. So once the app sends them itself,
+  only one of the two may hold them: the app unloads the page, sends, and loads it again. That is agreed with Firewalker's
+  session.
+- Firewalker's session has built a version number at `/api`, and a `request` number in each command that comes back with
+  `accepted` or `error`. It was not merged on January 1, 2027. An older server refuses a command with that number, so ask
+  `/api` first, and leave it out after a 404. The app does not use either yet.
+- Not moved with the start page: whether Continue, Offline and Send can be tapped, the version, and the question on connecting.
 
 ## Open points
 

@@ -1,31 +1,25 @@
 import SwiftUI
 
-/// The page's form for the passcode. `passcodeNow` in `Web/bridge.js` reads it.
-struct PasscodeState: Codable, Equatable {
-    /// Where to find the passcode.
-    var text: String
-    /// Why the last try failed.
-    var problem: String
-    var isBusy: Bool
-}
-
-/// Asks for the Pi's passcode. The page behind it sends what is typed, and the app keeps the key that comes back.
+/// Asks for the Pi's passcode. The app keeps the key that comes back, and not what was typed.
 struct PasscodeView: View {
-    let state: PasscodeState
+    let link: PiLink
     let address: String
-    let onConnect: (String) -> Void
+    let onSignedIn: () -> Void
     /// Somebody at the wrong Pi, or without the code, has to get out too.
     let onChoose: () -> Void
     @State private var typed = ""
+    /// Why the last try failed.
+    @State private var problem = ""
+    @State private var isBusy = false
     @FocusState private var isTyping: Bool
 
-    private var canConnect: Bool { !typed.isEmpty && !state.isBusy }
+    private var canConnect: Bool { !typed.isEmpty && !isBusy }
 
     var body: some View {
         ScrollView {
             VStack(spacing: 20) {
                 Text("Passcode").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
-                Text(state.text).multilineTextAlignment(.center)
+                Text("It is in the file passcode.txt on your Pi.").multilineTextAlignment(.center)
                 TextField("Passcode", text: $typed)
                     .keyboardType(.numberPad)
                     .autocorrectionDisabled()
@@ -34,7 +28,7 @@ struct PasscodeView: View {
                     .padding(.horizontal)
                     .frame(minHeight: 48)
                     .background(.quaternary, in: .rect(cornerRadius: 12))
-                if !state.problem.isEmpty { Text(state.problem).bold() }
+                if !problem.isEmpty { Text(problem).bold() }
                 Button(action: connect) {
                     Text("Connect").bold().foregroundStyle(canConnect ? Color("Ground") : .primary)
                         .frame(maxWidth: .infinity, minHeight: 36)
@@ -52,7 +46,7 @@ struct PasscodeView: View {
         .background(Color("Ground"))
         .tint(Color("Flames"))
         .environment(\.colorScheme, .dark)
-        .onChange(of: state.problem) { _, problem in
+        .onChange(of: problem) { _, problem in
             if !problem.isEmpty { UIAccessibility.post(notification: .announcement, argument: problem) }
         }
     }
@@ -60,6 +54,16 @@ struct PasscodeView: View {
     private func connect() {
         guard canConnect else { return }
         isTyping = false
-        onConnect(typed)
+        isBusy = true
+        problem = ""
+        Task {
+            switch await link.signIn(typed) {
+            case .right: return onSignedIn()
+            case .wrong: problem = "That is not the passcode."
+            case .busy: problem = "There were too many tries. Wait a moment."
+            case .silent: problem = "The Pi did not answer. Try again."
+            }
+            isBusy = false
+        }
     }
 }

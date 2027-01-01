@@ -18,6 +18,8 @@ final class ScreensController: UIViewController {
     private var web: WKWebView!
     /// The start page and the list of offline changes, over the page's own.
     private let pages: PagesModel
+    private let link: PiLink?
+    private var waking: NSObjectProtocol?
     private var cover: UIHostingController<PagesView>!
     private var watching: NSKeyValueObservation?
     private var downloaded: URL?
@@ -33,7 +35,8 @@ final class ScreensController: UIViewController {
         self.copy = copy
         self.edits = edits
         screens = Screens(address: address, copy: copy)
-        pages = PagesModel(address: address.shown)
+        link = copy == nil ? PiLink(address: address) : nil
+        pages = PagesModel(address: address.shown, link: link)
         updateCopy = { (try? await Copier(address).update()) != nil }
         super.init(nibName: nil, bundle: nil)
     }
@@ -70,6 +73,11 @@ final class ScreensController: UIViewController {
             Task { @MainActor in self?.setNeedsStatusBarAppearanceUpdate() }
         }
         web.load(URLRequest(url: Screens.start))
+        link?.onNeedsFiles = { [weak self] in self?.onNeedsFiles() }
+        link?.start()
+        waking = NotificationCenter.default.addObserver(
+            forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in MainActor.assumeIsolated { self?.link?.wakeUp() } }
     }
 
     private func fill(with page: UIView) {
@@ -82,8 +90,10 @@ final class ScreensController: UIViewController {
         pages.onAction = { [weak self] in self?.tellPage("firewalkerStart", [$0.rawValue]) }
         pages.onAnswer = { [weak self] in self?.tellPage("firewalkerStart", ["answer", $0]) }
         pages.onSending = { [weak self] in self?.tellPage("firewalkerSending", [$0, $1.rawValue, $2, $3]) }
-        pages.onPresets = { [weak self] in self?.tellPage("firewalkerPresets", [$0.rawValue, $1, $2]) }
-        pages.onPasscode = { [weak self] in self?.tellPage("firewalkerPasscode", [$0]) }
+        let function = copy == nil ? "firewalkerPlay" : "firewalkerPresets"
+        pages.onPresets = { [weak self] in self?.tellPage(function, [$0.rawValue, $1, $2]) }
+        // The page has to ask again for all that it was refused.
+        pages.onSignedIn = { [weak self] in self?.web.load(URLRequest(url: Screens.start)) }
         pages.onChoose = { [weak self] in self?.onChoose() }
         cover = UIHostingController(rootView: PagesView(model: pages))
         cover.overrideUserInterfaceStyle = .dark // its questions too
@@ -100,14 +110,12 @@ final class ScreensController: UIViewController {
     }
 
     /// Show the page that is on now, or get out of the way of one that the app does not draw.
-    private func show(
-        _ start: StartState, _ sending: SendingState? = nil, _ presets: PresetsState? = nil, _ passcode: PasscodeState? = nil
-    ) {
-        let before = [pages.sending == nil, pages.presets == nil, pages.passcode == nil]
-        (pages.state, pages.sending, pages.presets, pages.passcode) = (start, sending, presets, passcode)
-        let now = [sending == nil, presets == nil, passcode == nil]
+    private func show(_ start: StartState, _ sending: SendingState? = nil, _ presets: PresetsState? = nil) {
+        let before = [pages.sending != nil, pages.presets != nil, pages.state.wantsPasscode]
+        (pages.state, pages.sending, pages.presets) = (start, sending, presets)
+        let now = [sending != nil, presets != nil, start.wantsPasscode]
         let isOther = before != now
-        let isHidden = !start.isShown && !now.contains(false)
+        let isHidden = !start.isShown && !now.contains(true)
         guard isOther || cover.view.isHidden != isHidden else { return }
         cover.view.isHidden = isHidden
         // What is covered must not be read aloud.
@@ -134,6 +142,8 @@ final class ScreensController: UIViewController {
         isFinished = true
         copying?.cancel()
         links.finish()
+        link?.finish()
+        if let waking { NotificationCenter.default.removeObserver(waking) }
         UIApplication.shared.isIdleTimerDisabled = false
         // The page may still have a change to hand over, and does not hear that it is closed. It stays until that is done.
         let content = web.configuration.userContentController
@@ -206,8 +216,7 @@ final class ScreensController: UIViewController {
         case "awake": UIApplication.shared.isIdleTimerDisabled = message["on"] as? Bool ?? false
         case "choose": onChoose()
         case "pages": show(
-            .fromPage(message["start"]) ?? StartState(), .fromPage(message["sending"]), .fromPage(message["presets"]),
-            .fromPage(message["passcode"])
+            .fromPage(message["start"]) ?? StartState(), .fromPage(message["sending"]), .fromPage(message["presets"])
         )
         case "leave": onLeave()
         default: break

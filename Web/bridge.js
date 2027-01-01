@@ -121,7 +121,7 @@
      says, and its buttons do what somebody taps in the app. */
 
   const START_BUTTONS = {
-    continue: "proceed", switch: "switch-usb", offline: "go-offline", send: "open-sending",
+    continue: "proceed", offline: "go-offline", send: "open-sending",
   };
   /** The app calls this with what somebody tapped, and with which answer if it was one. */
   window.firewalkerStart = (action, at) => {
@@ -169,23 +169,6 @@
     } catch {
       return null;
     }
-  };
-
-  /** The form for the passcode. `null` if there is none, or not as the app knows it. What is typed is not told. */
-  const passcodeNow = () => {
-    const form = document.getElementById("sign-in");
-    const [text, problem] = form?.querySelectorAll(":scope > p") ?? [];
-    const button = form?.querySelector("button:not([type])");
-    if (!problem || !button || !form.querySelector("input")) return null;
-    return { text: text.textContent, problem: problem.textContent, isBusy: button.disabled };
-  };
-
-  /** The app calls this with the passcode that somebody typed. */
-  window.firewalkerPasscode = (typed) => {
-    if (!passcodeNow() || passcodeNow().isBusy) return;
-    const form = document.getElementById("sign-in");
-    form.querySelector("input").value = typed;
-    form.requestSubmit();
   };
 
   /** A question of the page, for the app to ask. */
@@ -256,6 +239,16 @@
     if (Object.hasOwn(targets, action) && (action === "answer" || !now.question)) targets[action]()?.click();
   };
 
+  /** The app calls this for what its own list of presets cannot do yet, as the Live page is still this page's. The page asks
+   *  about unsaved changes first. `name` is what the app listed there. */
+  window.firewalkerPlay = (action, at, name) => {
+    if (!presetsNow()) return;
+    if (action === "toStart") document.getElementById("to-start").click();
+    if (action === "menu") document.getElementById("open-menu").click();
+    // These are the page's own, and not in `window`.
+    if (action === "preset" && presets[at]?.name === name && !state.read_only) goTo(at);
+  };
+
   const followPages = () => {
     const get = (id) => document.getElementById(id);
     const start = get("start");
@@ -266,35 +259,27 @@
     let listed = "";
     let number = 0; // of the list that the app was told of last
 
-    let form = null; // for the passcode. It comes and goes.
-
     const tellPages = () => {
-      if (get("sign-in") !== form) {
-        form = get("sign-in");
-        if (form) changes.observe(form, all);
-      }
       // Whether to look at the offline changes. For a moment the page takes no answer.
       const asked = get("ask-sending")?.open ? get("ask-sending") : null;
       const startNow = {
         // A question or a list of the page's own comes before the app's start page, and so does the passcode.
         isShown: !isOffline && !start.hidden && !get("sign-in") && !dialogs.some((dialog) => dialog.open && dialog !== asked),
         question: asked && !asked.querySelector(":disabled") ? questionOf(asked) : null,
-        isPedalThere: start.dataset.usb === "ready",
-        usb: words("usb"), switchWords: words("switch-usb"), canSwitch: isReady("switch-usb"),
+        wantsPasscode: Boolean(get("sign-in")), usb: words("usb"),
         canContinue: isReady("proceed"), canGoOffline: isReady("go-offline"), offline: words("offline-shows"),
         sending: words("open-sending"), canSend: isReady("open-sending"),
-        version: words("version"), build: words("build"), uptime: words("uptime"), message: words("message"),
+        version: words("version"), message: words("message"),
       };
       const list = sendingNow();
       const listNow = JSON.stringify(list);
       if (listNow !== listed) number += 1;
       listed = listNow;
       const presets = presetsNow();
-      const passcode = passcodeNow();
-      const text = JSON.stringify([startNow, listNow, presets, passcode]);
+      const text = JSON.stringify([startNow, listNow, presets]);
       if (text === told) return;
       told = text;
-      tell({ type: "pages", start: startNow, sending: list && { number: number, ...list }, presets, passcode });
+      tell({ type: "pages", start: startNow, sending: list && { number: number, ...list }, presets });
     };
 
     /** The app calls this with what somebody tapped in the list, and the number of the list that they saw. If it is another

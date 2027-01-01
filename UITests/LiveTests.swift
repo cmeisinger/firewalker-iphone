@@ -720,3 +720,25 @@ extension LiveTests {
         XCTAssertFalse(unlock.exists)
     }
 }
+
+/// What the app tells the Pi itself, without a page.
+extension LiveTests {
+    @MainActor
+    func testLettingGoOfThePedal() async throws {
+        let address = try told("PI_WITH_PRESETS")
+        try await play("reset")
+        for _ in 0..<60 where try await ask(address, "/presets/0").0 != 200 { try await Task.sleep(for: .milliseconds(500)) }
+        open(address, forgetEdits: true)
+        let (disconnect, reconnect) = (app.buttons["Disconnect"], app.buttons["Reconnect"])
+        _ = try find(app.staticTexts["Connected to the HX Stomp XL."])
+        try tap(find(disconnect), until: reconnect, still: Self.onStart)
+        var now = try await state(address)
+        XCTAssertEqual(now["released"] as? Bool, true)
+        XCTAssertFalse(app.buttons["Continue"].isEnabled)
+        keepPicture("let-go")
+        try tap(reconnect, until: disconnect, still: Self.onStart)
+        now = try await state(address)
+        XCTAssertEqual(now["released"] as? Bool, false)
+        _ = try find(app.staticTexts["Connected to the HX Stomp XL."])
+    }
+}

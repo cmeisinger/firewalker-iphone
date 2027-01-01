@@ -3,10 +3,10 @@ import SwiftUI
 /// What the page behind the start page says. `followPages` in `Web/bridge.js` puts it together.
 struct StartState: Codable, Equatable {
     var isShown = false
-    var isPedalThere = false
+    /// The page has its form for the passcode in this place.
+    var wantsPasscode = false
+    /// What the page says without the Pi. After a change of the Wi-Fi, that is how to get back.
     var usb = ""
-    var switchWords = ""
-    var canSwitch = false
     var canContinue = false
     var canGoOffline = false
     var offline = ""
@@ -14,8 +14,6 @@ struct StartState: Codable, Equatable {
     var sending = ""
     var canSend = false
     var version = ""
-    var build = ""
-    var uptime = ""
     /// What the page says for a few seconds.
     var message = ""
     /// Whether to look at what was changed offline, once the pedal is there.
@@ -37,7 +35,7 @@ extension Decodable {
 final class PagesModel: ObservableObject {
     /// What the page's own start page can do. `firewalkerStart` in `Web/bridge.js` knows the same names.
     enum Action: String, CaseIterable {
-        case goOn = "continue", switchUSB = "switch", goOffline = "offline", send
+        case goOn = "continue", goOffline = "offline", send
     }
 
     @Published var state = StartState()
@@ -45,19 +43,20 @@ final class PagesModel: ObservableObject {
     @Published var sending: SendingState?
     /// The list of presets, while that page is open.
     @Published var presets: PresetsState?
-    /// While the Pi wants to have its passcode.
-    @Published var passcode: PasscodeState?
     let address: String
+    /// The app's own connection. `nil` with the offline copy.
+    let link: PiLink?
     let validity = Validity.inWords(Validity.end)
     var onAction: (Action) -> Void = { _ in }
     var onAnswer: (Int) -> Void = { _ in }
     /// With the number of the list, and the row and the answer in it.
     var onSending: (Int, SendingView.Action, String, Int) -> Void = { _, _, _, _ in }
     var onPresets: (PresetsView.Action, Int, String) -> Void = { _, _, _ in }
-    var onPasscode: (String) -> Void = { _ in }
+    /// Somebody gave the right passcode.
+    var onSignedIn: () -> Void = {}
     var onChoose: () -> Void = {}
 
-    init(address: String) { self.address = address }
+    init(address: String, link: PiLink? = nil) { (self.address, self.link) = (address, link) }
 }
 
 struct PagesView: View {
@@ -67,11 +66,17 @@ struct PagesView: View {
         if let sending = model.sending {
             SendingView(state: sending) { model.onSending(sending.number, $0, $1, $2) }
         } else if let presets = model.presets {
-            PresetsView(state: presets, onAction: model.onPresets)
-        } else if let passcode = model.passcode {
-            PasscodeView(state: passcode, address: model.address, onConnect: model.onPasscode, onChoose: model.onChoose)
-        } else {
-            StartView(model: model)
+            if let link = model.link {
+                LivePresetsView(link: link) { model.onPresets($0, $1, $2) }
+            } else {
+                PresetsView(state: presets, onAction: model.onPresets)
+            }
+        } else if let link = model.link {
+            if model.state.wantsPasscode {
+                PasscodeView(link: link, address: model.address, onSignedIn: model.onSignedIn, onChoose: model.onChoose)
+            } else {
+                StartView(model: model, link: link)
+            }
         }
     }
 }
@@ -79,6 +84,7 @@ struct PagesView: View {
 /// The start page: whether the pedal is there, and where to go from here.
 struct StartView: View {
     @ObservedObject var model: PagesModel
+    @ObservedObject var link: PiLink
     @Environment(\.dynamicTypeSize) private var textSize
     @State private var isAboutOpen = false
     private var state: StartState { model.state }
@@ -90,7 +96,7 @@ struct StartView: View {
                 if let validity = model.validity, validity.isUrgent { Text(validity.words).multilineTextAlignment(.center) }
                 if !state.sending.isEmpty { unsent }
                 pedal
-                big("Continue", isMain: true, isOn: state.canContinue) { model.onAction(.goOn) }
+                big("Continue", isMain: true, isOn: state.canContinue && link.isPedalThere) { model.onAction(.goOn) }
                 big("Offline", isMain: false, isOn: state.canGoOffline) { model.onAction(.goOffline) }
                 small(state.offline)
                 footer
@@ -137,15 +143,16 @@ struct StartView: View {
     private var pedal: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Circle().fill(state.isPedalThere ? .green : .orange).frame(width: 12, height: 12).accessibilityHidden(true)
-                Text(state.usb).frame(maxWidth: .infinity, alignment: .leading)
+                Circle().fill(link.isPedalThere ? .green : .orange).frame(width: 12, height: 12).accessibilityHidden(true)
+                Text(link.isOnline || state.usb.isEmpty ? PiLink.inWords(link.state, isOnline: link.isOnline) : state.usb)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
-            Button { model.onAction(.switchUSB) } label: {
-                Text(state.switchWords).frame(maxWidth: .infinity, minHeight: 36)
+            Button { link.setConnected(!link.isPedalThere) } label: {
+                Text(link.isPedalThere ? "Disconnect" : "Reconnect").frame(maxWidth: .infinity, minHeight: 36)
             }
             .buttonStyle(.bordered)
             .tint(.primary)
-            .disabled(!state.canSwitch)
+            .disabled(!link.isOnline || link.isLate)
         }
         .padding()
         .background(.quaternary, in: .rect(cornerRadius: 16))
@@ -154,16 +161,18 @@ struct StartView: View {
     private var footer: some View {
         VStack(spacing: 8) {
             if let validity = model.validity, !validity.isUrgent { small(validity.words) }
-            small("Version \(state.version) on the Pi, build \(state.build)")
-            small(state.uptime)
+            small("Version \(state.version) on the Pi, build \(link.build)")
+            if let uptime = link.uptime { small("System up for \(PiLink.lengthInWords(uptime))") }
             Button("Settings and privacy") { isAboutOpen = true }.font(.subheadline).frame(minHeight: 44)
         }
     }
 
     @ViewBuilder
     private var message: some View {
-        if !state.message.isEmpty {
-            Text(state.message).padding().background(.thickMaterial, in: .rect(cornerRadius: 12)).padding()
+        // First what somebody tapped here, and then what the page says.
+        let words = link.message.isEmpty ? state.message : link.message
+        if !words.isEmpty {
+            Text(words).padding().background(.thickMaterial, in: .rect(cornerRadius: 12)).padding()
         }
     }
 
