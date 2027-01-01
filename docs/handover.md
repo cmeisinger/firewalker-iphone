@@ -27,8 +27,8 @@ the offline copy, is done too. So is step 3, offline editing. Next is sync.
 | On a real iPhone, with a real Pi | It connected on December 31, 2026, after the owner typed the Pi's name. That Pi is not called `firewalker.local`, so the app did not find it by itself. The owner says that these work: snapshots, presets and blocks on the real pedal, coming back after a lock, the phone on its side, and the tuner with the sound back afterwards. Not tried: saving or deleting presets from the app, and a real iPad |
 | Step 2, the offline copy | The owner approved its [plan](#step-2-the-offline-copy) on December 31, 2026. Done. Tested on a simulated iPhone and iPad. On December 31, 2026, the owner's own presets, copied from the real Pi, opened on the iPhone without it, and matched |
 | Step 3, offline editing | The owner approved its [plan](#step-3-offline-editing) on December 31, 2026. Keeping changes is built on both sides, and tested together on a simulated iPhone and iPad. Adding blocks offline too. Firewalker has both on `main` since `9bb9208`, which the owner's Pi runs since December 31, 2026. Done: the owner built a preset in airplane mode on the real iPhone, closed the app, and found it again |
-| Steps 4 and 5, sync | Not started. Only the design below exists |
-| Changes in Firewalker's server | None in the app on the Pi, and none approved. The [test server](#a-pretend-pedal-for-sync) is merged in Firewalker's repository, and is not part of that app |
+| Steps 4 and 5, sync | A [plan](#the-plan-for-sync) for both sides is written, and **not approved yet**. No code |
+| Changes in Firewalker's server | Fingerprints for sync are approved, and wait in Firewalker's pull request 61. Nothing that writes presets is approved. The [test server](#a-pretend-pedal-for-sync) is merged in Firewalker's repository, and is not part of that app |
 | `main` | The default branch, with the app |
 | The owner's Mac | Apple silicon, macOS 27, Xcode 27.3 with its license accepted and an iOS 27.3 simulator. Git over SSH and `gh` work. Rust is there, and `tools/test.sh` runs. An iPhone 16e with iOS 27.2 is paired. Xcode has the owner's Apple ID, and the iPhone has Developer Mode on |
 
@@ -52,7 +52,7 @@ own. Screenshots and a recording are in the run's artifacts for 7 days. Open the
 
 ### What to do next
 
-1. Write a plan for [step 4](#sync), sync with the pretend pedal, and get the owner's yes to it before any code.
+1. Get the owner's yes to the [plan for sync](#the-plan-for-sync), before any code.
 2. Try the app on a real iPad.
 3. Run `./install.sh` again around January 7, 2027. Installing again on December 31 did not move that date: Xcode used the
    provisioning profile that it had. When it makes a new one is not known yet, so look at the date after installing.
@@ -280,6 +280,56 @@ that. The old version stays under **Earlier versions**. An id for each edit make
 Sync starts when the app is opened, as iOS does not reliably wake an app when the phone comes home. Stars, notes, kept
 blocks and set lists never touch the pedal, so they sync without a tap.
 
+### The plan for sync
+
+**Not approved yet.** Written on January 1, 2027 with Firewalker's session. What it says about the server comes from that
+session's reading of the code, and nothing of it was tried. All of it is for the pretend pedal, except the trial, which
+needs the owner's yes of its own.
+
+What the owner sees:
+
+1. Back at the Pi, the app lists the presets that were changed on the phone. Nothing is sent by itself. One tap sends them.
+2. Each one is stored and checked, or the list says why not. What was not stored stays on the phone.
+3. If a slot is not as it was when the phone copied it, the app asks: the phone's version, the pedal's, or both. "Both"
+   puts the phone's in a blank slot.
+4. Deleting a preset always gets a question of its own, with the preset's name.
+
+What keeps the presets safe:
+
+- The server reads the slot right before writing, and compares its fingerprint with the one that the edit began from. If
+  the edit has none, it asks.
+- It copies the old preset into a backup first, and reads the new one back. It compares the bytes, and every snapshot. If
+  in doubt, it puts the old bytes back and says so.
+- It changes only what differs in the slot's own bytes. What the phone cannot show stays as it was.
+- It waits while the pedal has unsaved changes, and during a backup, a restore, a track or a recording.
+- The phone forgets an edit only after the server's answer. Sending it again is harmless, as each has an id, and a slot
+  that already has what was sent counts as done.
+- What is not saved offline yet stays on the phone.
+
+| Part | Where | Lines, a guess |
+|---|---|---|
+| 1. Safe store: knobs, switches, tempo, names, snapshot names, and copies of a preset | Firewalker's server | 700 to 1000 |
+| 2. **Trial on the real pedal,** in a blank slot after a full backup. Does a pedal take changed bytes, and silently? | The owner's pedal | |
+| 3. The list, the button and the questions | Firewalker's page | 400 to 600 |
+| 4. A test for each row of the table above, and for a connection lost halfway, on a simulated iPhone and iPad | This app | 200 to 400 |
+| 5. New presets, and added, changed or removed blocks | Firewalker's server | 500 or more, and the least certain |
+
+- The trial comes early, as parts 1 and 3 are of little use if a real pedal refuses changed bytes.
+- Parts 1, 3 and 4 are released together. The app itself needs no change that is known now: it gives the page the edits
+  also when it is connected, and `keep` is fulfilled only once the file is written. Both were checked in the code.
+- **Without part 5, a preset with an added block stays on the phone,** such as the one that the owner built in airplane
+  mode. The server can only build those step by step, which plays them, so that needs a question first. It cannot give
+  them assignments or snapshots yet.
+- The first version also refuses, each with its reason: changed assignments and footswitches, knobs that snapshots move,
+  switches in a snapshot that never played, moved blocks, split paths, and damaged presets.
+
+For the owner to decide, with what both sessions recommend:
+
+1. Does one tap send everything? Yes.
+2. If a changed preset is the one that is playing, it has to be loaded again, which can be heard. Ask first.
+3. Is a first version without added blocks worth a release? Wait for part 5 if the trial goes well, as adding blocks is
+   what the owner does offline.
+
 ### What the server would need
 
 None of this is approved. Agree on each with the owner first, and then with Firewalker's own session.
@@ -294,7 +344,8 @@ None of this is approved. Agree on each with the owner first, and then with Fire
 
 ### A pretend pedal for sync
 
-**Part A is built. B and C are proposed, not approved.** The owner approved A in Firewalker's own session on December 31,
+**Part A is built. B is approved, and waits in Firewalker's pull request 62. C is part of the [plan for
+sync](#the-plan-for-sync), and not approved.** The owner approved A in Firewalker's own session on December 31,
 2026, and it is in Firewalker's `main` since `4f4d9cd`. That session made this plan by reading `e771e1b`, and the main
 claims were checked against the code from here.
 
@@ -330,16 +381,9 @@ real driver code runs against it, with import and export, sample presets that ar
   or where a real one keeps the knobs that snapshots move. Before C goes on the Pi, try it on the real pedal: in a blank
   slot, after a full backup, and with the owner's yes for that run.
 
-For the owner to decide, when that work starts. Both sessions recommend yes to each:
-
-1. Build the safe store before any sync from the phone?
-2. If the slot changed since the phone copied it, always refuse and ask?
-3. Keep the ids of sent edits across a restart of the server?
-
 ## Open points
 
 - Can stored bytes be changed on a real pedal without a sound? Nobody knows yet.
-- Is one tap to sync right for the owner?
 - Should the app find a Pi with another name by itself? The server would have to announce itself in the network, which is a
   change there. Until then its name has to be typed once, and the app keeps it.
 - If the app's 7 days end away from the Mac, it cannot be opened until it is installed again. A paid Apple membership would
