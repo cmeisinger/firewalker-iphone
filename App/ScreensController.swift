@@ -7,6 +7,7 @@ final class ScreensController: UIViewController {
     private let address: PiAddress
     private let copy: OfflineCopy?
     private let edits: OfflineEdits
+    private var isFinished = false
     private let screens: Screens
     private var links: LiveLinks!
     private var web: WKWebView!
@@ -69,6 +70,7 @@ final class ScreensController: UIViewController {
 
     /// Let go of the Pi.
     func finish() {
+        isFinished = true
         copying?.cancel()
         links.finish()
         UIApplication.shared.isIdleTimerDisabled = false
@@ -131,6 +133,8 @@ final class ScreensController: UIViewController {
     }
 
     fileprivate func hear(_ message: [String: Any]) {
+        // Until the page has handed over its last change, it is still there, and may ask for a link or to keep the screen on.
+        guard !isFinished else { return }
         let id = message["id"] as? Int ?? 0
         switch message["type"] as? String {
         case "start": links.closeAll()
