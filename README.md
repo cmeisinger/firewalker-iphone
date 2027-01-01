@@ -134,6 +134,7 @@ Plan ahead before a gig: once the 7 days are over, only the Mac can bring the ap
 | The script opens Xcode every time | Choosing a Team did not help. Run `TEAM=ABCDE12345 ./install.sh`, with the 10 letters and numbers of your own team |
 | Xcode says that the app identifier is not available | Somebody else's Apple ID has registered it. Under **Signing & Capabilities**, change **Bundle Identifier** to one of your own, such as `com.example.my-firewalker`, and run the script again |
 | One of several devices fails | The script stops at the first problem, so later devices get nothing. Unplug that device, and run it again |
+| You do not have the passcode, or it is the wrong Pi | Tap **Go back** under the passcode. There you can type another address, or open the offline copy |
 | "Untrusted Developer" | See [the first time you open it](#the-first-time-you-open-it). The phone has to be online |
 | The app does not open any more | The 7 days are over. Run `./install.sh` again |
 | "Your Pi does not answer" | Check that the Pi is on, and that the phone is on the same Wi-Fi. In the phone's Settings, under **Apps, Firewalker**, **Local Network** has to be on. Open the same address in Safari: if that works, type it into the app |

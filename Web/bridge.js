@@ -112,22 +112,42 @@
     });
   }
 
-  /* On the start page: which Pi this is, and a way to choose another. */
+  /* On the start page: which Pi this is, and a way to choose another. It is above the rest, as a small phone does not
+     show the page's end. So is what cannot wait. */
 
   document.addEventListener("DOMContentLoaded", () => {
     const start = document.getElementById("start");
-    const choose = document.createElement("button");
-    Object.assign(choose, { id: "choose-pi", type: "button", textContent: `${address} · Change` });
-    choose.style.cssText = "min-height: 44px; padding: 0 16px; background: none; color: var(--muted); font-size: 15px";
-    choose.setAttribute("aria-label", `Connected to ${address}. Change`);
-    choose.onclick = () => tell({ type: "choose" });
-    start.append(choose);
+    const wayOut = (id, text, label) => {
+      const button = document.createElement("button");
+      Object.assign(button, { id, type: "button", textContent: text, ariaLabel: label });
+      button.style.cssText = "min-height: 44px; padding: 0 16px; background: none; color: var(--muted); font-size: 15px";
+      button.onclick = () => tell({ type: "choose" });
+      return button;
+    };
+    const usb = start.querySelector(".usb");
+    const add = (node, isFirst) => (isFirst && usb ? usb.before(node) : start.append(node));
+    add(wayOut("choose-pi", `${address} · Change`, `Connected to ${address}. Change`), true);
     for (const note of notes) {
       const line = document.createElement("p");
       Object.assign(line, { className: "build", textContent: note });
       if (isUrgent) line.style.color = "var(--text)";
-      start.append(line);
+      add(line, isUrgent);
     }
+    const small = new CSSStyleSheet();
+    small.replaceSync(`@media (max-height: 700px) {
+      .start > img { width: 96px; height: 96px; }
+      .start .usb { margin-top: 8px; }
+    }`);
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, small];
+
+    // Without the passcode there is no start page. Somebody at the wrong Pi, or without the code, has to get out too.
+    const letOut = () => {
+      const form = document.getElementById("sign-in");
+      if (!form || document.getElementById("leave-sign-in")) return;
+      form.append(wayOut("leave-sign-in", `${address} · Go back`, `This is ${address}. Go back`));
+    };
+    new MutationObserver(letOut).observe(document.body, { childList: true });
+    letOut();
     // The Wi-Fi page shows the address of the page, which here is not the Pi's.
     const own = document.getElementById("own-address");
     const correct = () => { if (own.textContent === location.origin) own.textContent = address; };

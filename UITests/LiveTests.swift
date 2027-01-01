@@ -113,6 +113,10 @@ final class LiveTests: XCTestCase {
         let (address, passcode) = (try told("PI_WITH_PASSCODE"), try told("PASSCODE"))
         open(address)
         let field = try find(app.textFields["Passcode"])
+        // Somebody without the passcode is not stuck there.
+        keepPicture("passcode-way-out")
+        try tap(app.buttons["This is \(address). Go back"], until: app.staticTexts["Type the address you open Firewalker at."])
+        try tap(app.buttons["Connect"], until: field)
         field.tap()
         field.typeText(passcode)
         keepPicture("passcode")
@@ -136,7 +140,21 @@ final class LiveTests: XCTestCase {
         // On a busy computer the first answers can take longer than the app waits for one. It asks again.
         let change = try find(app.buttons["Connected to \(try told("PI")). Change"])
         _ = try find(app.staticTexts["Simulated pedal. No USB needed."])
+        XCTAssertLessThan(settled(change).frame.maxY, app.frame.maxY, "it shows without scrolling")
+        keepPicture("start-page")
         try tap(change, until: app.staticTexts["Type the address you open Firewalker at."])
+    }
+
+    /// With the largest letters, the buttons still show without scrolling.
+    func testVeryLargeText() throws {
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        open("127.0.0.1:9")
+        let connect = try find(app.buttons["Connect"])
+        XCTAssertLessThan(settled(connect).frame.maxY, app.frame.maxY)
+        let place = connect.frame
+        _ = try find(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Your Pi does not answer'")).firstMatch)
+        XCTAssertEqual(connect.frame, place)
+        keepPicture("very-large-text")
     }
 
     /// Have the server make a backup, as the Pi does by itself each day.
