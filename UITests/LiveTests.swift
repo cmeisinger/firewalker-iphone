@@ -40,6 +40,8 @@ final class LiveTests: XCTestCase {
         }
     }
 
+    /// On the main actor, as an async test runs elsewhere otherwise, and the app may only be used from there.
+    @MainActor
     func testPlayingLive() async throws {
         let address = try told("PI")
         open(address)
@@ -97,7 +99,8 @@ final class LiveTests: XCTestCase {
         field.press(forDuration: 1.2)
         find(app.menuItems["Select All"]).tap()
         field.typeText(try told("PI") + "\n")
-        find(app.buttons["Connected to \(try told("PI")). Change"]).tap()
+        // On a busy computer the first answers can take longer than the app waits for one. It asks again.
+        find(app.buttons["Connected to \(try told("PI")). Change"], 90).tap()
         _ = find(app.staticTexts["Type the address you open Firewalker at."])
     }
 }

@@ -37,6 +37,15 @@ found = [(system, phone["udid"]) for system, phones in json.load(sys.stdin)["dev
 found.sort(key=lambda each: [int(n) for n in each[0].split("iOS-")[1].split("-")])
 print(found[-1][1])')}
 rm -rf "$work/result.xcresult"
+# A phone that is still starting is slow, and the first test would pay for that.
+xcrun simctl bootstatus "$phone" -b >/dev/null
+passed=0
 TEST_RUNNER_PI=127.0.0.1:8191 TEST_RUNNER_PI_WITH_PASSCODE="$ip:8192" TEST_RUNNER_PASSCODE="$passcode" \
     xcodebuild test -project Firewalker.xcodeproj -scheme Firewalker -destination "id=$phone" \
-    -derivedDataPath "$work/derived" -resultBundlePath "$work/result.xcresult" -quiet
+    -derivedDataPath "$work/derived" -resultBundlePath "$work/result.xcresult" -quiet || passed=$?
+if [ $passed -ne 0 ]; then
+    # Xcode only names the tests that failed. This says why.
+    xcrun xcresulttool get test-results summary --path "$work/result.xcresult" | grep -E '"(failureText|testName)"' || true
+    cat "$work/open.log" "$work/passcode.log" | sed 's/^Passcode for phones: .*/Passcode for phones: (left out)/'
+fi
+exit $passed
