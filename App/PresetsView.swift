@@ -20,18 +20,6 @@ struct PresetsState: Codable, Equatable {
         var canStar: Bool
     }
 
-    /// A question of the page before it moves or deletes.
-    struct Question: Codable, Equatable {
-        struct Answer: Codable, Equatable {
-            var words: String
-            var isDangerous: Bool
-        }
-
-        var title: String
-        var text: String
-        var answers: [Answer]
-    }
-
     var mode: Mode
     var banks: [[Preset]]
     /// What to tap next, and how a move went.
@@ -46,6 +34,7 @@ struct PresetsState: Codable, Equatable {
     var unused: String
     /// What the bar at the bottom says while the page is offline.
     var offline: String
+    /// Before it moves or deletes.
     var question: Question?
 }
 
@@ -89,16 +78,7 @@ struct PresetsView: View {
         .environment(\.colorScheme, .dark)
         .onAppear { find = state.find }
         .onChange(of: find) { _, words in if words != state.find { onAction(.find, 0, words) } }
-        .alert(
-            state.question?.title ?? "", isPresented: .constant(state.question != nil), presenting: state.question
-        ) { question in
-            ForEach(Array(question.answers.enumerated()), id: \.offset) { at, answer in
-                // The first is the way back, on the page too.
-                Button(answer.words, role: at == 0 ? .cancel : answer.isDangerous ? .destructive : nil) {
-                    onAction(.answer, at, question.title)
-                }
-            }
-        } message: { Text($0.text) }
+        .asking(state.question) { onAction(.answer, $0, state.question?.title ?? "") }
     }
 
     private var header: some View {

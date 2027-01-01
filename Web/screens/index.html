@@ -30,12 +30,12 @@
       <p id="usb" role="status">Connecting to the server…</p>
       <button id="switch-usb" type="button" disabled>Reconnect</button>
     </div>
+    <button id="open-sending" class="offline" type="button" hidden>Send changes to the pedal…</button>
     <div class="ways">
       <button id="proceed" type="button" disabled>Continue</button>
       <button id="go-offline" class="offline" type="button" disabled>Offline</button>
     </div>
     <p id="offline-shows" class="build">Offline shows placeholder presets, to look around without the pedal.</p>
-    <button id="open-sending" class="offline" type="button" hidden>Send changes to the pedal…</button>
   </section>
 
   <main id="app" hidden>
@@ -988,6 +988,15 @@
     <p id="sending-text" role="status"></p>
     <div id="sending-list" class="list"></div>
     <button id="send-edits" class="go" type="button">Send</button>
+  </dialog>
+
+  <dialog id="ask-sending" class="ask" aria-labelledby="ask-sending-title">
+    <h2 id="ask-sending-title"></h2>
+    <p>Look at the list first. Nothing is sent until you tap Send.</p>
+    <div class="pair">
+      <button id="send-later" type="button">Not now</button>
+      <button id="review-edits" class="go" type="button">Review and send</button>
+    </div>
   </dialog>
 
   <dialog id="credits" class="sheet credits" aria-labelledby="credits-title">

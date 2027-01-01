@@ -123,8 +123,9 @@
   const START_BUTTONS = {
     continue: "proceed", switch: "switch-usb", offline: "go-offline", send: "open-sending",
   };
-  /** The app calls this with what somebody tapped. */
-  window.firewalkerStart = (action) => {
+  /** The app calls this with what somebody tapped, and with which answer if it was one. */
+  window.firewalkerStart = (action, at) => {
+    if (action === "answer") document.querySelectorAll("#ask-sending[open] button")[at]?.click();
     if (Object.hasOwn(START_BUTTONS, action)) document.getElementById(START_BUTTONS[action])?.click();
   };
 
@@ -170,6 +171,14 @@
     }
   };
 
+  /** A question of the page, for the app to ask. */
+  const questionOf = (dialog) => ({
+    title: dialog.querySelector("h2").textContent, text: dialog.querySelector("p").textContent,
+    answers: [...dialog.querySelectorAll("button:not([hidden])")].map((button) => ({
+      words: button.textContent, isDangerous: button.matches(".danger"),
+    })),
+  });
+
   /** The questions that the app asks for the page's list of presets. */
   const PRESET_QUESTIONS = ["delete", "move"];
 
@@ -192,12 +201,7 @@
       };
     };
     try {
-      const question = open[0] && {
-        title: open[0].querySelector("h2").textContent, text: open[0].querySelector("p").textContent,
-        answers: [...open[0].querySelectorAll("button:not([hidden])")].map((button) => ({
-          words: button.textContent, isDangerous: button.matches(".danger"),
-        })),
-      };
+      const question = open[0] && questionOf(open[0]);
       return {
         mode: !get("deleting").hidden ? "delete" : !get("moving-preset").hidden ? "move" : "play",
         banks: [...get("preset-list").children].map((bank) => [...bank.children].map(preset)),
@@ -246,9 +250,12 @@
     let number = 0; // of the list that the app was told of last
 
     const tellPages = () => {
+      // Whether to look at the offline changes. For a moment the page takes no answer.
+      const asked = get("ask-sending")?.open ? get("ask-sending") : null;
       const startNow = {
         // A question or a list of the page's own comes before the app's start page, and so does the passcode.
-        isShown: !isOffline && !start.hidden && !get("sign-in") && !dialogs.some((dialog) => dialog.open),
+        isShown: !isOffline && !start.hidden && !get("sign-in") && !dialogs.some((dialog) => dialog.open && dialog !== asked),
+        question: asked && !asked.querySelector(":disabled") ? questionOf(asked) : null,
         isPedalThere: start.dataset.usb === "ready",
         usb: words("usb"), switchWords: words("switch-usb"), canSwitch: isReady("switch-usb"),
         canContinue: isReady("proceed"), canGoOffline: isReady("go-offline"), offline: words("offline-shows"),
@@ -283,9 +290,9 @@
 
     const changes = new MutationObserver(tellPages);
     const all = { attributes: true, childList: true, characterData: true, subtree: true };
-    for (const id of ["start", "message", "sending", "presets", "offline", ...PRESET_QUESTIONS]) if (get(id)) changes.observe(get(id), all);
+    for (const id of ["start", "message", "sending", "presets", "offline", "ask-sending", ...PRESET_QUESTIONS]) if (get(id)) changes.observe(get(id), all);
     for (const dialog of dialogs) {
-      if (!["sending", ...PRESET_QUESTIONS].includes(dialog.id)) changes.observe(dialog, { attributeFilter: ["open"] });
+      if (!["sending", "ask-sending", ...PRESET_QUESTIONS].includes(dialog.id)) changes.observe(dialog, { attributeFilter: ["open"] });
     }
     for (const id of ["app", "menu"]) if (get(id)) changes.observe(get(id), { attributeFilter: ["hidden"] });
     changes.observe(document.body, { childList: true });

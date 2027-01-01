@@ -124,6 +124,7 @@ final class PartsTests: XCTestCase {
         for action in PagesModel.Action.allCases { XCTAssert(bridge.contains("\(action.rawValue): \""), action.rawValue) }
         for action in SendingView.Action.allCases { XCTAssert(bridge.contains("\(action.rawValue): () =>"), action.rawValue) }
         for action in PresetsView.Action.allCases { XCTAssert(bridge.contains("\(action.rawValue): () =>"), action.rawValue) }
+        XCTAssert(bridge.contains(#"action === "answer""#))
         let row = SendingState.Row(id: "1", title: "", what: "", isTicked: true, canTick: true, isSent: false, parts: [])
         let list = SendingState(number: 1, text: "", rows: [row], sendWords: "", canSend: true, canClose: true)
         func asSent(_ value: some Encodable) throws -> [String: Any] {
