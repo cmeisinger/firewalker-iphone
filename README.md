@@ -90,6 +90,10 @@ opened, click **Firewalker** at the top left, then **Signing & Capabilities**, a
 
 On the start page, tap **Continue** to play. The line with the Pi's address and **Change** lets you choose another Pi.
 
+To keep others who hold your phone away from the pedal, tap **Settings and privacy** on the start page, and switch on
+**Ask for Face ID**. The app then asks before it opens, and after 5 minutes in another app. On a device without Face ID it
+asks for Touch ID or the passcode.
+
 ## Away from the Pi
 
 Each time the app connects, it brings its copy up to date in the background. Give it a minute the first time. After
@@ -177,6 +181,7 @@ so they always fit the version that runs there. Everything they ask for goes thr
 | `App/LiveLinks.swift` | Holds the live links to the Pi, for the pedal and the tuner |
 | `App/StartView.swift`, `App/SendingView.swift`, `App/PresetsView.swift`, `App/PasscodeView.swift` | The start page, the list of offline changes, the list of presets and the passcode, drawn by the app over the page's own |
 | `App/NoticeView.swift`, `App/AboutView.swift` | What to take care of, before the first connection, and the page with privacy and licenses |
+| `App/Lock.swift` | Asks for Face ID before the app opens, if that is switched on |
 | `App/Keys.swift` | Keeps the key that the Pi gives for its passcode, in the keychain |
 | `App/Validity.swift` | Reads until when iOS opens this copy of the app |
 | `App/PRIVACY.txt`, `NOTICE.txt`, `LICENSE.txt` | Copies of the files in the main folder, which the app shows. A test compares them |

@@ -158,8 +158,8 @@ final class LiveTests: XCTestCase {
         _ = try find(app.staticTexts["Simulated pedal. No USB needed."])
         XCTAssertLessThan(settled(change, for: Self.onStart).frame.maxY, app.frame.maxY, "it shows without scrolling")
         keepPicture("start-page")
-        let about = app.navigationBars["About Firewalker"]
-        try tap(find(app.buttons["About this app"]), until: about, still: Self.onStart)
+        let about = app.navigationBars["Settings and privacy"]
+        try tap(find(app.buttons["Settings and privacy"]), until: about, still: Self.onStart)
         keepPicture("about")
         try tap(find(app.buttons["Privacy"]), until: words("BEGINSWITH 'The maker of this app gets nothing from it'"))
         keepPicture("privacy")
@@ -693,5 +693,30 @@ extension LiveTests {
 
         try tap(find(row("01D More Drive")), until: app.buttons["Next preset"])
         XCTAssertFalse(app.buttons["Move…"].exists)
+    }
+}
+
+/// The lock that somebody can switch on. What iOS would answer is made up, as no test can show it a face.
+extension LiveTests {
+    func testTheLock() throws {
+        app.launchEnvironment["FIREWALKER_LOCK"] = "refuse"
+        defer { app.launchEnvironment["FIREWALKER_LOCK"] = nil }
+        open(try told("PI"), forgetEdits: true)
+        let unlock = try find(app.buttons["Unlock"])
+        keepPicture("locked")
+        settled(unlock).tap()
+        XCTAssertFalse(app.buttons["Continue"].waitForExistence(timeout: 5), "it opened without the owner")
+        XCTAssert(unlock.exists)
+        app.terminate()
+
+        app.launchEnvironment["FIREWALKER_LOCK"] = "allow"
+        open(try told("PI"))
+        _ = try find(app.staticTexts["Simulated pedal. No USB needed."])
+        XCTAssertFalse(unlock.exists)
+        // Somebody who comes right back is not asked.
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        _ = try find(app.buttons["Continue"])
+        XCTAssertFalse(unlock.exists)
     }
 }

@@ -142,4 +142,12 @@ final class PartsTests: XCTestCase {
         XCTAssertNil(StartState.fromPage(["isShown": true]))
         XCTAssertNil(SendingState.fromPage(NSNull()))
     }
+
+    func testWhenTheLockIsDue() {
+        let now = Date()
+        XCTAssertTrue(Lock.isDue(left: nil, now: now))
+        XCTAssertFalse(Lock.isDue(left: now.addingTimeInterval(-Lock.patience + 1), now: now))
+        XCTAssertTrue(Lock.isDue(left: now.addingTimeInterval(-Lock.patience - 1), now: now))
+        XCTAssertTrue(Lock.isDue(left: now.addingTimeInterval(60), now: now), "the clock was set back")
+    }
 }
