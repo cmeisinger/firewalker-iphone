@@ -72,7 +72,11 @@ final class ScreensController: UIViewController {
         copying?.cancel()
         links.finish()
         UIApplication.shared.isIdleTimerDisabled = false
-        web.configuration.userContentController.removeAllScriptMessageHandlers()
+        // The page may still have a change to hand over, and does not hear that it is closed. It stays until that is done.
+        let content = web.configuration.userContentController
+        web.evaluateJavaScript("dispatchEvent(new Event('pagehide')); null") { [web] _, _ in
+            withExtendedLifetime(web) { content.removeAllScriptMessageHandlers() }
+        }
     }
 
     override var preferredStatusBarStyle: UIStatusBarStyle {

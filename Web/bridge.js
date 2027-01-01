@@ -106,11 +106,10 @@
       ready.observe(goOffline, { attributes: true, attributeFilter: ["disabled"] });
       go();
     });
+    // The page's own work comes first, as it hands over the last change then.
     document.addEventListener("click", (event) => {
-      if (!event.target.closest?.("#leave-offline, #to-start")) return;
-      event.stopPropagation();
-      tell({ type: "leave" });
-    }, true);
+      if (event.target.closest?.("#leave-offline, #to-start")) tell({ type: "leave" });
+    });
   }
 
   /* On the start page: which Pi this is, and a way to choose another. */
