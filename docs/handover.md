@@ -175,7 +175,7 @@ Each step ends with something that can be used on the phone.
    presets.
 3. **Offline editing.** Edits survive closing the app. Done when a new preset can be built from nothing in airplane mode.
 4. **Sync with the pretend pedal.** Each row of the table [below](#sync) has a test, and so has a connection lost halfway.
-   This needs server work first: the pretend pedal can neither export nor import presets.
+   This needs the [test server](#a-pretend-pedal-for-sync) first, as `--simulate` can neither export nor import presets.
 5. **Sync with the real pedal.** First only into blank slots, after a full backup and with the owner's go-ahead. Then real
    presets.
 
@@ -227,8 +227,41 @@ None of this is approved. Agree on each with the owner first, and then with Fire
    presets that are on the pedal already, change the stored bytes instead of building step by step. New presets still have
    to be built, and `building.rs` lacks snapshots and assignments. The check after writing has to cover the knob values of
    every snapshot.
-5. **A pretend pedal that can export and import presets.** With `--simulate`, `/presets/{index}` gives 409, `/setlist`
-   gives a `problem`, and import is refused. Step 4 of the plan cannot be tested without this.
+
+### A pretend pedal for sync
+
+**Proposed, not approved, and nothing of it is built.** Firewalker's own session made this plan on December 31, 2026, by
+reading `e771e1b`. The main claims were checked against the code from here. The owner gives the go-ahead for each part in
+Firewalker's own session.
+
+With `--simulate`, `/presets/{index}` gives 409, `/setlist` gives a `problem`, and import is refused. Leave that as it is.
+Firewalker's tests have a better one in `tests/fake/mod.rs`: a pretend HX Stomp XL at the end of a pretend USB cable. The
+real driver code runs against it, with import and export, sample presets that are public already, and the practice set in
+`sample-data` in place of Line 6's files. Only Rust tests can start and steer it so far.
+
+| Part, in `firewalker` | What it adds | Lines, a guess | When |
+|---|---|---|---|
+| A. Test server | A separate program that serves the pretend XL on 127.0.0.1 | 200 to 300 | When step 2 starts |
+| B. Controls | Scenes such as a slot changed on the pedal, no blank slot, a pulled cable, a phone cut off, a restart | 250 to 400 | When sync work starts |
+| C. Safe store | Point 4 above | 500 to 800 | After A and B, and before the phone syncs |
+
+- A and B must never be in the app that runs on the Pi. C is the only part that changes that app, and needs its own plan.
+- Do not build the phone's sync on today's import. It has no base and no id, so the work would be lost.
+- `tools/test.sh` builds the server from the commit in `Web/screens/from.json`. The screens have to move to a commit with
+  the test server before the app's tests can use it.
+- C can share much of `src/pedal/restoring.rs`. Its stricter check needs new work: `elsewhere` in `src/edits.rs` compares
+  other snapshots, but skips those that never played and, for knobs, the one that played when the preset was saved.
+- C should answer with the fingerprint of what it read back, not of what was sent, as a real pedal may rewrite parts.
+- The pretend XL cannot prove that a write is silent, what a real pedal does with edited presets or values out of range,
+  or where a real one keeps the knobs that snapshots move. Before C goes on the Pi, try it on the real pedal: in a blank
+  slot, after a full backup, and with the owner's yes for that run.
+
+For the owner to decide, when the work starts. Both sessions recommend yes to each:
+
+1. Use the pretend XL as a separate test server, and leave `--simulate` alone?
+2. Build the safe store before any sync from the phone?
+3. If the slot changed since the phone copied it, always refuse and ask?
+4. Keep the ids of sent edits across a restart of the server?
 
 ## Open points
 
