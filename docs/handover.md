@@ -102,8 +102,8 @@ The README has the [list of files](../README.md#how-it-fits-together). What is n
   matches. Native requests send none, so everything goes through Swift: `bridge.js` replaces `WebSocket` with a link that
   `LiveLinks.swift` holds.
 - **Other work of `bridge.js`.** It turns `Blob` bodies of `fetch` into bytes, keeps the screen on through the idle timer,
-  puts a button with the Pi's address near the top of the start page, and corrects the address that the page shows as its
-  own. An urgent note about the 7 days is up there too, as a small iPhone does not show the page's end. Under the form for
+  tells the app what its own start page and sending list have to show, and corrects the address that the page shows as its
+  own. An urgent note about the 7 days is near the top there, as a small iPhone does not show the page's end. Under the form for
   the passcode it puts **Go back**, as nobody without the code could leave that page otherwise.
 - **Passcode.** The app sends `POST /passcode` with the code as plain text. It takes the key from `Set-Cookie`, keeps it in
   the keychain for that address only, and sends it as a `Cookie` header, also with the live link.
@@ -433,6 +433,16 @@ Done so far, for any release:
 - **An About page,** from the search and from the start page, with privacy, notices, license and a way to ask. What it shows
   are copies of `PRIVACY.md`, `NOTICE` and `LICENSE` in `App/`, and a unit test compares them.
 - **`PrivacyInfo.xcprivacy`** says that nothing is collected, and why `UserDefaults` is used. Keep it and `PRIVACY.md` true.
+
+Done of the parts below: 3, except that the search and the passcode are still pages of their own, and 4.
+
+- `ScreensController` lays `PagesView` over the web page while one of the app's own pages is on. `followPages` in `bridge.js`
+  reads the web page's elements by their ids, and presses its buttons. Firewalker's session keeps those ids as they are, and
+  says so before one changes.
+- **What the app does not know stays the web page's.** A dialog, the passcode, or a list with a part that `rowNow` does not
+  know shows as before.
+- A tap in the sending list goes along with the number of the list that was on screen. If the web page has another one by then,
+  nothing happens, so an answer cannot reach another question.
 
 Two of Apple's [review guidelines](https://developer.apple.com/app-store/review/guidelines/), as read that day, shape it. 4.2
 wants more than a repackaged website. 2.5.2 forbids to load code that changes what the app does, and today the app loads its

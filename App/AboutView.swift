@@ -2,14 +2,6 @@ import SwiftUI
 
 /// What the app is, what to take care of, and its privacy, license and contact. It also shows without a Pi.
 struct AboutView: View {
-    /// To show it from a page that is not SwiftUI's.
-    @MainActor
-    static func controller() -> UIViewController {
-        let controller = UIHostingController(rootView: AboutView())
-        controller.overrideUserInterfaceStyle = .dark
-        return controller
-    }
-
     /// The texts are copies of the files with these names in the project's own folder. A test compares them.
     enum Text: String, CaseIterable {
         case privacy = "PRIVACY", notice = "NOTICE", license = "LICENSE"

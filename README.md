@@ -175,12 +175,13 @@ so they always fit the version that runs there. Everything they ask for goes thr
 | `App/OfflineCopy.swift` | Makes and keeps the copy for when the Pi is not there |
 | `App/OfflineEdits.swift` | Keeps the presets that are changed offline |
 | `App/LiveLinks.swift` | Holds the live links to the Pi, for the pedal and the tuner |
+| `App/StartView.swift`, `App/SendingView.swift` | The start page and the list of offline changes, drawn by the app over the page's own |
 | `App/NoticeView.swift`, `App/AboutView.swift` | What to take care of, before the first connection, and the page with privacy and licenses |
 | `App/Keys.swift` | Keeps the key that the Pi gives for its passcode, in the keychain |
 | `App/Validity.swift` | Reads until when iOS opens this copy of the app |
 | `App/PRIVACY.txt`, `NOTICE.txt`, `LICENSE.txt` | Copies of the files in the main folder, which the app shows. A test compares them |
 | `App/PrivacyInfo.xcprivacy` | Tells Apple what the app keeps and why |
-| `Web/bridge.js` | Gives the screens what they need from the app: the live link, keeping the screen on, choosing another Pi |
+| `Web/bridge.js` | Gives the screens what they need from the app: the live link, keeping the screen on, and the app's own pages |
 | `Web/screens/` | A copy of Firewalker's screens, for when the Pi cannot give its own. `from.json` names the commit |
 
 [Where the app stands](docs/handover.md) explains the decisions behind this, and what the Pi's server does.
