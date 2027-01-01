@@ -23,11 +23,35 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     private func start() {
         window?.makeKeyAndVisible()
         if window?.rootViewController == nil { window?.rootViewController = RootController() }
+        window?.accessibilityElementsHidden = false
         window?.rootViewController?.setNeedsStatusBarAppearanceUpdate()
     }
 
     private func lock(_ scene: UIWindowScene) {
+        // What lies below must not be read aloud either.
+        window?.accessibilityElementsHidden = true
         lock.show(in: scene) { [weak self] in self?.start() }
+    }
+
+    /// iOS shows a picture of the app in the list of open apps, and for a moment when somebody comes back.
+    private var cover: UIWindow?
+
+    func sceneWillResignActive(_ scene: UIScene) {
+        guard let scene = scene as? UIWindowScene, Lock.isOn, !lock.isShown, cover == nil else { return }
+        let cover = UIWindow(windowScene: scene)
+        cover.windowLevel = .alert + 1
+        cover.overrideUserInterfaceStyle = .dark
+        cover.rootViewController = DarkController(rootView: CoverView())
+        cover.isHidden = false
+        cover.layoutIfNeeded()
+        self.cover = cover
+    }
+
+    private func uncover() {
+        cover?.isHidden = true
+        cover?.windowScene = nil
+        cover = nil
+        window?.rootViewController?.setNeedsStatusBarAppearanceUpdate()
     }
 
     func sceneDidEnterBackground(_: UIScene) {
@@ -43,6 +67,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     /// iOS can only ask now. Its own question makes the app inactive for a moment, and that must not ask again and again.
     func sceneDidBecomeActive(_: UIScene) {
+        uncover() // the lock is there already, if it is due
         guard lock.isShown, !hasAsked else { return }
         hasAsked = true
         lock.ask { [weak self] in self?.start() }
@@ -83,7 +108,48 @@ final class RootController: UIViewController {
         show(ConnectController(connecting))
     }
 
+    /// Changes that were made offline are for one pedal. At another address, somebody has to say whether it is the same.
+    private func settle(for address: PiAddress, then goOn: @escaping () -> Void) {
+        let (edits, copied) = (OfflineEdits(), OfflineCopy().flatMap { PiAddress($0.about.address.absoluteString) })
+        let isDamaged = edits.putDamagedAside()
+        let proceed = { [weak self] (isSame: Bool) in
+            do {
+                try edits.open(for: address, copied: copied, isSame: isSame)
+            } catch {
+                self?.say("Your offline changes cannot be opened", "They are still on this device. Close the app and open it again.") {
+                    self?.connect(byHand: true)
+                }
+                return
+            }
+            guard isDamaged else { return goOn() }
+            self?.say("Some offline changes are damaged", "They cannot be read, so they do not show. Under Settings and privacy, "
+                + "on the page that looks for your Pi, you may find an earlier version.", then: goOn)
+        }
+        guard let other = edits.another(than: address, copied: copied) else { return proceed(false) }
+        let changes = edits.count == 1 ? "1 preset" : "\(edits.count) presets"
+        let question = UIAlertController(
+            title: "Is this the same pedal?",
+            message: "You changed \(changes) offline, from \(other.shown). This is \(address.shown). If it is another pedal, your "
+                + "changes wait until you are back at \(other.shown).",
+            preferredStyle: .alert
+        )
+        question.addAction(UIAlertAction(title: "Same pedal", style: .default) { _ in proceed(true) })
+        question.addAction(UIAlertAction(title: "Another pedal", style: .default) { _ in proceed(false) })
+        question.addAction(UIAlertAction(title: "Cancel", style: .cancel) { [weak self] _ in self?.connect(byHand: true) })
+        present(question, animated: true)
+    }
+
+    private func say(_ title: String, _ words: String, then goOn: @escaping () -> Void) {
+        let news = UIAlertController(title: title, message: words, preferredStyle: .alert)
+        news.addAction(UIAlertAction(title: "OK", style: .default) { _ in goOn() })
+        present(news, animated: true)
+    }
+
     private func open(_ address: PiAddress) {
+        settle(for: address) { [weak self] in self?.openSettled(address) }
+    }
+
+    private func openSettled(_ address: PiAddress) {
         UserDefaults.standard.set(address.url.absoluteString, forKey: Self.kept)
         guard NoticeView.wasRead else {
             let notice = NoticeView { [weak self] in self?.open(ScreensController(address: address)) }
@@ -95,7 +161,7 @@ final class RootController: UIViewController {
     private func open(_ copy: OfflineCopy) {
         // The address is only for show. Nothing is asked for there.
         guard let address = PiAddress(copy.about.address.absoluteString) else { return }
-        open(ScreensController(address: address, copy: copy))
+        settle(for: address) { [weak self] in self?.open(ScreensController(address: address, copy: copy)) }
     }
 
     private func open(_ screens: ScreensController) {

@@ -24,26 +24,40 @@ final class Connecting: ObservableObject {
     @Published var typed: String
     @Published var news = Connecting.looking
     @Published var isLooking = true
+    /// Firewalker answers there, but nobody chose that address. Anybody in the same network could answer.
+    @Published var offer: PiAddress?
     /// What can be looked at without the Pi.
     let copy: OfflineCopy?
     /// How many of its presets were changed here.
-    private let changed = OfflineEdits().count
+    private var changed: Int { OfflineEdits().count }
     var onOffline: (OfflineCopy) -> Void = { _ in }
     private let places: [PiAddress]
+    private let last: PiAddress?
+    /// Where somebody said no.
+    private var declined: Set<PiAddress> = []
     private let found: (PiAddress) -> Void
     private var search: Task<Void, Never>?
 
+    nonisolated static var usual: [PiAddress] {
+        #if DEBUG
+            // Tests have their own Pi, and leave those in the network alone.
+            if ProcessInfo.processInfo.environment["FIREWALKER_ADDRESS"] != nil { return [] }
+        #endif
+        return Finder.usual
+    }
+
     /// With `byHand`, nothing is looked for until somebody says where.
-    init(last: PiAddress?, byHand: Bool, copy: OfflineCopy?, found: @escaping (PiAddress) -> Void) {
+    init(last: PiAddress?, byHand: Bool, copy: OfflineCopy?, usual: [PiAddress] = Connecting.usual, found: @escaping (PiAddress) -> Void) {
+        self.last = last
         typed = last?.shown ?? "firewalker.local"
-        places = ([last].compactMap { $0 } + Finder.usual).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+        places = ([last].compactMap { $0 } + usual).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
         self.found = found
         self.copy = copy
         if byHand {
             isLooking = false
             news = News(title: "Type the address you open Firewalker at.")
         } else {
-            look(in: places)
+            look(in: places) { address in last.map { address.isSame(as: $0) && !address.isLessSafe(than: $0) } ?? false }
         }
     }
 
@@ -53,7 +67,26 @@ final class Connecting: ObservableObject {
             news = News(title: "That is not an address", points: ["It looks like firewalker.local or 192.168.1.20."])
             return
         }
-        look(in: [address])
+        declined = []
+        // Somebody who types a name may not know that it was safer the last time.
+        look(in: [address]) { [last] in $0.url.host() != last?.url.host() || !$0.isLessSafe(than: last) }
+    }
+
+    /// What somebody has to know to say whether it is their Pi.
+    var offerInWords: String {
+        guard let offer else { return "" }
+        var words = ["Firewalker answers at \(offer.shown)."]
+        if let last, last.url.host() != offer.url.host() { words.append("Your last Pi, \(last.shown), does not answer.") }
+        if offer.isLessSafe(than: last) { words.append("The connection was encrypted the last time. This one is not.") }
+        return words.joined(separator: " ")
+    }
+
+    func answer(_ isMine: Bool) {
+        guard let offer else { return }
+        self.offer = nil
+        guard isMine else { return _ = declined.insert(offer) }
+        stop()
+        found(offer)
     }
 
     func stop() { search?.cancel() }
@@ -81,8 +114,10 @@ final class Connecting: ObservableObject {
     }
 
     /// Goes on until it is found, as the phone may still be joining the Wi-Fi, or asking whether the app may look.
-    private func look(in places: [PiAddress]) {
+    /// Only a place that somebody chose opens without a question.
+    private func look(in places: [PiAddress], isChosen: @escaping (PiAddress) -> Bool) {
         search?.cancel()
+        offer = nil
         isLooking = true
         news = Self.looking
         search = Task {
@@ -91,7 +126,11 @@ final class Connecting: ObservableObject {
                 let answer = await Finder.first(of: places)
                 if Task.isCancelled { return }
                 switch answer {
-                case let (address, .ready)?: return found(address)
+                case let (address, .ready)? where isChosen(address): return found(address)
+                case let (address, .ready)? where !declined.contains(address):
+                    // The last one may only be slow.
+                    if last == nil || tries > 0 || places.count == 1 { offer = address }
+                    tries += 1
                 case (_, .needsFiles)?:
                     news = Self.needsFiles
                 default:
@@ -142,7 +181,11 @@ struct ConnectView: View {
             Button("Settings and privacy") { isAboutOpen = true }.font(.subheadline).frame(minHeight: 44)
         }
         .scrollDismissesKeyboard(.interactively)
-        .sheet(isPresented: $isAboutOpen) { AboutView() }
+        .sheet(isPresented: $isAboutOpen, onDismiss: connecting.objectWillChange.send) { AboutView(bringsBack: true) }
+        .alert("Is this your Pi?", isPresented: .constant(connecting.offer != nil)) {
+            Button("No", role: .cancel) { connecting.answer(false) }
+            Button("Connect") { connecting.answer(true) }
+        } message: { Text(connecting.offerInWords) }
         .page()
     }
 

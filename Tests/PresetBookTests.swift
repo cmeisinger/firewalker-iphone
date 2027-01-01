@@ -84,6 +84,19 @@ final class PresetBookTests: XCTestCase {
         XCTAssertNil(book.state.question)
     }
 
+    /// A knob was turned right before the answer. Nobody said that this may go.
+    func testSomethingElseIsLostByNow() throws {
+        var book = try book()
+        _ = book.tap(.delete, 0, "")
+        _ = book.tap(.preset, 0, "Delete 01A Clean")
+        XCTAssertNotNil(book.state.question)
+        book.pedal?.edited = true
+        XCTAssertNil(book.tap(.answer, 1, "Delete 01A Clean?"))
+        XCTAssertNil(book.state.question)
+        _ = book.tap(.preset, 0, "Delete 01A Clean")
+        XCTAssertEqual(book.tap(.answer, 1, "Delete 01A Clean?"), .delete(index: 0, name: "Clean", discard: true))
+    }
+
     func testMoving() throws {
         var book = try book(playing: 2, edited: true)
         _ = book.tap(.move, 0, "")

@@ -18,7 +18,7 @@ final class Screens: NSObject, WKURLSchemeHandler {
         "svg": "image/svg+xml", "png": "image/png", "webmanifest": "application/manifest+json",
     ]
     /// Of the Pi's answer, what the page needs to know. The rest was between the app and the Pi.
-    private static let passedOn = ["Content-Type", "Content-Disposition", "Cache-Control"]
+    private static let passedOn = ["Content-Type", "Content-Disposition", "Cache-Control", "Content-Security-Policy"]
 
     private let address: PiAddress
     private let copy: OfflineCopy?
@@ -138,20 +138,38 @@ final class Screens: NSObject, WKURLSchemeHandler {
     }
 }
 
+/// Where an answer may lead: to the same Pi, and nowhere else, as the Pi's key would go along. What is too large to be from a
+/// Pi is not waited for.
+///
 /// What is sent to the Pi never turns into a question for it. That is what iOS makes of a POST that is answered with 302,
 /// and the page would take the answer to the question for one to what it sent.
 final class Redirects: NSObject, URLSessionTaskDelegate {
+    /// In bytes. The largest that a Pi gives are its backups, with a few megabytes.
+    private let most: Int64
+    private var watching: NSKeyValueObservation?
+
+    init(most: Int64 = 200 << 20) { self.most = most }
+
+    func urlSession(_: URLSession, didCreateTask task: URLSessionTask) {
+        watching = task.observe(\.countOfBytesReceived) { [most] task, _ in
+            if task.countOfBytesReceived > most { task.cancel() }
+        }
+    }
+
     func urlSession(
         _: URLSession, task: URLSessionTask, willPerformHTTPRedirection _: HTTPURLResponse, newRequest: URLRequest,
         completionHandler: @escaping (URLRequest?) -> Void
     ) {
-        guard let first = task.originalRequest, !["GET", "HEAD"].contains(first.httpMethod ?? "GET") else {
-            return completionHandler(newRequest)
-        }
-        // To the same Pi with `https` it goes once more as it was, and nowhere else.
-        guard let old = first.url.flatMap({ PiAddress($0.absoluteString) }), old.secured(by: newRequest.url) != nil else {
+        guard let first = task.originalRequest, let old = first.url.flatMap({ PiAddress($0.absoluteString) }) else {
             return completionHandler(nil)
         }
+        let isSecured = old.secured(by: newRequest.url) != nil
+        if ["GET", "HEAD"].contains(first.httpMethod ?? "GET") {
+            let isThere = newRequest.url.flatMap { PiAddress($0.absoluteString) } == old
+            return completionHandler(isThere || isSecured ? newRequest : nil)
+        }
+        // To the same Pi with `https` it goes once more as it was.
+        guard isSecured else { return completionHandler(nil) }
         var again = first
         again.url = newRequest.url
         completionHandler(again)

@@ -52,6 +52,8 @@ struct PresetBook: Equatable {
     var showsUnused = false
     private var picked: PresetEntry?
     private var asked: Asked?
+    /// What somebody read before they answered.
+    private var askedInWords: Question?
     /// The version of the backups when a move was asked for here. It goes up once that has ended, well or not.
     private var movedAt: Int?
     /// The Pi started again before it said how a move went.
@@ -84,11 +86,16 @@ struct PresetBook: Equatable {
     private mutating func choose(_ preset: PresetEntry) {
         switch mode {
         case .play: break // that leads to another page
-        case .delete: if !preset.unused { asked = .delete(preset) }
+        case .delete: if !preset.unused { ask(.delete(preset)) }
         case .move:
             guard let from = picked else { return picked = preset }
-            if from == preset { picked = nil } else { asked = .move(from, to: preset) }
+            if from == preset { picked = nil } else { ask(.move(from, to: preset)) }
         }
+    }
+
+    private mutating func ask(_ new: Asked) {
+        asked = new
+        askedInWords = question
     }
 
     private mutating func answer(_ at: Int, _ title: String) -> Command? {
@@ -117,6 +124,8 @@ struct PresetBook: Equatable {
         case let .move(from, to) where !isSame(from) || !isSame(to): asked = nil
         default: break
         }
+        // Something else is lost by now, such as a change from a moment ago. Nobody said yes to that.
+        if asked != nil, question != askedInWords { asked = nil }
         if pedal?.readOnly != false { (mode, picked, asked) = (.play, nil, nil) }
     }
 

@@ -46,7 +46,7 @@ enum Finder {
     private static func get(_ path: String, _ address: PiAddress) async -> (Int, String, URL?)? {
         var request = URLRequest(url: address.url.appending(path: path))
         Keys.add(to: &request, for: address)
-        guard let (data, response) = try? await session.data(for: request),
+        guard let (data, response) = try? await session.data(for: request, delegate: Redirects(most: 50 << 20)),
               let status = (response as? HTTPURLResponse)?.statusCode
         else { return nil }
         return (status, String(decoding: data.prefix(100), as: UTF8.self), response.url)

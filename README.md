@@ -82,7 +82,7 @@ opened, click **Firewalker** at the top left, then **Signing & Capabilities**, a
    **Settings, General, VPN & Device Management**, tap it there, and trust it. Open the app again.
 2. **Allow the local network** when iOS asks. Without that, the app cannot reach the Pi.
 3. **Wait a moment** while the app looks for the Pi at `firewalker.local`, and at the address the Pi has on its own
-   Wi-Fi.
+   Wi-Fi. It asks whether what it found is your Pi. After that it opens it by itself.
 4. **If it does not find the Pi,** type the address that you open Firewalker at in a browser, such as `my-pi.local` or
    `192.168.1.20`, and tap **Connect**. This is normal if your Pi has another name. The app remembers the address.
 5. **Enter the passcode** if your Pi asks for one. It is in the file `passcode.txt` on the Pi. The phone keeps the key
@@ -140,6 +140,8 @@ Plan ahead before a gig: once the 7 days are over, only the Mac can bring the ap
 | The script opens Xcode every time | Choosing a Team did not help. Run `TEAM=ABCDE12345 ./install.sh`, with the 10 letters and numbers of your own team |
 | Xcode says that the app identifier is not available | Somebody else's Apple ID has registered it. Under **Signing & Capabilities**, change **Bundle Identifier** to one of your own, such as `com.example.my-firewalker`, and run the script again |
 | One of several devices fails | The script stops at the first problem, so later devices get nothing. Unplug that device, and run it again |
+| The app asks whether this is your Pi, and you did not expect that | Something else answers than the last time. Tap **No** unless you know why, such as a new address |
+| Offline changes are gone | Tap **Change** on the start page, then **Settings and privacy**. Under **Earlier offline changes** you can bring them back |
 | You do not have the passcode, or it is the wrong Pi | Tap **Go back** under the passcode. There you can type another address, or open the offline copy |
 | "Untrusted Developer" | See [the first time you open it](#the-first-time-you-open-it). The phone has to be online |
 | The app does not open any more | The 7 days are over. Run `./install.sh` again |

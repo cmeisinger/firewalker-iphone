@@ -105,6 +105,9 @@ final class PartsTests: XCTestCase {
         XCTAssertNil(try moved("POST", to: "https://another.local/offline-edits"))
         XCTAssertNil(try moved("POST", to: "http://pi.local/elsewhere"))
         XCTAssertEqual(try moved("GET", to: "https://pi.local/build")?.url?.absoluteString, "https://pi.local/build")
+        XCTAssertNotNil(try moved("GET", to: "http://pi.local/elsewhere"))
+        // The Pi's key would go along.
+        for other in ["https://another.local/build", "http://pi.local:81/build"] { XCTAssertNil(try moved("GET", to: other), other) }
     }
 
     /// The app shows copies of these files.

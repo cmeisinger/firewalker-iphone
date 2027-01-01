@@ -172,6 +172,8 @@ final class LiveTests: XCTestCase {
         let about = app.navigationBars["Settings and privacy"]
         try tap(find(app.buttons["Settings and privacy"]), until: about, still: Self.onStart)
         keepPicture("about")
+        // The list only has the rows that show.
+        for _ in 0..<5 where !app.buttons["Privacy"].isHittable { app.swipeUp() }
         try tap(find(app.buttons["Privacy"]), until: words("BEGINSWITH 'The maker of this app gets nothing from it'"))
         keepPicture("privacy")
         try tap(app.navigationBars["Privacy"].buttons.firstMatch, until: about)
@@ -507,6 +509,24 @@ extension LiveTests {
         XCTAssertFalse(openList.exists)
     }
 
+    /// What was changed for one pedal is not offered to another. It is there again with the first one.
+    @MainActor
+    func testChangesAreForOnePedal() async throws {
+        try await begin()
+        try await change("01A")
+        let other = try told("PI")
+        app.terminate()
+        open(other)
+        let another = try find(app.alerts["Is this the same pedal?"].buttons["Another pedal"])
+        keepPicture("same-pedal")
+        another.tap()
+        _ = try find(app.buttons["Connected to \(other). Change"])
+        _ = try find(app.staticTexts["Simulated pedal. No USB needed."])
+        XCTAssertFalse(app.alerts.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(openList.exists)
+        try openTheList(until: "Send 1 preset")
+    }
+
     /// The app is opened while the Pi is off. Once it is back, the app finds it, and asks about the changes by itself.
     @MainActor
     func testTheQuestionOnceThePiIsBack() async throws {
@@ -729,6 +749,13 @@ extension LiveTests {
         XCTAssertFalse(unlock.exists)
         // Somebody who comes right back is not asked.
         XCUIDevice.shared.press(.home)
+        Thread.sleep(forTimeInterval: 2)
+        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.999)).press(
+            forDuration: 0.05, thenDragTo: home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)),
+            withVelocity: .slow, thenHoldForDuration: 1
+        )
+        keepPicture("open-apps") // nothing of the pedal shows there
         app.activate()
         _ = try find(app.buttons["Play"])
         XCTAssertFalse(unlock.exists)

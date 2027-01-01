@@ -23,7 +23,82 @@ final class OfflineEditsTests: XCTestCase {
         XCTAssertEqual(edits.count, 1)
         try edits.keep(#"{"format":1,"slots":{}}"#)
         XCTAssertEqual(edits.count, 0)
-        XCTAssertEqual(files, ["edits.json"])
+        XCTAssertEqual(files.sorted(), ["Earlier", "edits.json"])
+    }
+
+    private func slots() throws -> [String: Any] {
+        let all = try JSONSerialization.jsonObject(with: Data(XCTUnwrap(edits.kept()).utf8)) as? [String: Any]
+        return try XCTUnwrap(all?["slots"] as? [String: Any])
+    }
+
+    /// The page comes from whoever answers, and could throw away what was not sent.
+    func testAPageCannotPushOutWhatWasThere() throws {
+        let pi = try XCTUnwrap(PiAddress("test-pi.local"))
+        try edits.keep(#"{"format":1,"slots":{"3":{"stored":{"name":"Mine"}}}}"#)
+        try edits.open(for: pi, copied: nil)
+        for turn in 0..<1000 {
+            try edits.keep(#"{"format":1,"slots":{"5":{"stored":{"name":"Junk \#(turn)"}}}}"#)
+            try edits.keep(#"{"format":1,"slots":{}}"#)
+        }
+        XCTAssertEqual(edits.count, 0)
+        let mine = try XCTUnwrap(edits.earlierVersions().first { $0.slots == [3] })
+        try edits.keep(#"{"format":1,"slots":{"8":{"stored":{}}}}"#)
+        try edits.bringBack(mine)
+        XCTAssertEqual(Set(try slots().keys), ["3", "8"])
+        XCTAssertEqual(((try slots()["3"] as? [String: Any])?["stored"] as? [String: String])?["name"], "Mine")
+        XCTAssertFalse(edits.earlierVersions().contains { $0.slots == [3] }, "it is there already")
+        XCTAssertLessThanOrEqual(try FileManager.default.contentsOfDirectory(
+            atPath: edits.folder.appending(path: "Earlier").path).count, 40)
+    }
+
+    /// Not a slot less, but another content.
+    func testAPageCannotReplaceWhatWasThere() throws {
+        let pi = try XCTUnwrap(PiAddress("test-pi.local"))
+        try edits.keep(#"{"format":1,"slots":{"3":{"stored":{"name":"Mine"}}}}"#)
+        try edits.open(for: pi, copied: nil)
+        try edits.keep(#"{"format":1,"slots":{"3":{"stored":{"name":"Junk"}}}}"#)
+        try edits.bringBack(XCTUnwrap(edits.earlierVersions().first))
+        XCTAssertEqual(((try slots()["3"] as? [String: Any])?["stored"] as? [String: String])?["name"], "Mine")
+    }
+
+    /// Changes for one pedal must not end up on another one.
+    func testEachPedalHasItsOwn() throws {
+        let (one, two) = (try XCTUnwrap(PiAddress("one.local")), try XCTUnwrap(PiAddress("two.local")))
+        let secure = try XCTUnwrap(PiAddress("https://one.local"))
+        let (mine, other) = (#"{"format":1,"slots":{"1":{"stored":{}}}}"#, #"{"format":1,"slots":{"2":{"stored":{}}}}"#)
+        try edits.keep(mine) // from before the app noted whose they are
+        XCTAssertNil(edits.another(than: one, copied: nil))
+        XCTAssertEqual(edits.another(than: two, copied: one), one)
+        try edits.open(for: one, copied: nil)
+        XCTAssertNil(edits.another(than: secure, copied: nil))
+        try edits.open(for: secure, copied: nil)
+        XCTAssertEqual(edits.another(than: two, copied: two), secure)
+        try edits.open(for: two, copied: nil)
+        XCTAssertNil(edits.kept())
+        XCTAssertEqual(edits.earlierVersions(), [])
+        try edits.keep(other)
+        XCTAssertNil(edits.another(than: secure, copied: nil), "its own are waiting, so it is known")
+        try edits.open(for: secure, copied: nil)
+        XCTAssertEqual(edits.kept(), mine)
+        try edits.open(for: two, copied: nil)
+        XCTAssertEqual(edits.kept(), other)
+        // The same one under another address.
+        let moved = try XCTUnwrap(PiAddress("192.168.1.20"))
+        XCTAssertEqual(edits.another(than: moved, copied: nil), two)
+        try edits.open(for: moved, copied: nil, isSame: true)
+        XCTAssertEqual(edits.kept(), other)
+        XCTAssertNil(edits.another(than: moved, copied: nil))
+    }
+
+    /// As while the device is locked.
+    func testWhatCannotBeReadNowIsNotReplaced() throws {
+        let (some, file) = (#"{"format":1,"slots":{"0":{}}}"#, edits.folder.appending(path: "edits.json"))
+        try edits.keep(some)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
+        XCTAssertNil(edits.kept())
+        XCTAssertThrowsError(try edits.keep(#"{"format":1,"slots":{}}"#))
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        XCTAssertEqual(edits.kept(), some)
     }
 
     /// What was sent stays until the copy has it, but it is no change any more, unless there is something new.

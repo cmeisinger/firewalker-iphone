@@ -94,6 +94,13 @@ final class LockWindow {
     }
 }
 
+/// What others see of the app while it is in the background, if the lock is on.
+struct CoverView: View {
+    var body: some View {
+        Brand().frame(maxWidth: .infinity, maxHeight: .infinity).page()
+    }
+}
+
 struct LockView: View {
     let onUnlock: () -> Void
 

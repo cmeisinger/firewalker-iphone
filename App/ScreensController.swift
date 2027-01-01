@@ -310,6 +310,10 @@ extension ScreensController: WKDownloadDelegate {
         // An iPad wants to know where it comes from.
         sheet.popoverPresentationController?.sourceView = view
         sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+        // It has gone where somebody sent it, and nobody would find this one again.
+        sheet.completionWithItemsHandler = { _, _, _, _ in
+            try? FileManager.default.removeItem(at: downloaded.deletingLastPathComponent())
+        }
         present(sheet, animated: true)
     }
 }

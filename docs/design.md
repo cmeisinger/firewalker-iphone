@@ -10,7 +10,8 @@ does not look like another app. Somebody who picks other colors there still gets
 
 - Gold is for the one main button of a page, for links, and for the preset that plays.
 - Red words are for what deletes. Green is for what is connected or done.
-- Cards have corners of 16 points, and buttons and fields 12. Main buttons are 52 high, others 48.
+- Cards have corners of 16 points, and buttons and fields 12. Buttons are 52 high, also those that are not the main
+  one: some change between both, and what is below must not move.
 - On an iPad, a page with one column is in the middle. On its side, its title is at the left. The middle does not move with
   the keyboard, as a button would move from under a finger.
 

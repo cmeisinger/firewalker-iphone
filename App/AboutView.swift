@@ -25,10 +25,19 @@ struct AboutView: View {
     private static let project = URL(string: "https://github.com/cmeisinger/firewalker-iphone")!
     /// What the Pi says of itself, if it is there.
     var pi: [(what: String, value: String)] = []
+    /// Only while no page has the edits open, as that would keep its own in their place.
+    var bringsBack = false
+    @State private var versions: [OfflineEdits.Version] = []
+    @State private var wanted: OfflineEdits.Version?
+    @State private var hasFailed = false
     @Environment(\.dismiss) private var dismiss
 
     private var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+    }
+
+    private static func inWords(_ version: OfflineEdits.Version) -> String {
+        version.slots.count == 1 ? "1 preset" : "\(version.slots.count) presets"
     }
 
     var body: some View {
@@ -42,6 +51,21 @@ struct AboutView: View {
                     }
                     Section("Before you play") {
                         ForEach(NoticeView.points) { SwiftUI.Text($0.words) }
+                    }
+                    if !versions.isEmpty {
+                        Section {
+                            ForEach(versions) { version in
+                                Button { wanted = version } label: {
+                                    LabeledContent(
+                                        version.date.formatted(date: .abbreviated, time: .shortened), value: Self.inWords(version)
+                                    )
+                                }
+                            }
+                        } header: {
+                            SwiftUI.Text("Earlier offline changes")
+                        } footer: {
+                            SwiftUI.Text("Changes that were here before, and were not sent. Tap one to bring it back.")
+                        }
                     }
                     if !pi.isEmpty {
                         Section("Your Pi") { ForEach(pi, id: \.what) { LabeledContent($0.what, value: $0.value) } }
@@ -68,6 +92,18 @@ struct AboutView: View {
             .navigationTitle("Settings and privacy")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Done") { dismiss() } }
+            .alert("Bring these changes back?", isPresented: .constant(wanted != nil), presenting: wanted) { version in
+                Button("Cancel", role: .cancel) { wanted = nil }
+                Button("Bring back") {
+                    wanted = nil
+                    do { try OfflineEdits().bringBack(version) } catch { hasFailed = true }
+                    versions = OfflineEdits().earlierVersions()
+                }
+            } message: { version in
+                SwiftUI.Text("\(Self.inWords(version)) on this device. Nothing is sent to the pedal yet.")
+            }
+            .alert("That did not work", isPresented: $hasFailed) {} message: { SwiftUI.Text("Nothing was changed.") }
+            .onAppear { if bringsBack { versions = OfflineEdits().earlierVersions() } }
         }
         .tint(Look.accent)
         .preferredColorScheme(.dark)

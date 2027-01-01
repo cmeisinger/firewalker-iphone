@@ -41,7 +41,8 @@ struct BigButton: ButtonStyle {
         configuration.label
             .font(.body.weight(.semibold)).multilineTextAlignment(.center).foregroundStyle(words)
             .padding(.horizontal, 12).padding(.vertical, 8)
-            .frame(maxWidth: .infinity, minHeight: kind == .main ? 52 : 48)
+            // All of one height, as some change their kind, and those below must not move then.
+            .frame(maxWidth: .infinity, minHeight: 52)
             .background(ground, in: .rect(cornerRadius: 12))
             .overlay { if !isEnabled { RoundedRectangle(cornerRadius: 12).strokeBorder(Look.line) } }
             .opacity(configuration.isPressed ? 0.7 : 1)
@@ -91,8 +92,11 @@ struct Column<Head: View, Content: View>: View {
     /// The size without a keyboard. If the page moved to another middle when that goes, a button would move from under a
     /// finger.
     @State private var full = CGSize.zero
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
+        // Very large, the words below the buttons can grow. Around a middle, that would move the buttons.
+        let isAtTop = textSize.isAccessibilitySize && !isCentered
         GeometryReader { space in
             let isPad = UIDevice.current.userInterfaceIdiom == .pad
             let isLow = !isPad && space.size.width > space.size.height
@@ -100,7 +104,7 @@ struct Column<Head: View, Content: View>: View {
             ScrollView {
                 Group {
                     if hasHalves {
-                        HStack(spacing: isPad ? 48 : 32) {
+                        HStack(alignment: isAtTop ? .top : .center, spacing: isPad ? 48 : 32) {
                             VStack(spacing: 16) { head }.frame(width: isPad ? 400 : 240)
                             VStack(spacing: 16) { content }.frame(maxWidth: 400)
                         }
@@ -111,7 +115,10 @@ struct Column<Head: View, Content: View>: View {
                 .padding(.horizontal, isPad ? 24 : 16)
                 .padding(.vertical, isLow ? 8 : 20)
                 // On a phone it starts at the top, so that nothing moves if it grows.
-                .frame(maxWidth: .infinity, minHeight: isPad || isCentered || hasHalves ? max(full.height, space.size.height) : nil)
+                .frame(
+                    maxWidth: .infinity, minHeight: isPad || isCentered || hasHalves ? max(full.height, space.size.height) : nil,
+                    alignment: isAtTop ? .top : .center
+                )
             }
             .scrollBounceBehavior(.basedOnSize)
             .onChange(of: space.size, initial: true) { _, now in
