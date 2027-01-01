@@ -635,7 +635,7 @@ let offline = null; // the pretend pedal, while there is one
 async function loadPlaceholder() {
   placeholder = await ask("/placeholder");
   if (!placeholder) return;
-  await loadOwn();
+  await Promise.all([loadOwn(), loadNewBlocks()]);
   if (!own) loadPictures(placeholder);
   $("go-offline").disabled = false;
 }
@@ -736,17 +736,18 @@ function play(preset) {
   Object.assign(offline, {
     preset, playing, snapshot: playing.snapshot ?? 0, edited: false, epoch: offline.epoch - 1,
     before: [], after: [], turned: null,
-    aside: null,
+    aside: null, replaced: [],
   });
 }
 
 /** One of the pretend pedal's presets, as the server would describe it. */
-function describe({ tempo, fork, snapshots, assignments, footswitches, blocks }, snapshot) {
+function describe(preset, snapshot) {
+  const { tempo, snapshots, assignments, footswitches, blocks } = preset;
   const { enabled } = snapshots[snapshot];
   const isUsed = ({ number }) => assignments
     .some(({ controller }) => controller.kind === "footswitch" && controller.number === number);
   return {
-    tempo, fork, snapshot, assignments, snapshots: snapshots.map((s) => s.name),
+    tempo, fork: forkIn(preset), snapshot, assignments, snapshots: snapshots.map((s) => s.name),
     footswitches: footswitches.filter(isUsed), blocks: blocks.map((block, i) => ({ ...block, enabled: enabled[i] })),
   };
 }
@@ -780,6 +781,7 @@ function offlineState() {
   const { playing, preset, snapshot, edited, epoch } = offline;
   return {
     ...placeholder.state, type: "state", preset, edited, epoch, ...describe(playing, snapshot),
+    spots: freePlaces(playing),
     comparing: Boolean(offline.aside), can_undo: offline.before.length > 0, can_redo: offline.after.length > 0,
   };
 }
@@ -793,7 +795,7 @@ function entryNow(entry) {
 /** List what the slots hold now. */
 const listOffline = () => show({ type: "presets", presets: presets.map(entryNow) });
 
-/** What the pedal does for each command, done to the copy. Adding a block needs the server. */
+/** What the pedal does for each command, done to the copy. */
 const PRETEND = {
   set_favorite({ index, starred }) {
     const others = [...favorites].filter((other) => other !== index);
@@ -912,12 +914,27 @@ const PRETEND = {
     offline.epoch--;
   },
   remove_block({ block }) {
-    const { playing } = offline;
-    const staying = playing.blocks.map((b) => !isPartOf(b, block));
-    for (const snapshot of playing.snapshots) snapshot.enabled = snapshot.enabled.filter((_, i) => staying[i]);
-    playing.blocks = playing.blocks.filter((_, i) => staying[i]);
-    playing.assignments = playing.assignments.filter((a) => playing.blocks.some((b) => b.id === a.block));
+    takeOut((b) => isPartOf(b, block));
+    offline.replaced = [];
     offline.edited = true;
+  },
+  add_block(command) {
+    addOffline(command);
+    offline.edited = true;
+    offline.epoch--;
+    tellOfPower();
+  },
+  change_block(command) {
+    if (isBackAtFirst(command)) {
+      const { snapshot } = offline;
+      stepOffline(offline.before, offline.after);
+      offline.snapshot = snapshot; // nobody asked for another one
+      return;
+    }
+    changeOffline(command);
+    offline.edited = true;
+    offline.epoch--;
+    tellOfPower();
   },
 };
 
@@ -931,11 +948,16 @@ const TURNED = ["set_param", "set_travel", "set_tempo"];
 const SAME_CHANGE = 1000;
 
 /** Keep the pretend preset as it is before a change, unless this is more of the last one. */
-function keepOffline({ type, block, param, end }) {
-  if (NO_CHANGE.includes(type)) return;
-  const what = TURNED.includes(type) ? [type, block, param, end].join() : null;
-  const isMore = what && what === offline.turned?.what && Date.now() - offline.turned.at < SAME_CHANGE;
-  offline.turned = { what, at: Date.now() };
+function keepOffline({ type, block, param, end, step }) {
+  if (NO_CHANGE.includes(type)) {
+    if (type === "save") offline.turned = null;
+    return;
+  }
+  const what = step || TURNED.includes(type) ? [type, block, param, end].join() : null;
+  // One amp after another, to hear which is best, may take a while.
+  const isInTime = step || Date.now() - offline.turned?.at < SAME_CHANGE;
+  const isMore = Boolean(what) && what === offline.turned?.what && isInTime;
+  Object.assign(offline, { turned: { what, at: Date.now() }, isMore });
   if (isMore) return;
   offline.before.push(structuredClone({ playing: offline.playing, snapshot: offline.snapshot }));
   offline.after = [];
@@ -987,21 +1009,33 @@ function assignOffline(assignment, kind) {
   offline.edited = true;
 }
 
-/** Along one path the blocks between make room. Otherwise the two change places. A cab goes along with its amp. */
+/** The blocks between move up by one place, past those where the other path has a block. Where a path parts or joins on
+ *  the way, they would get in or out of it, so then the two change places. A cab goes along with its amp. */
 function moveOffline(id, toId) {
   const { blocks } = offline.playing;
-  const [moving, target] = [id, toId].map((which) => blocks[placeOf(which)]);
-  const between = blocks.filter((b) => b.part_of === null && b.lane === moving.lane
-    && (b.position - moving.position) * (b.position - target.position) <= 0);
-  const distance = (block) => Math.abs(block.position - moving.position);
-  const passed = moving.lane === target.lane ? between.sort((a, b) => distance(a) - distance(b)) : [moving, target];
-  const places = passed.map(({ lane, position }) => ({ lane, position }));
-  passed.forEach((block, i) => {
-    const to = places.at(i - 1);
+  const whole = blocks.filter((b) => b.part_of === null);
+  const moving = blocks[placeOf(id)];
+  const from = { lane: moving.lane, position: moving.position };
+  const { lane, position } = [...whole, ...freePlaces(offline.playing)].find((place) => place.id === toId);
+  offline.replaced = [];
+  const isAcross = (at) => whole.some((b) => b.lane !== from.lane && b.position === at);
+  const apart = Math.sign(position - from.position) * (offline.isOwn ? APART : 1);
+  const steps = [];
+  for (let at = from.position; at !== position; at += apart) if (!isAcross(at)) steps.push(at);
+  steps.push(position);
+  const isOneStretch = stretchesOf(offline.playing).some(([path, start, end]) =>
+    [from, { lane, position }].every((at) => at.lane === path && at.position >= start && at.position < end));
+  const going = whole.map((block) => {
+    if (block === moving) return { lane, position };
+    if (!isOneStretch) return block.id === toId ? from : block;
+    const step = block.lane === lane ? steps.indexOf(block.position) : -1;
+    return step > 0 ? { lane, position: steps[step - 1] } : block;
+  }).map((to) => ({ lane: to.lane, position: to.position }));
+  whole.forEach((block, i) => {
     for (const cab of blocks.filter((b) => b.part_of === block.id)) {
-      Object.assign(cab, { lane: to.lane, position: to.position + cab.position - block.position });
+      Object.assign(cab, { lane: going[i].lane, position: going[i].position + cab.position - block.position });
     }
-    Object.assign(block, to);
+    Object.assign(block, going[i]);
   });
 }
 /* Edits made offline that stay on the phone. Only an app around the page has a place for them. A browser keeps none.
@@ -1057,11 +1091,15 @@ function bringEdits() {
   if (last) Object.assign(offline, { playing: structuredClone(last.playing), snapshot: last.snapshot, edited: true });
 }
 
-/** Whether two presets are the same. The order of their parts does not matter, as an app may not keep it. Nor does how
- *  a value is written, as only the server knows that. */
+/** Whether two presets are the same. The order of their parts does not matter, as an app may not keep it, nor that of
+ *  the assignments. Nor does how a value is written, as only the server knows that. Its snapshots say whether a block
+ *  is on. */
 function isSamePreset(...both) {
+  const whatItIs = ({ block, param, controller }) =>
+    JSON.stringify([block, param, controller.kind, controller.number]);
   const inOrder = (key, value) => {
-    if (key.endsWith("text")) return undefined;
+    if (key.endsWith("text") || (key === "enabled" && !Array.isArray(value))) return undefined;
+    if (key === "assignments") return value.toSorted((a, b) => (whatItIs(a) < whatItIs(b) ? -1 : 1));
     const isPlain = value && typeof value === "object" && !Array.isArray(value);
     return isPlain ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1))) : value;
   };
@@ -1126,8 +1164,11 @@ const isForSnapshots = (block, param) => keepsEdits() && state.assignments
   .some((a) => a.block === block && a.param === param && a.controller.kind === "snapshots");
 
 /** Why something cannot be done to edits that stay, if so. */
-function whyNotHere({ type, block, param, controller, from }) {
+function whyNotHere({ type, block, param, controller, from, model, cab }) {
   if (!keepsEdits()) return null;
+  if ([model, cab].some((number) => number != null && !newBlocks?.[number])) {
+    return "This phone does not know that block yet. Close the app, and open it again while your server is on.";
+  }
   const isOfPlaying = !NO_CHANGE.includes(type) || type === "rename" || type === "save_as";
   if (isOfPlaying && offline.playing.is_damaged || type === "copy_preset" && offline.stored[from].is_damaged) {
     return "The copy of this preset in the backup cannot be read, so it cannot be changed or copied here.";
@@ -1174,6 +1215,171 @@ $("open-put-back").onclick = () => {
   $("put-back").showModal();
 };
 $("cancel-put-back").onclick = () => $("put-back").close();
+/* Adding blocks offline, or changing them for others, the way the pedal does it. Only where edits stay on the phone. */
+
+let newBlocks = null; // what the server says each block is like when it was just added, by the pedal's numbers
+let isToldOfPower = false; // once is enough
+
+const COLUMNS = 8; // how many places a path has
+const MOST_BLOCKS = 8; // in one preset, with an amp and its cab as one
+const APART = 2; // what the positions of two places differ by in a backup
+const ITS_CAB = 1000; // what the id of a cab is more than that of its amp
+
+/** Fetch what blocks are like, once. An older server does not know, and a copy may not have it. */
+async function loadNewBlocks() {
+  if (!keeper || newBlocks) return;
+  const found = await ask("/new-blocks");
+  newBlocks = found?.format === 1 ? found.blocks : null;
+}
+
+/** Whether blocks can be added and changed offline. */
+const canBuild = () => Boolean(newBlocks) && keepsEdits() && !offline.playing.is_damaged;
+
+/** The middle of each run of free places, which leaves room for more on both sides. */
+function middles(places, isFree) {
+  const runs = [[]];
+  for (const place of places) {
+    if (isFree(place)) runs.at(-1).push(place);
+    else runs.push([]);
+  }
+  return runs.filter((run) => run.length).map((run) => run[Math.floor((run.length - 1) / 2)]);
+}
+
+/** Where the two paths part and meet again, if there is anything on the second. */
+const forkIn = ({ blocks, fork }) => (blocks.some((b) => b.lane > 0) ? fork : null);
+
+/** Runs of places with no path parting or joining in between: the path, the first place, and the one after the last. */
+function stretchesOf(preset) {
+  const end = COLUMNS * APART;
+  const fork = forkIn(preset);
+  if (!fork) return [[0, 0, end]];
+  const { split, join } = fork;
+  return [[0, 0, split], [0, split, join], [1, split, join], [0, join, end]];
+}
+
+/** Where a block can be added. Where a second path begins or ends, a gap is two, as its sides sound different. */
+function freePlaces(preset) {
+  const { blocks } = preset;
+  const whole = blocks.filter((b) => b.part_of === null);
+  if (!canBuild() || whole.length >= MOST_BLOCKS) return [];
+  const ids = new Set(blocks.map((b) => b.id));
+  return stretchesOf(preset).flatMap(([lane, from, to]) => {
+    const columns = Array.from({ length: (to - from) / APART }, (_, i) => from + i * APART);
+    const isTaken = (position, inLane) => whole.some((b) => b.position === position && (b.lane === lane) === inLane);
+    // A column has room for one block, on either path.
+    const open = columns.filter((position) => !isTaken(position, false));
+    return middles(open, (position) => !isTaken(position, true)).map((position) => {
+      let id = 1;
+      while (ids.has(id) || ids.has(id + ITS_CAB)) id++;
+      ids.add(id);
+      return { id, lane, position };
+    });
+  });
+}
+
+/** A new block of this number, and what the pedal gives it. */
+function newBlock(number, place) {
+  const { block, is_on: isOn, assignments } = structuredClone(newBlocks[number]);
+  Object.assign(block, place, { enabled: isOn });
+  return { block, isOn, assignments: assignments.map((a) => ({ ...a, block: block.id })) };
+}
+
+/** The cab of this number for an amp. */
+const newCab = (number, { id, lane, position }) =>
+  newBlock(number, { id: id + ITS_CAB, part_of: id, lane, position: position + 1 }).block;
+
+/** Put blocks after those that are there, or `at` a place among them, each on or off as `isOn` says for a snapshot. */
+function putIn(added, isOn, at = offline.playing.blocks.length) {
+  offline.playing.blocks.splice(at, 0, ...added);
+  for (const { enabled } of offline.playing.snapshots) enabled.splice(at, 0, ...added.map(() => isOn(enabled)));
+}
+
+/** Take out the blocks that go, and what was assigned to them. */
+function takeOut(goes) {
+  const { playing } = offline;
+  const staying = playing.blocks.map((b) => !goes(b));
+  for (const snapshot of playing.snapshots) snapshot.enabled = snapshot.enabled.filter((_, i) => staying[i]);
+  playing.blocks = playing.blocks.filter((_, i) => staying[i]);
+  playing.assignments = playing.assignments.filter((a) => playing.blocks.some((b) => b.id === a.block));
+}
+
+/** Add a block in a free place. `first` is the block to put it before, if that is wanted. */
+function addOffline({ spot, before: first, model, cab }) {
+  const place = freePlaces(offline.playing).find((free) => free.id === spot);
+  const { block, isOn, assignments } = newBlock(model, { ...place, part_of: null });
+  putIn([block, ...cab === null ? [] : [newCab(cab, block)]], () => isOn);
+  offline.playing.assignments.push(...assignments);
+  if (first !== undefined) moveOffline(spot, first);
+}
+
+/** Turn knobs to where those of the same name were. Only where they go from and to the same values. */
+function turnLike(params, before, isWanted = () => true) {
+  const rangeOf = ({ name, min, max, options }) => JSON.stringify([name, min, max, options]);
+  for (const param of params.filter(isWanted)) {
+    const old = before.find((p) => rangeOf(p) === rangeOf(param));
+    if (old && old.value !== param.value) Object.assign(param, { value: old.value, text: null });
+  }
+}
+
+/** Put another model in the place of a block. What switches it stays, as do its knobs if they are to be kept. */
+function changeOffline({ block: id, model, cab, keep, step }) {
+  const { playing, snapshot, replaced } = offline;
+  const partsNow = () => playing.blocks.filter((b) => isPartOf(b, id));
+  const was = partsNow();
+  const at = placeOf(id);
+  const { lane, position } = was[0];
+  const { block } = newBlock(model, { id, part_of: null, lane, position });
+  const parts = [block, ...cab === null ? [] : [newCab(cab, block)]];
+  const isSame = (one, other) => one.length === other.length
+    && one[0].id === other[0].id && one[0].name === other[0].name;
+  // With the arrows, an amp that was here already comes back as it was left, and one that is off stays off.
+  const left = step && replaced.find((r) => isSame(r, parts));
+  // While one is tried after another, only the one that somebody began with.
+  if (!offline.isMore) offline.replaced = [...replaced.filter((r) => !isSame(r, was)), structuredClone(was)];
+  if (left) {
+    for (const part of parts) turnLike(part.params, left.find((p) => p.name === part.name)?.params ?? []);
+  } else if (keep) {
+    // With the arrows from where somebody began, as not every amp on the way has all of the knobs.
+    const from = step ? offline.before.at(-1).playing.blocks.find((b) => b.id === id) : was[0];
+    turnLike(block.params, from.params, ({ name }) => name !== "Master"); // it can get loud
+  }
+  takeOut((b) => b.part_of === id);
+  playing.blocks[at] = block;
+  if (!step) playing.snapshots[snapshot].enabled[at] = true;
+  playing.assignments = playing.assignments.filter((a) => a.block !== id || a.param === null);
+  putIn(parts.slice(1), (enabled) => enabled[at], at + 1);
+}
+
+/** Whether the arrows are back at the amp they began with, so that all is as it was before them. */
+function isBackAtFirst({ block: id, model, step }) {
+  const began = step && offline.before.at(-1).playing.blocks.find((b) => b.id === id);
+  return Boolean(began) && began.name === newBlocks[model].block.name;
+}
+
+/** What nobody knows before a preset is on the pedal. */
+const POWER = "Your pedal may not have enough processing power for all blocks in this preset. This phone cannot tell.";
+
+/** Whether there is at most one block, which every pedal has the power for. */
+const isOneBlock = ({ blocks }) => blocks.filter((b) => b.part_of === null).length < 2;
+
+/** Say once what nobody knows, as soon as there is more than one block. */
+function tellOfPower() {
+  if (isToldOfPower || isOneBlock(offline.playing)) return;
+  isToldOfPower = true;
+  say(POWER, true);
+}
+
+/** The same for the question before saving, if the preset has a block that it did not have before. */
+function powerInWords() {
+  const { playing, stored, preset } = offline;
+  const before = stored[preset].blocks.map((b) => b.name);
+  const hasMore = playing.blocks.some(({ name }) => {
+    const at = before.indexOf(name);
+    if (at >= 0) before.splice(at, 1);
+    return at < 0;
+  });
+  return hasMore && !isOneBlock(playing) ? ` ${POWER}` : "";
+}
 /* What is said for a few seconds, and names and pictures of gear. */
 
 let messageTimer = 0;
@@ -1390,7 +1596,9 @@ function drawChain() {
   const had = $("chain").contains(document.activeElement) ? document.activeElement.dataset.place : null;
   const hadBegin = Boolean($("chain").querySelector(".begin"));
   $("empty").hidden = blocks.length > 0;
-  $("full").hidden = Boolean(offline) || state.read_only || !models.length || !blocks.length || state.spots.length > 0;
+  $("cannot-add").hidden = !keepsEdits() || Boolean(newBlocks);
+  const canAdd = !(offline && !canBuild()) && !state.read_only && models.length > 0;
+  $("full").hidden = !canAdd || !blocks.length || state.spots.length > 0;
   $("chain").hidden = blocks.length + spots.length === 0;
   // Close up empty columns, but keep parallel blocks lined up.
   const columns = [...new Set([...blocks, ...spots].map((b) => b.position))].sort((a, b) => a - b);
@@ -2992,7 +3200,7 @@ $("open-save").onclick = async () => {
   const label = asOnPedal(preset.label);
   $("confirm-save").textContent = `Save to ${label}`;
   $("save-text").textContent = `Saving to ${label} replaces the stored “${preset.name}”.`
-    + (keepsEdits() ? " Your changes are saved only on this phone, not on the pedal."
+    + (keepsEdits() ? ` Your changes are saved only on this phone, not on the pedal.${powerInWords()}`
       : state.simulated ? "" : " The old version is copied to the server first.");
   savedVersion = saved ?? null;
   listedChanges = "";
@@ -6363,8 +6571,8 @@ let leftAt = null; // where the list was left, to go on there when the same bloc
 const modelOf = (block) => models.find((m) => m.name === block.name && m.kind === block.category);
 
 /** What a block can be changed to: everything of its type. Nothing if it cannot be changed now. */
-const othersLike = (block) =>
-  (offline || state.read_only ? [] : models.filter((m) => m.kind === block.category && m.choices.length));
+const othersLike = (block) => ((offline && !canBuild()) || state.read_only ? []
+  : models.filter((m) => m.kind === block.category && m.choices.length));
 
 /** The amps to step through: those that the list shows for this one, in the same order. */
 function ampsLike(block) {
