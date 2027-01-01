@@ -94,9 +94,13 @@ The README has the [list of files](../README.md#how-it-fits-together). What is n
   matches. Native requests send none, so everything goes through Swift: `bridge.js` replaces `WebSocket` with a link that
   `LiveLinks.swift` holds.
 - **Other work of `bridge.js`.** It turns `Blob` bodies of `fetch` into bytes, keeps the screen on through the idle timer,
-  puts a button with the Pi's address on the start page, and corrects the address that the page shows as its own.
+  puts a button with the Pi's address near the top of the start page, and corrects the address that the page shows as its
+  own. An urgent note about the 7 days is up there too, as a small iPhone does not show the page's end. Under the form for
+  the passcode it puts **Go back**, as nobody without the code could leave that page otherwise.
 - **Passcode.** The app sends `POST /passcode` with the code as plain text. It takes the key from `Set-Cookie`, keeps it in
   the keychain for that address only, and sends it as a `Cookie` header, also with the live link.
+- **Very large text.** The search puts its message below the buttons then. Above them it has room for the longest message,
+  so that the buttons never move.
 - **Finding the Pi.** The app asks the last address, `firewalker.local` and `10.73.71.1` (the Pi's own Wi-Fi), all at once.
   The server announces no Bonjour service to search for. `GET /build` gives only the commit as plain text, or
   `unknown`, and never the name. The app takes an answer of that form as Firewalker, which is a weak sign.

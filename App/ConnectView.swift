@@ -96,24 +96,17 @@ final class Connecting: ObservableObject {
 
 struct ConnectView: View {
     @ObservedObject var connecting: Connecting
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         ScrollView {
             VStack(spacing: 20) {
-                Image("Flame").resizable().scaledToFit().frame(width: 140, height: 140).clipShape(.rect(cornerRadius: 24))
+                let isLarge = textSize.isAccessibilitySize
+                Image("Flame").resizable().scaledToFit().frame(width: isLarge ? 64 : 140, height: isLarge ? 64 : 140)
+                    .clipShape(.rect(cornerRadius: isLarge ? 12 : 24))
                     .accessibilityHidden(true)
-                Text("Firewalker").font(.largeTitle.bold())
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    if connecting.isLooking { ProgressView() }
-                    // There is room for the longest from the start, as the buttons below must not move away from a finger.
-                    ZStack(alignment: .topLeading) {
-                        ForEach([Connecting.needsFiles, Connecting.silent], id: \.self) { Text($0).hidden() }
-                        Text(connecting.words)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .padding()
-                .background(.quaternary, in: .rect(cornerRadius: 16))
+                Text("Firewalker").font(.largeTitle.bold()).lineLimit(1).minimumScaleFactor(0.5)
+                if !isLarge { news(hasRoom: true) }
                 TextField("Address of your Pi", text: $connecting.typed)
                     .keyboardType(.URL)
                     .textInputAutocapitalization(.never)
@@ -124,7 +117,7 @@ struct ConnectView: View {
                     .frame(minHeight: 48)
                     .background(.quaternary, in: .rect(cornerRadius: 12))
                 Button(action: connecting.connect) {
-                    Text("Connect").bold().frame(maxWidth: .infinity, minHeight: 36)
+                    Text("Connect").bold().foregroundStyle(Color("Ground")).frame(maxWidth: .infinity, minHeight: 36)
                 }
                 .buttonStyle(.borderedProminent)
                 if let words = connecting.copyInWords {
@@ -136,6 +129,8 @@ struct ConnectView: View {
                         Text(words).font(.subheadline).multilineTextAlignment(.center).foregroundStyle(.secondary)
                     }
                 }
+                // Very large, it would push the buttons off the screen. Below them it can grow without moving them.
+                if isLarge { news(hasRoom: false) }
                 if let validity = Validity.inWords(Validity.end) {
                     Text(validity.words).font(.subheadline).foregroundStyle(validity.isUrgent ? .primary : .secondary)
                 }
@@ -148,5 +143,20 @@ struct ConnectView: View {
         .background(Color("Ground"))
         .tint(Color("Flames"))
         .environment(\.colorScheme, .dark)
+    }
+
+    /// How the search goes. With `hasRoom` there is room for the longest from the start, as the buttons below must not
+    /// move away from a finger.
+    private func news(hasRoom: Bool) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            if connecting.isLooking { ProgressView() }
+            ZStack(alignment: .topLeading) {
+                if hasRoom { ForEach([Connecting.needsFiles, Connecting.silent], id: \.self) { Text($0).hidden() } }
+                Text(connecting.words)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding()
+        .background(.quaternary, in: .rect(cornerRadius: 16))
     }
 }
