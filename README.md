@@ -1,60 +1,206 @@
 # Firewalker for iPhone
 
-The iPhone and iPad app for [Firewalker](https://github.com/cmeisinger/firewalker), which controls an HX Stomp XL through a
-Raspberry Pi. It finds the Pi in your network, remembers its passcode, and shows Firewalker's own screens.
+An iPhone and iPad app for [Firewalker](https://github.com/cmeisinger/firewalker), which lets you control a Line 6 HX
+Stomp XL through a Raspberry Pi.
 
-This is the first step of [several](#what-comes-next): it works while the phone can reach the Pi, and not yet elsewhere.
+    HX Stomp XL --USB-- Raspberry Pi with Firewalker --Wi-Fi-- this app
+
+The app shows the same screens that Firewalker shows in a browser: presets, snapshots, blocks and knobs, the tuner,
+tracks, set lists and settings. Away from the Pi, it opens a [copy of your presets](#away-from-the-pi) to look through.
+
+- **Use the app:** [what you need](#what-you-need), [installing](#put-it-on-your-phone),
+  [the first time you open it](#the-first-time-you-open-it), [away from the Pi](#away-from-the-pi),
+  [every 7 days](#every-7-days), [trouble](#when-something-does-not-work),
+  [what works](#what-works-and-what-does-not-yet)
+- **Work on it:** [how it fits together](#how-it-fits-together), [building](#building-and-changing-it), [tests](#tests)
+
+## Why not just use Safari?
+
+Safari works, and needs no installing. The app adds a few things:
+
+- It looks for the Pi when it opens, and remembers where it was.
+- It keeps a copy of your presets, which opens without the Pi, even in airplane mode.
+- It can keep the screen on while you play. A browser allows that only at an `https` address, which most Pis lack.
+- It fills the whole screen, with no address bar.
+
+The price is that you need a Mac to install it, and with a free Apple ID you have to
+[install it again every week](#every-7-days).
+
+## What you need
+
+- A Raspberry Pi with Firewalker already running. If you do not have that yet, start with
+  [Firewalker's own README](https://github.com/cmeisinger/firewalker#readme), and read its advice on backups.
+- An iPhone or iPad with iOS or iPadOS 17 or later, and a cable to connect it to the Mac.
+- A Mac with [Xcode](https://apps.apple.com/app/xcode/id497799835), Apple's free program for building apps. It has to be
+  version 16 or later, and recent enough for the iOS on your phone. It is a large download.
+- An Apple ID. A free one is enough.
 
 ## Put it on your phone
 
-You need a Mac with Xcode, and an iPhone or iPad with iOS 17 or later.
+The app is not in the App Store. Your Mac builds it and copies it to your phone. The steps are the same for an iPad.
 
-1. Open Xcode once. In its settings, under Accounts, sign in with your Apple ID. A free one is enough.
-2. Connect the iPhone or iPad by cable, and tap **Trust** on it. In its Settings, under Privacy & Security, switch on
-   **Developer Mode**. With both connected, the app goes on both.
-3. In a terminal:
+1. **Prepare Xcode.** Open it once and let it finish setting itself up. Under **Xcode, Settings, Accounts**, add your
+   Apple ID.
+2. **Accept Xcode's license,** if you have not yet. Open the Terminal app on the Mac, type this line, and press Return:
+
+       sudo xcodebuild -license
+
+   It asks for your Mac's password, and shows nothing while you type it.
+3. **Connect the phone** to the Mac by cable, unlock it, and tap **Trust**.
+4. **Switch on Developer Mode** on the phone: **Settings, Privacy & Security**, at the very bottom. The phone restarts,
+   and then asks you to confirm.
+5. **Get the app and install it.** In Terminal, one line at a time:
 
        git clone https://github.com/cmeisinger/firewalker-iphone.git
        cd firewalker-iphone
        ./install.sh
 
-4. The first time, allow your own Apple ID on the phone: Settings, General, VPN & Device Management.
+The first build takes a few minutes. The script installs the app on **every** iPhone and iPad that is connected, so
+unplug any that should not have it.
 
-With a free Apple ID, iOS stops opening the app after 7 days. The start page says when. Run `./install.sh` again before
-that. Do not delete the app first: what it keeps would be gone.
+**If the script stops and opens Xcode,** your Mac has no signing certificate for your Apple ID yet. In the window that
+opened, click **Firewalker** at the top left, then **Signing & Capabilities**, and choose your name as the **Team**. Run
+`./install.sh` again. You do this only once: after the first install, the script remembers your team.
+
+## The first time you open it
+
+1. **Trust your Apple ID.** iOS says "Untrusted Developer" at first. Make sure that the phone is online, then go to
+   **Settings, General, VPN & Device Management**, tap it there, and trust it. Open the app again.
+2. **Allow the local network** when iOS asks. Without that, the app cannot reach the Pi.
+3. **Wait a moment** while the app looks for the Pi at `firewalker.local`, and at the address the Pi has on its own
+   Wi-Fi.
+4. **If it does not find the Pi,** type the address that you open Firewalker at in a browser, such as `my-pi.local` or
+   `192.168.1.20`, and tap **Connect**. This is normal if your Pi has another name. The app remembers the address.
+5. **Enter the passcode** if your Pi asks for one. It is in the file `passcode.txt` on the Pi. The phone keeps the key
+   that the Pi gives in return, so you enter the passcode only once.
+
+On the start page, tap **Continue** to play. The line with the Pi's address and **Change** lets you choose another Pi.
+
+## Away from the Pi
+
+Each time the app connects, it brings its copy up to date in the background. Give it a minute the first time. After
+that, the screen that looks for the Pi has a button, **Open offline copy**, with the day that the copy is from.
+
+- You see your presets, their snapshots and knobs, and the list of amps and effects.
+- The presets come from the newest backup on the Pi, which makes one each day when the pedal is left alone for a while.
+  What you changed on the pedal since then is not in the copy.
+- You can turn knobs and try things, but **changes are forgotten** when you leave, and never reach the pedal.
+- Favorites and notes are not in the copy yet.
+- To go back to the pedal, tap **Start page**. The app looks for the Pi again.
+
+Your own presets need a version of Firewalker that is newer than 1.2.2. With an older one, or before the first backup,
+you see example presets.
+
+## Every 7 days
+
+With a free Apple ID, iOS stops opening the app 7 days after it was signed. The start page shows the date, and reminds
+you during the last two days.
+
+To renew it, connect the phone to the Mac, open Terminal in the `firewalker-iphone` folder, and run:
+
+    ./install.sh
+
+Then check the date on the start page. If it has not changed, Xcode has used the old permission again, as it can while
+that is still valid. Run the script again closer to that date.
+
+**Do not delete the app first.** Installing over it keeps the address of your Pi and the offline copy, and deleting it
+does not. To get a newer version of the app as well, run `git pull` before `./install.sh`.
+
+Plan ahead before a gig: once the 7 days are over, only the Mac can bring the app back. Safari still works.
+
+## When something does not work
+
+| What you see | What to do |
+|---|---|
+| "This needs Xcode" | Open Xcode once, and accept its license as in step 2 above. Then run the `xcode-select` line that the script prints |
+| "No iPhone or iPad was found" | Connect it by cable, unlock it, and tap **Trust** |
+| Developer Mode is not in the phone's Settings | Connect the phone to the Mac while Xcode is open, and look again |
+| The script opens Xcode every time | Choosing a Team did not help. Run `TEAM=ABCDE12345 ./install.sh`, with the 10 letters and numbers of your own team |
+| Xcode says that the app identifier is not available | Somebody else's Apple ID has registered it. Under **Signing & Capabilities**, change **Bundle Identifier** to one of your own, such as `com.example.my-firewalker`, and run the script again |
+| One of several devices fails | The script stops at the first problem, so later devices get nothing. Unplug that device, and run it again |
+| "Untrusted Developer" | See [the first time you open it](#the-first-time-you-open-it). The phone has to be online |
+| The app does not open any more | The 7 days are over. Run `./install.sh` again |
+| "Your Pi does not answer" | Check that the Pi is on, and that the phone is on the same Wi-Fi. In the phone's Settings, under **Apps, Firewalker**, **Local Network** has to be on. Open the same address in Safari: if that works, type it into the app |
+| The app says that the Pi needs Line 6's files | Open the Pi's address in a browser on the computer that has HX Edit. The app goes on by itself afterwards |
+
+For anything about the pedal, the sound or the Pi, see
+[Firewalker's manual](https://github.com/cmeisinger/firewalker/blob/main/docs/manual.md).
+
+## What works, and what does not yet
+
+| | State |
+|---|---|
+| Presets, snapshots and blocks, live | Used on an iPhone 16e, with a real Pi and pedal |
+| The tuner, the phone on its side, coming back after a lock | Used on the same iPhone |
+| Saving or deleting presets from the app | There, but not yet tried on a real pedal |
+| iPad | Tested in a simulator only. Saving a preset as a file and split screen have not been tried |
+| Finding a Pi with another name by itself | Not yet. Type its address once |
+| Your presets away from the Pi | Used on the same iPhone, with a copy from the real Pi |
+| Keeping changes that you make away from the Pi | Not yet. It [comes next](#what-comes-next) |
+
+The **Offline** button on the start page is Firewalker's own. It shows the same presets while the app is connected.
+
+What you change in the app changes the real pedal, as it does in the browser. Make a full backup first.
 
 ## How it fits together
 
+The app is a small native shell, in Swift and without other libraries, around a web view. The screens come from the Pi,
+so they always fit the version that runs there. Everything they ask for goes through Swift.
+
 | File | Job |
 |---|---|
-| `Web/screens/` | A copy of Firewalker's screens, unchanged, for when the Pi cannot give its own. `from.json` says which commit they are from |
-| `Web/bridge.js` | What the screens need from the app: the live link, keeping the screen on, choosing another Pi |
-| `App/Screens.swift` | Gets the screens and all they ask for from the Pi. They always fit the version that runs there |
-| `App/LiveLinks.swift` | The live links to the Pi, for the pedal and the tuner |
-| `App/ScreensController.swift` | Shows the screens |
+| `App/AppDelegate.swift` | Starts the app, and switches between the search and the screens |
 | `App/Finder.swift`, `App/ConnectView.swift` | Look for the Pi, and ask for its address |
-| `App/OfflineCopy.swift` | Keeps a copy of the screens, the presets of the newest backup and the gear, to look at later without the Pi |
-| `App/Keys.swift` | Keeps the key that the Pi gives for its passcode, in the phone's keychain |
-| `App/Validity.swift` | Until when iOS opens this copy of the app |
+| `App/PiAddress.swift` | Makes an address out of what people type |
+| `App/ScreensController.swift` | Shows the screens in the web view, and hands over files to save |
+| `App/Screens.swift` | Gets the screens, and all they ask for, from the Pi or the offline copy |
+| `App/OfflineCopy.swift` | Makes and keeps the copy for when the Pi is not there |
+| `App/LiveLinks.swift` | Holds the live links to the Pi, for the pedal and the tuner |
+| `App/Keys.swift` | Keeps the key that the Pi gives for its passcode, in the keychain |
+| `App/Validity.swift` | Reads until when iOS opens this copy of the app |
+| `Web/bridge.js` | Gives the screens what they need from the app: the live link, keeping the screen on, choosing another Pi |
+| `Web/screens/` | A copy of Firewalker's screens, for when the Pi cannot give its own. `from.json` names the commit |
 
-Never change a file in `Web/screens/` here. Change it in Firewalker, then take the new version, from a clone beside this
-one:
+[Where the app stands](docs/handover.md) explains the decisions behind this, and what the Pi's server does.
 
-    python3 tools/update-screens.py ../firewalker
+## Building and changing it
+
+Open `Firewalker.xcodeproj` in Xcode 16 or later, and run the **Firewalker** scheme in a simulator. That needs no Apple
+ID. New files in `App/`, `Tests/` and `UITests/` are picked up without changing the project. Debug builds take the Pi's
+address from the environment variable `FIREWALKER_ADDRESS`, if it is set.
+
+- **Use the pretend pedal,** not a real one, while you work: `firewalker --simulate`.
+- **Do not commit your team ID.** Choosing a Team in Xcode writes it into `Firewalker.xcodeproj/project.pbxproj`. Take
+  that change out before you commit. `install.sh` does not need it: it uses `TEAM=`, then `team.txt`, which Git
+  ignores, then the certificate in your keychain.
+- **Never edit `Web/screens/` here.** Change the screens in Firewalker, then copy its `origin/main` from a clone beside
+  this one:
+
+      python3 tools/update-screens.py ../firewalker
+
+- **Never add Line 6's files** to the app or the repository.
 
 ## Tests
 
+You need Xcode with iPhone and iPad simulators, [Rust](https://rustup.rs), and a clone of Firewalker beside this one:
+
     tools/test.sh ../firewalker
 
-starts Firewalker's own server with its pretend pedal, and uses the app on a simulated iPhone and iPad, side by side. Add
-`iPhone` or `iPad` to test on one of them. It needs Xcode and [Rust](https://rustup.rs). GitHub does the same for every
-pull request.
+This builds Firewalker's server, starts it with its pretend pedal, and uses the app on a simulated iPhone and iPad, side
+by side. Add `iPhone` or `iPad` to test on only one of them. The results are in `build/`.
+
+GitHub runs the same tests for every pull request, and checks that `Web/screens/` is an unchanged copy.
 
 ## What comes next
 
-Looking through your presets away from the Pi, changing them there, and sending the changes to the pedal later.
-[Where the app stands](docs/handover.md) has the plan, the decisions so far, and what is still open.
+1. **Offline editing:** keep the changes that you make away from the Pi, and build new presets there.
+2. **Sync:** send the changes to the pedal once the Pi is in reach.
+
+None of this is in the app yet. [The plan](docs/handover.md#the-plan) has the details, and what is still open.
 
 ## License
 
-[Apache License 2.0](LICENSE). [NOTICE](NOTICE) says what it does not cover.
+[Apache License 2.0](LICENSE). [NOTICE](NOTICE) says what is copied from Firewalker.
+
+This project is not made, endorsed or supported by Line 6 or Yamaha Guitar Group. Names of products belong to their
+owners. Nothing of Line 6's is in this project or in the app.

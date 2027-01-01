@@ -28,6 +28,18 @@ final class LiveTests: XCTestCase {
         return element
     }
 
+    /// Wait until it stays in its place. The start page moves its buttons while its parts arrive, and a tap can miss then.
+    private func settled(_ element: XCUIElement) -> XCUIElement {
+        var (place, since) = (element.frame, Date())
+        let end = Date().addingTimeInterval(60)
+        while Date().timeIntervalSince(since) < 3, Date() < end {
+            Thread.sleep(forTimeInterval: 0.25)
+            let now = element.frame
+            if now != place { (place, since) = (now, Date()) }
+        }
+        return element
+    }
+
     /// Ask the server itself what is playing.
     private func state(_ address: String) async throws -> [String: Any] {
         let link = URLSession.shared.webSocketTask(with: try XCTUnwrap(URL(string: "ws://\(address)/live")))
@@ -49,7 +61,7 @@ final class LiveTests: XCTestCase {
         _ = find(app.buttons["Connected to \(address). Change"])
         keepPicture("start")
         let proceed = find(app.buttons["Continue"])
-        proceed.tap()
+        settled(proceed).tap()
 
         let before = try await state(address)
         // A snapshot's button stays pressed, so iOS takes it for a switch.
@@ -106,9 +118,8 @@ final class LiveTests: XCTestCase {
         field.typeText(try told("PI") + "\n")
         // On a busy computer the first answers can take longer than the app waits for one. It asks again.
         let change = find(app.buttons["Connected to \(try told("PI")). Change"], 90)
-        // The page moves its buttons until it knows the pedal. A tap before that can miss.
         _ = find(app.staticTexts["Simulated pedal. No USB needed."], 60)
-        change.tap()
+        settled(change).tap()
         _ = find(app.staticTexts["Type the address you open Firewalker at."])
     }
 
