@@ -83,6 +83,7 @@ final class ScreensController: UIViewController {
         pages.onAnswer = { [weak self] in self?.tellPage("firewalkerStart", ["answer", $0]) }
         pages.onSending = { [weak self] in self?.tellPage("firewalkerSending", [$0, $1.rawValue, $2, $3]) }
         pages.onPresets = { [weak self] in self?.tellPage("firewalkerPresets", [$0.rawValue, $1, $2]) }
+        pages.onPasscode = { [weak self] in self?.tellPage("firewalkerPasscode", [$0]) }
         pages.onChoose = { [weak self] in self?.onChoose() }
         cover = UIHostingController(rootView: PagesView(model: pages))
         cover.overrideUserInterfaceStyle = .dark // its questions too
@@ -99,12 +100,14 @@ final class ScreensController: UIViewController {
     }
 
     /// Show the page that is on now, or get out of the way of one that the app does not draw.
-    private func show(_ start: StartState, _ sending: SendingState?, _ presets: PresetsState?) {
-        let isOther = (pages.sending == nil) != (sending == nil) || (pages.presets == nil) != (presets == nil)
-        pages.state = start
-        pages.sending = sending
-        pages.presets = presets
-        let isHidden = !start.isShown && sending == nil && presets == nil
+    private func show(
+        _ start: StartState, _ sending: SendingState? = nil, _ presets: PresetsState? = nil, _ passcode: PasscodeState? = nil
+    ) {
+        let before = [pages.sending == nil, pages.presets == nil, pages.passcode == nil]
+        (pages.state, pages.sending, pages.presets, pages.passcode) = (start, sending, presets, passcode)
+        let now = [sending == nil, presets == nil, passcode == nil]
+        let isOther = before != now
+        let isHidden = !start.isShown && !now.contains(false)
         guard isOther || cover.view.isHidden != isHidden else { return }
         cover.view.isHidden = isHidden
         // What is covered must not be read aloud.
@@ -203,7 +206,8 @@ final class ScreensController: UIViewController {
         case "awake": UIApplication.shared.isIdleTimerDisabled = message["on"] as? Bool ?? false
         case "choose": onChoose()
         case "pages": show(
-            .fromPage(message["start"]) ?? StartState(), .fromPage(message["sending"]), .fromPage(message["presets"])
+            .fromPage(message["start"]) ?? StartState(), .fromPage(message["sending"]), .fromPage(message["presets"]),
+            .fromPage(message["passcode"])
         )
         case "leave": onLeave()
         default: break
@@ -274,7 +278,7 @@ extension ScreensController: WKNavigationDelegate, WKUIDelegate {
 
     func webViewWebContentProcessDidTerminate(_ web: WKWebView) {
         links.closeAll()
-        show(StartState(), nil, nil)
+        show(StartState())
         web.load(URLRequest(url: Screens.start))
     }
 }
