@@ -175,8 +175,11 @@ so they always fit the version that runs there. Everything they ask for goes thr
 | `App/OfflineCopy.swift` | Makes and keeps the copy for when the Pi is not there |
 | `App/OfflineEdits.swift` | Keeps the presets that are changed offline |
 | `App/LiveLinks.swift` | Holds the live links to the Pi, for the pedal and the tuner |
+| `App/NoticeView.swift`, `App/AboutView.swift` | What to take care of, before the first connection, and the page with privacy and licenses |
 | `App/Keys.swift` | Keeps the key that the Pi gives for its passcode, in the keychain |
 | `App/Validity.swift` | Reads until when iOS opens this copy of the app |
+| `App/PRIVACY.txt`, `NOTICE.txt`, `LICENSE.txt` | Copies of the files in the main folder, which the app shows. A test compares them |
+| `App/PrivacyInfo.xcprivacy` | Tells Apple what the app keeps and why |
 | `Web/bridge.js` | Gives the screens what they need from the app: the live link, keeping the screen on, choosing another Pi |
 | `Web/screens/` | A copy of Firewalker's screens, for when the Pi cannot give its own. `from.json` names the commit |
 
@@ -224,5 +227,7 @@ This project is not made, endorsed or supported by Line 6 or Yamaha Guitar Group
 owners.
 
 No Line 6 files are in this repository, or in the app as you install it. Once the app connects to your Pi, its offline
-copy keeps what your Pi has on your phone. That includes names, settings and drawings that come from Line 6's files
-there.
+copy keeps what your Pi has on your phone. That includes names and settings that come from Line 6's files there, but not
+Line 6's pictures: without the Pi, gear that has no other picture shows a plain one.
+
+[PRIVACY.md](PRIVACY.md) says what the app keeps and sends. Its maker gets nothing.

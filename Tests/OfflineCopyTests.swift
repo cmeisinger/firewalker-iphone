@@ -37,9 +37,10 @@ final class OfflineCopyTests: XCTestCase {
         Pi([
             "/": "page", "/app.js": "script", "/app.css": "style", "/build": "abc1234", "/placeholder": #"{"stored": []}"#,
             "/own-presets": #"{"taken": 1798760000, "stored": [{"blocks": [{"picture": "a b.jpg", "drawing": null}]}]}"#,
-            "/models": #"[{"id": "57 Dynamic", "drawing": "mic.png"}, {"id": "Amp/1"}]"#,
-            "/models/57%20Dynamic": "about 57", "/models/Amp%2F1": #"{"cabs": [{"picture": "cab.jpg"}]}"#,
-            "/pictures/a%20b.jpg": "photo", "/pictures/mic.png": "drawing", "/pictures/cab.jpg": "cab",
+            "/models": #"[{"id": "57 Dynamic", "picture": "mic.svg", "drawing": "mic.png"}, {"id": "Amp/1", "drawing": "amp.png"}]"#,
+            "/models/57%20Dynamic": "about 57", "/models/Amp%2F1": #"{"picture": "amp.png", "cabs": [{"picture": "cab.jpg"}]}"#,
+            "/pictures/a%20b.jpg": "photo", "/pictures/mic.png": "theirs", "/pictures/amp.png": "theirs",
+            "/pictures/mic.svg": "drawn", "/pictures/cab.jpg": "cab", "/photos": "[]",
         ])
     }
 
@@ -58,11 +59,38 @@ final class OfflineCopyTests: XCTestCase {
         XCTAssertEqual(copy.about.backedUp, Date(timeIntervalSince1970: 1_798_760_000))
         XCTAssertEqual(text("/"), "page")
         XCTAssertEqual(text("/models/57%20Dynamic"), "about 57")
-        for (path, was) in ["/pictures/a%20b.jpg": "photo", "/pictures/mic.png": "drawing", "/pictures/cab.jpg": "cab"] {
+        for (path, was) in ["/pictures/a%20b.jpg": "photo", "/pictures/mic.svg": "drawn", "/pictures/cab.jpg": "cab"] {
             XCTAssertEqual(text(path), was)
         }
         XCTAssertNil(text("/backups"))
         XCTAssertEqual(try folder.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
+    }
+
+    /// Line 6's own pictures stay on the Pi, also where they stand in for a photo. Photos need their credits.
+    func testLine6sPicturesAreNotKept() async throws {
+        let pi = pi()
+        pi.onAsk = { if $0.hasSuffix(".png") && $0.hasPrefix("/pictures") { XCTFail("asked for \($0)") } }
+        try await copier(pi).update()
+        for path in ["/pictures/mic.png", "/pictures/amp.png"] { XCTAssertNil(text(path), path) }
+        pi.set("/photos", 404)
+        pi.set("/build", 200, "def5678")
+        try await copier(pi).update()
+        XCTAssertNil(text("/pictures/cab.jpg"))
+        XCTAssertEqual(text("/pictures/mic.svg"), "drawn")
+    }
+
+    /// One from an older version of the app can have more in it than this one keeps.
+    func testACopyFromAnOlderAppIsMadeAnew() async throws {
+        let pi = pi()
+        try await copier(pi).update()
+        let list = folder.appending(path: OfflineCopy.list)
+        var about = try XCTUnwrap(OfflineCopy(in: folder)).about
+        about.format = nil
+        try JSONEncoder().encode(about).write(to: list)
+        XCTAssertNotNil(OfflineCopy(in: folder), "it can still be opened")
+        let isNew = try await copier(pi).update()
+        XCTAssertTrue(isNew)
+        XCTAssertEqual(OfflineCopy(in: folder)?.about.format, OfflineCopy.format)
     }
 
     func testOnlyWhatIsNewIsFetched() async throws {

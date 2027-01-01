@@ -106,4 +106,15 @@ final class PartsTests: XCTestCase {
         XCTAssertNil(try moved("POST", to: "http://pi.local/elsewhere"))
         XCTAssertEqual(try moved("GET", to: "https://pi.local/build")?.url?.absoluteString, "https://pi.local/build")
     }
+
+    /// The app shows copies of these files.
+    func testTheTextsAreAsInTheProject() throws {
+        let project = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        for (text, file) in [(AboutView.Text.privacy, "PRIVACY.md"), (.notice, "NOTICE"), (.license, "LICENSE")] {
+            XCTAssertFalse(text.words.isEmpty, file)
+            XCTAssertEqual(text.words, try String(contentsOf: project.appending(path: file), encoding: .utf8), file)
+        }
+        XCTAssertNotNil(Bundle.main.url(forResource: "PrivacyInfo", withExtension: "xcprivacy"))
+        XCTAssertNotNil(Bundle.main.url(forResource: "no-picture", withExtension: "svg"))
+    }
 }

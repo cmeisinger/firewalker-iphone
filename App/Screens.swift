@@ -36,8 +36,8 @@ final class Screens: NSObject, WKURLSchemeHandler {
         settings.httpCookieStorage = nil
         settings.httpShouldSetCookies = false
         settings.timeoutIntervalForRequest = 30
-        // Photos of the gear.
-        settings.urlCache = URLCache(memoryCapacity: 16 << 20, diskCapacity: 200 << 20)
+        // Pictures of the gear. They do not stay on the phone this way, as some are Line 6's.
+        settings.urlCache = URLCache(memoryCapacity: 32 << 20, diskCapacity: 0)
         session = URLSession(configuration: settings)
     }
 
@@ -65,7 +65,7 @@ final class Screens: NSObject, WKURLSchemeHandler {
     private func answer(_ request: URLRequest) async -> Result<(HTTPURLResponse, Data), Error> {
         guard let url = request.url else { return .failure(URLError(.badURL)) }
         if let copy {
-            guard request.httpMethod == "GET", let (data, type) = copy.file(url.path()) else {
+            guard request.httpMethod == "GET", let (data, type) = copy.file(url.path()) ?? Self.noPicture(url.path()) else {
                 return .failure(URLError(.notConnectedToInternet))
             }
             return .success((Self.response(url, 200, ["Content-Type": type, "Cache-Control": "no-cache"]), data))
@@ -77,6 +77,14 @@ final class Screens: NSObject, WKURLSchemeHandler {
         }
         if isOurs, let (data, headers) = Self.file(url.path()) { return .success((Self.response(url, 200, headers), data)) }
         return await askPi(request, url)
+    }
+
+    /// What shows offline for gear whose picture is not in the copy.
+    private static func noPicture(_ path: String) -> (data: Data, type: String)? {
+        guard path.hasPrefix("/pictures/"), let url = Bundle.main.url(forResource: "no-picture", withExtension: "svg") else {
+            return nil
+        }
+        return (try? Data(contentsOf: url)).map { ($0, "image/svg+xml") }
     }
 
     /// One of the files in the app.

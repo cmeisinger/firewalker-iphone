@@ -122,11 +122,11 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     const start = document.getElementById("start");
-    const wayOut = (id, text, label) => {
+    const wayOut = (id, text, label, type = "choose") => {
       const button = document.createElement("button");
       Object.assign(button, { id, type: "button", textContent: text, ariaLabel: label });
       button.style.cssText = "min-height: 44px; padding: 0 16px; background: none; color: var(--muted); font-size: 15px";
-      button.onclick = () => tell({ type: "choose" });
+      button.onclick = () => tell({ type });
       return button;
     };
     const usb = start.querySelector(".usb");
@@ -138,6 +138,7 @@
       if (isUrgent) line.style.color = "var(--text)";
       add(line, isUrgent);
     }
+    add(wayOut("about-app", "About this app", "About this app", "about"));
     const small = new CSSStyleSheet();
     small.replaceSync(`@media (max-height: 700px) {
       .start > img { width: 96px; height: 96px; }

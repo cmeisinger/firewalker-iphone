@@ -97,6 +97,7 @@ final class Connecting: ObservableObject {
 struct ConnectView: View {
     @ObservedObject var connecting: Connecting
     @Environment(\.dynamicTypeSize) private var textSize
+    @State private var isAboutOpen = false
 
     var body: some View {
         ScrollView {
@@ -134,12 +135,14 @@ struct ConnectView: View {
                 if let validity = Validity.inWords(Validity.end) {
                     Text(validity.words).font(.subheadline).foregroundStyle(validity.isUrgent ? .primary : .secondary)
                 }
+                Button("About this app") { isAboutOpen = true }.font(.subheadline).frame(minHeight: 44)
             }
             .padding(20)
             .frame(maxWidth: 420)
             .frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.interactively)
+        .sheet(isPresented: $isAboutOpen) { AboutView() }
         .background(Color("Ground"))
         .tint(Color("Flames"))
         .environment(\.colorScheme, .dark)

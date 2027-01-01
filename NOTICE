@@ -8,4 +8,7 @@ Web/screens/from.json says from which commit.
 
 Not made, endorsed or supported by Line 6 or Yamaha Guitar Group. Names of products belong to their owners.
 No Line 6 files are in this project, or in the app as it is installed. What the app shows of them comes from your own
-Raspberry Pi. The app's offline copy keeps some of it on your phone: names, settings and drawings.
+Raspberry Pi. The app's offline copy keeps some of it on your phone: names and settings, but not Line 6's pictures.
+
+Photos of gear come from your Raspberry Pi too. Each keeps its own license, and the app shows who made it. None is in this
+project.

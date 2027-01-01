@@ -11,7 +11,8 @@ final class LiveTests: XCTestCase {
         try XCTUnwrap(ProcessInfo.processInfo.environment[name], "tools/test.sh says it")
     }
 
-    private func open(_ address: String) {
+    private func open(_ address: String, notice: String = "read") {
+        app.launchEnvironment["FIREWALKER_NOTICE"] = notice
         app.launchEnvironment["FIREWALKER_ADDRESS"] = address
         app.launch()
     }
@@ -77,7 +78,12 @@ final class LiveTests: XCTestCase {
     @MainActor
     func testPlayingLive() async throws {
         let address = try told("PI")
-        open(address)
+        // Nothing of the pedal shows before somebody read what to take care of.
+        open(address, notice: "show")
+        let understood = try find(app.buttons["I understand"])
+        keepPicture("notice")
+        XCTAssertFalse(app.buttons["Continue"].exists)
+        settled(understood).tap()
         _ = try find(app.staticTexts["Simulated pedal. No USB needed."])
         _ = try find(app.buttons["Connected to \(address). Change"])
         keepPicture("start")
@@ -146,6 +152,14 @@ final class LiveTests: XCTestCase {
         _ = try find(app.staticTexts["Simulated pedal. No USB needed."])
         XCTAssertLessThan(settled(change, for: Self.onStart).frame.maxY, app.frame.maxY, "it shows without scrolling")
         keepPicture("start-page")
+        let about = app.navigationBars["About Firewalker"]
+        try tap(find(app.buttons["About this app"]), until: about, still: Self.onStart)
+        keepPicture("about")
+        try tap(find(app.buttons["Privacy"]), until: words("BEGINSWITH 'The maker of this app gets nothing from it'"))
+        keepPicture("privacy")
+        try tap(app.navigationBars["Privacy"].buttons.firstMatch, until: about)
+        settled(app.buttons["Done"]).tap()
+        XCTAssert(about.waitForNonExistence(timeout: 20))
         try tap(change, until: app.staticTexts["Type the address you open Firewalker at."], still: Self.onStart)
     }
 

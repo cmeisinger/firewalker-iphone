@@ -419,7 +419,20 @@ real driver code runs against it, with import and export, sample presets that ar
 
 ## Native screens for the App Store
 
-**The owner approved this plan on January 1, 2027. Nothing of it is built yet.**
+**The owner approved this plan on January 1, 2027, and wants as much of it built as can be, before a lawyer has answered the
+questions about a release.** Nothing is submitted without the owner's yes.
+
+Done so far, for any release:
+
+- **Line 6's pictures stay on the Pi.** They are the files that the server names as `drawing`. The offline copy leaves them
+  out, also where one stands in as the `picture` of gear without a photo, and `App/no-picture.svg` shows there. Photos are
+  only kept if `/photos` came along, which has their credits. `OfflineCopy.format` went up, so that copies with those pictures
+  are made anew with the next connection. The live screens hold pictures in memory only.
+- **A notice before the first connection,** in `NoticeView.swift`. `NoticeView.version` goes up if everybody has to read it
+  again. In `DEBUG` builds, `FIREWALKER_NOTICE` shows or skips it.
+- **An About page,** from the search and from the start page, with privacy, notices, license and a way to ask. What it shows
+  are copies of `PRIVACY.md`, `NOTICE` and `LICENSE` in `App/`, and a unit test compares them.
+- **`PrivacyInfo.xcprivacy`** says that nothing is collected, and why `UserDefaults` is used. Keep it and `PRIVACY.md` true.
 
 Two of Apple's [review guidelines](https://developer.apple.com/app-store/review/guidelines/), as read that day, shape it. 4.2
 wants more than a repackaged website. 2.5.2 forbids to load code that changes what the app does, and today the app loads its

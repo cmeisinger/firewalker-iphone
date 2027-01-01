@@ -1,7 +1,11 @@
 import Foundation
 
 /// What the app keeps of a Pi, to look at without it: its screens, the presets of its newest backup, and the gear.
+/// Line 6's own pictures stay on the Pi.
 struct OfflineCopy {
+    /// Goes up when another version of the app would keep something else. 2 is without Line 6's pictures.
+    static let format = 2
+
     struct About: Codable, Equatable {
         struct File: Codable, Equatable {
             /// Its name in the folder of the copy.
@@ -16,6 +20,8 @@ struct OfflineCopy {
         let backedUp: Date?
         /// By what a page asks for, such as `/models`.
         let files: [String: File]
+        /// Copies from before there was this have none.
+        var format: Int?
     }
 
     /// Beside what else the app keeps, where iOS does not clear it away.
@@ -86,6 +92,7 @@ struct Copier {
         var answers: [String: Answer] = [:]
         for path in Self.changing { answers[path] = try await get(path) }
         if let old = OfflineCopy(in: folder), old.about.address == address.url, old.about.build == build,
+           old.about.format == OfflineCopy.format,
            Self.changing.allSatisfy({ old.file($0)?.data == answers[$0]?.data }) { return false }
 
         let new = folder.deletingLastPathComponent().appending(path: folder.lastPathComponent + "-new", directoryHint: .isDirectory)
@@ -104,21 +111,30 @@ struct Copier {
         let screens = (Self.needed + Self.welcome).filter { !Self.changing.contains($0) }
         try await each(screens) { path, answer in answers[path] = answer }
         for path in Self.needed where answers[path] == nil { throw Problem.refused(path, 404) }
-        var pictures = Set<String>()
+        var (pictures, theirs) = (Set<String>(), Set<String>())
+        func note(_ answer: Answer) {
+            pictures.formUnion(Self.files("picture", in: answer.data))
+            theirs.formUnion(Self.files("drawing", in: answer.data))
+        }
         for (path, answer) in answers {
             try keep(path, answer)
-            if path == "/placeholder" || Self.changing.contains(path) { pictures.formUnion(Self.pictures(in: answer.data)) }
+            if path == "/placeholder" || Self.changing.contains(path) { note(answer) }
         }
         let gear = Self.gear(in: answers["/models"]!.data).map { "/models/\(Self.escaped($0))" }
         try await each(gear) { path, answer in
             try keep(path, answer)
-            pictures.formUnion(Self.pictures(in: answer.data))
+            note(answer)
         }
+        // Gear without a photo is shown with Line 6's own picture, which is not for copying. A photo needs its credits, and
+        // Firewalker's own drawings do not.
+        pictures.subtract(theirs)
+        if answers["/photos"] == nil { pictures = pictures.filter { $0.hasSuffix(".svg") } }
         try await each(pictures.sorted().map { "/pictures/\(Self.escaped($0))" }, then: keep)
         guard try await self.build() == build else { throw Problem.updated }
 
         let about = OfflineCopy.About(
-            address: address.url, build: build, backedUp: answers["/own-presets"].flatMap { Self.backedUp($0.data) }, files: kept
+            address: address.url, build: build, backedUp: answers["/own-presets"].flatMap { Self.backedUp($0.data) }, files: kept,
+            format: OfflineCopy.format
         )
         try JSONEncoder().encode(about).write(to: new.appending(path: OfflineCopy.list))
         try Task.checkCancellation()
@@ -177,14 +193,15 @@ struct Copier {
         return list.compactMap { $0["id"] as? String }
     }
 
-    /// The files of all photos and drawings that are named somewhere in there.
-    static func pictures(in data: Data) -> Set<String> {
+    /// The files that are named as this somewhere in there. A `drawing` is Line 6's own. A `picture` is what shows, and can be
+    /// the same.
+    static func files(_ kind: String, in data: Data) -> Set<String> {
         var found = Set<String>()
         func look(_ thing: Any) {
             if let list = thing as? [Any] { list.forEach(look) }
             guard let object = thing as? [String: Any] else { return }
             for (key, value) in object {
-                if ["picture", "drawing"].contains(key), let file = value as? String { found.insert(file) } else { look(value) }
+                if key == kind, let file = value as? String { found.insert(file) } else { look(value) }
             }
         }
         if let all = try? JSONSerialization.jsonObject(with: data) { look(all) }

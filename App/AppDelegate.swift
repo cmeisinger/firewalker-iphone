@@ -50,6 +50,10 @@ final class RootController: UIViewController {
 
     private func open(_ address: PiAddress) {
         UserDefaults.standard.set(address.url.absoluteString, forKey: Self.kept)
+        guard NoticeView.wasRead else {
+            let notice = NoticeView { [weak self] in self?.open(ScreensController(address: address)) }
+            return show(DarkController(rootView: notice))
+        }
         open(ScreensController(address: address))
     }
 
@@ -84,8 +88,13 @@ final class RootController: UIViewController {
     }
 }
 
-/// The search for the Pi, always in dark colors, as the start page is.
-private final class ConnectController: UIHostingController<ConnectView> {
+/// A page of the app's own, always in dark colors, as the start page is.
+private class DarkController<Content: View>: UIHostingController<Content> {
+    override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
+}
+
+/// The search for the Pi.
+private final class ConnectController: DarkController<ConnectView> {
     private let connecting: Connecting
 
     init(_ connecting: Connecting) {
@@ -95,8 +104,6 @@ private final class ConnectController: UIHostingController<ConnectView> {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("made in code only") }
-
-    override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
 
     override func didMove(toParent parent: UIViewController?) {
         super.didMove(toParent: parent)

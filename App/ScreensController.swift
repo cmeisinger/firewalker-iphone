@@ -158,6 +158,7 @@ final class ScreensController: UIViewController {
         case "close": links.close(id)
         case "awake": UIApplication.shared.isIdleTimerDisabled = message["on"] as? Bool ?? false
         case "choose": onChoose()
+        case "about" where presentedViewController == nil: present(AboutView.controller(), animated: true)
         case "leave": onLeave()
         default: break
         }
