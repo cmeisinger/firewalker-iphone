@@ -35,11 +35,15 @@ final class LiveTests: XCTestCase {
         var errorDescription: String? { "\(element) is not there" }
     }
 
-    /// Wait until it stays in its place. The start page moves its buttons while its parts arrive, and a tap can miss then.
-    private func settled(_ element: XCUIElement) -> XCUIElement {
+    /// How long a button of the start page has to stay in its place. The page moves them while its parts arrive, and a tap
+    /// can miss then.
+    private static let onStart: TimeInterval = 3
+
+    /// Wait until it stays in its place.
+    private func settled(_ element: XCUIElement, for still: TimeInterval = 1) -> XCUIElement {
         var (place, since) = (element.frame, Date())
         let end = Date().addingTimeInterval(60)
-        while Date().timeIntervalSince(since) < 3, Date() < end {
+        while Date().timeIntervalSince(since) < still, Date() < end {
             Thread.sleep(forTimeInterval: 0.25)
             let now = element.frame
             if now != place { (place, since) = (now, Date()) }
@@ -49,9 +53,9 @@ final class LiveTests: XCTestCase {
 
     /// Tap it until the other one is there. On a computer that is busy, a web page can miss a tap, and a person would tap
     /// again too.
-    private func tap(_ element: XCUIElement, until next: XCUIElement) throws {
+    private func tap(_ element: XCUIElement, until next: XCUIElement, still: TimeInterval = 1) throws {
         for _ in 0..<3 where element.exists && !next.exists {
-            settled(element).tap()
+            settled(element, for: still).tap()
             if next.waitForExistence(timeout: 20) { return }
         }
         _ = try find(next)
@@ -78,7 +82,7 @@ final class LiveTests: XCTestCase {
         _ = try find(app.buttons["Connected to \(address). Change"])
         keepPicture("start")
         let proceed = try find(app.buttons["Continue"])
-        settled(proceed).tap()
+        settled(proceed, for: Self.onStart).tap()
 
         let before = try await state(address)
         // A snapshot's button stays pressed, so iOS takes it for a switch.
@@ -140,9 +144,9 @@ final class LiveTests: XCTestCase {
         // On a busy computer the first answers can take longer than the app waits for one. It asks again.
         let change = try find(app.buttons["Connected to \(try told("PI")). Change"])
         _ = try find(app.staticTexts["Simulated pedal. No USB needed."])
-        XCTAssertLessThan(settled(change).frame.maxY, app.frame.maxY, "it shows without scrolling")
+        XCTAssertLessThan(settled(change, for: Self.onStart).frame.maxY, app.frame.maxY, "it shows without scrolling")
         keepPicture("start-page")
-        try tap(change, until: app.staticTexts["Type the address you open Firewalker at."])
+        try tap(change, until: app.staticTexts["Type the address you open Firewalker at."], still: Self.onStart)
     }
 
     /// With the largest letters, the buttons still show without scrolling.
@@ -175,21 +179,37 @@ final class LiveTests: XCTestCase {
 
     private var copy: XCUIElement { app.buttons["Open offline copy"] }
 
-    /// Connect once, and then open the app where no Pi is, with a copy of this one's presets.
+    /// Whether an earlier test has made a copy of the Pi with presets. Making one takes a while.
+    private static var hasCopy = false
+
+    /// Open the app where no Pi is, with a copy of the presets of one, and without changes to them. If there is no such
+    /// copy, connect once to get it.
     @MainActor
     private func openWithACopy() async throws {
+        if Self.hasCopy {
+            app.launchEnvironment["FIREWALKER_FORGET_EDITS"] = "1"
+            open("127.0.0.1:9")
+            app.launchEnvironment["FIREWALKER_FORGET_EDITS"] = nil
+            // A test that connected to another Pi in between has replaced it.
+            if words("BEGINSWITH 'Your presets, as backed up on'").waitForExistence(timeout: 10) { return }
+            app.terminate()
+        }
         let address = try told("PI_WITH_PRESETS")
         try await backUp(address)
-        app.launchEnvironment["FIREWALKER_FORGET_COPY"] = "1"
+        let forget = ["FIREWALKER_FORGET_COPY", "FIREWALKER_FORGET_EDITS"]
+        for each in forget { app.launchEnvironment[each] = "1" }
         open(address)
-        app.launchEnvironment["FIREWALKER_FORGET_COPY"] = nil
+        for each in forget { app.launchEnvironment[each] = nil }
         // Nothing on screen says when the copy is done. A slow computer gets more time.
         for seconds in [10, 30, 90] {
             _ = try find(app.buttons["Connected to \(address). Change"])
             try await Task.sleep(for: .seconds(seconds))
             app.terminate()
             open("127.0.0.1:9") // nobody is there
-            if copy.waitForExistence(timeout: 10) { break }
+            if copy.waitForExistence(timeout: 10) {
+                Self.hasCopy = true
+                break
+            }
             app.terminate()
             open(address)
         }
@@ -205,9 +225,10 @@ final class LiveTests: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label \(format)")).firstMatch
     }
 
-    /// The app is opened with the Pi there, and then again without it.
+    /// The app is opened with the Pi there, and then again without it. The name puts it right after the test that builds a
+    /// preset, so that both use one copy.
     @MainActor
-    func testTheCopyOpensWithoutThePi() async throws {
+    func testCopyOpensWithoutThePi() async throws {
         try await openWithACopy()
         _ = try find(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Your presets, as backed up on'")).firstMatch)
         keepPicture("offline-choice")

@@ -18,17 +18,13 @@ if [ ! -d "$work/firewalker" ]; then git clone -q "$clone" "$work/firewalker"; f
 git -C "$work/firewalker" fetch -q "$clone" "$commit" 2>/dev/null || true
 git -C "$work/firewalker" checkout -q "$commit"
 
-# The server and the app have nothing to do with each other, so they are built side by side.
-(cd "$work/firewalker" && CARGO_TARGET_DIR="$work/server" cargo build --locked --quiet --bins --example pretend_xl) &
-building=$!
-xcodebuild build-for-testing -project Firewalker.xcodeproj -scheme Firewalker \
-    -destination "generic/platform=iOS Simulator" -derivedDataPath "$work/derived" -quiet
-wait $building
-server=$work/server/debug/firewalker
-ip=$(ipconfig getifaddr en0 || ipconfig getifaddr en1)
+# How long each part takes, as GitHub's computers differ a lot.
+began=$(date +%s)
+took() { echo "$(($(date +%s) - began)) s: $1"; }
 
-# The newest simulator of a kind.
+# The newest simulator of a kind, unless a certain one is wanted.
 simulator() {
+    if [ -n "${DEVICE:-}" ]; then echo "$DEVICE"; return; fi
     xcrun simctl list devices available -j | python3 -c '
 import json, sys
 found = [(system, phone["udid"]) for system, phones in json.load(sys.stdin)["devices"].items() if "iOS" in system
@@ -36,6 +32,27 @@ found = [(system, phone["udid"]) for system, phones in json.load(sys.stdin)["dev
 found.sort(key=lambda each: [int(n) for n in each[0].split("iOS-")[1].split("-")])
 print(found[-1][1])' "$1"
 }
+
+# A device can take minutes to start on GitHub's computers, so it does that while the rest is built. The tests wait for
+# it, as the first one would pay for a device that is still starting.
+starting=
+for kind in $kinds; do
+    device=$(simulator "$kind")
+    (xcrun simctl bootstatus "$device" -b >/dev/null && took "$kind: the simulator has started") &
+    starting="$starting $!"
+done
+
+# The server and the app have nothing to do with each other, so they are built side by side.
+(cd "$work/firewalker" && CARGO_TARGET_DIR="$work/server" cargo build --locked --quiet --bins --example pretend_xl &&
+    took "the server is built") &
+building=$!
+xcodebuild build-for-testing -project Firewalker.xcodeproj -scheme Firewalker \
+    -destination "generic/platform=iOS Simulator" -derivedDataPath "$work/derived" -quiet
+took "the app is built"
+wait $building
+for each in $starting; do wait "$each"; done
+server=$work/server/debug/firewalker
+ip=$(ipconfig getifaddr en0 || ipconfig getifaddr en1)
 
 # Test on one kind of device, with three pretend pedals of its own: a test would notice what another one plays.
 try_on() (
@@ -63,11 +80,9 @@ try_on() (
         sleep 0.5
     done
     passcode=$(sed -n 's/^Passcode for phones: //p' "$work/$kind-passcode.log")
-    device=${DEVICE:-$(simulator "$kind")}
+    device=$(simulator "$kind")
     result=$work/$kind.xcresult
     rm -rf "$result"
-    # A device that is still starting is slow, and the first test would pay for that.
-    xcrun simctl bootstatus "$device" -b >/dev/null
     passed=0
     again=
     if [ "${TRIES:-1}" -gt 1 ]; then again="-retry-tests-on-failure -test-iterations $TRIES"; fi
@@ -75,6 +90,7 @@ try_on() (
     TEST_RUNNER_PI="$open_at" TEST_RUNNER_PI_WITH_PRESETS="$full_at" TEST_RUNNER_PI_WITH_PASSCODE="$closed_at" TEST_RUNNER_PASSCODE="$passcode" \
         xcodebuild test-without-building -project Firewalker.xcodeproj -scheme Firewalker -destination "id=$device" \
         -derivedDataPath "$work/derived" -resultBundlePath "$result" $again -quiet >"$work/$kind.log" 2>&1 || passed=$?
+    took "$kind: the tests have ended"
     if [ $passed -eq 0 ]; then
         xcrun xcresulttool get test-results tests --path "$result" | python3 -c '
 import json, sys

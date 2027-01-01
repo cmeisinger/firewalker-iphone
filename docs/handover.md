@@ -203,7 +203,7 @@ opened later.
 - The search for the Pi shows **Open offline copy**, with the day of the backup. `Screens` then answers from the copy only,
   and no live link is opened. `bridge.js` taps the page's own **Offline** button as soon as the page has all for it.
   **Start page** leads back to the search, which goes on to the Pi if it is there.
-- `testTheCopyOpensWithoutThePi` does all of that with Firewalker's `pretend_xl`, which has presets and can back them up.
+- `testCopyOpensWithoutThePi` does all of that with Firewalker's `pretend_xl`, which has presets and can back them up.
 - Stars and notes are not in the copy, as they come over the live link. Showing them probably needs a change in Firewalker.
 - Changes that are made there stay on the phone since step 3.
 
@@ -315,6 +315,10 @@ real driver code runs against it, with import and export, sample presets that ar
 
 - A and B must never be in the app that runs on the Pi. C is the only part that changes that app, and needs its own plan.
 - Do not build the phone's sync on today's import. It has no base and no id, so the work would be lost.
+- **Time on GitHub.** In seven of eight runs on December 31, 2026, 8 to 10 minutes went by before the first test, mostly
+  for the simulator's first start. So `tools/test.sh` starts it before it builds, and prints how long each part took.
+  Pull requests that change only text skip the simulators. The two offline tests share one copy, so their names keep them
+  next to each other.
 - `tools/test.sh` builds the server from the commit in `Web/screens/from.json`. That is `9bb9208` now, which
   has the test server, and the tests of the offline copy use it.
 - C can share much of `src/pedal/restoring.rs`. Its stricter check needs new work: `elsewhere` in `src/edits.rs` compares
