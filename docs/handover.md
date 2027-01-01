@@ -23,12 +23,12 @@ comes first.
 | Does it compile? | Yes, for the simulator, with Xcode 26.6 on GitHub and 27.3 on the owner's Mac |
 | Do the tests pass? | On the owner's Mac yes, all of them, on a simulated iPhone 17 and iPad (A16) with iOS 27.3, on December 31, 2026. The newest run of pull request 1 says it for GitHub |
 | iPad | The owner wants the app to work there as well as on an iPhone. The screens fit, upright and on its side. Not tried on an iPad: saving a preset as a file, and a split screen |
-| `install.sh` | Never run |
-| On a real iPhone or iPad, a real Pi or a real pedal | Never tried |
+| `install.sh` | Put the app on an iPhone 16e on December 31, 2026. iOS opens that copy until January 7, 2027 |
+| On a real iPhone, with a real Pi | It connected on December 31, 2026, after the owner typed the Pi's name. That Pi is not called `firewalker.local`, so the app did not find it by itself. Playing a session, coming back after a lock, and a real iPad are not tried yet |
 | Steps 2 to 5, offline and sync | Not started. Only the design below exists |
 | Changes in Firewalker's server | None in the app on the Pi, and none approved. The [test server](#a-pretend-pedal-for-sync) is merged in Firewalker's repository, and is not part of that app |
 | `main` | The default branch. Until pull request 1 is merged, it holds only the license and these notes. The app, the README and the tools are on the branch above |
-| The owner's Mac | Apple silicon, macOS 27, Xcode 27.3 with its license accepted and an iOS 27.3 simulator. Git over SSH and `gh` work. Rust is there, and `tools/test.sh` runs. An iPhone 16e with iOS 27.2 is paired. Still missing on December 31, 2026: an Apple ID in Xcode, and Developer Mode on that iPhone |
+| The owner's Mac | Apple silicon, macOS 27, Xcode 27.3 with its license accepted and an iOS 27.3 simulator. Git over SSH and `gh` work. Rust is there, and `tools/test.sh` runs. An iPhone 16e with iOS 27.2 is paired. Xcode has the owner's Apple ID, and the iPhone has Developer Mode on |
 
 ### The tests that failed
 
@@ -276,7 +276,8 @@ For the owner to decide, when that work starts. Both sessions recommend yes to e
 
 - Can stored bytes be changed on a real pedal without a sound? Nobody knows yet.
 - Is one tap to sync right for the owner?
-- Does iOS allow plain HTTP to the Pi, by name and by IP address, on a real phone? The simulator does not prove it.
+- Should the app find a Pi with another name by itself? The server would have to announce itself in the network, which is a
+  change there. Until then its name has to be typed once, and the app keeps it.
 - If the app's 7 days end away from the Mac, it cannot be opened until it is installed again. A paid Apple membership would
   avoid that.
 - The App Store may refuse an app that mostly shows web screens. This matters only if the owner wants to go there.
