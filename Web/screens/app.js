@@ -1301,10 +1301,12 @@ $("cancel-put-back").onclick = () => $("put-back").close();
 /* Sending what was changed offline to the pedal, once somebody asks for it. The server checks each slot first, and
    asks before it replaces something that nobody here has seen. docs/developing.md has what is sent and answered. */
 
-/** How long the server can take for one preset, in milliseconds. The pedal needs about a second. */
+/** How long the server can take for one preset, in milliseconds. A real pedal needed about three seconds. */
 const SEND_PATIENCE = 45000;
 
-const FEW_KNOBS = 3; // as many as are named
+/** How long the list waits for the words of values, in milliseconds. */
+const WORDS_PATIENCE = 5000;
+const FEW_CHANGES = 3; // as many as are shown before a tap
 /** How long the next question cannot be answered, in milliseconds: it moves to where the last one was tapped. */
 const AFTER_ANSWER = 500;
 /** When sending one preset takes so long that it could look as if the app hangs, in milliseconds. */
@@ -1315,6 +1317,8 @@ let isSending = false;
 let progress = ""; // which preset is being sent
 let needsBackup = false; // as something was sent, and the copy on this phone is older
 const leftOut = new Set(); // the slots that nobody wants to send now
+const unfolded = new Set(); // the slots that show all their changes
+const asWritten = new Map(); // how the pedal writes the knobs that were turned offline
 const outcomes = new Map(); // what became of each slot's edit since the list was opened
 
 /** Ask the server whether it takes offline edits at all. One that is too old has no answer. */
@@ -1367,28 +1371,135 @@ function whyUnsendable(edit) {
     : `${UNSHOWABLE} Change the name of the preset or its snapshot in Offline first.`;
 }
 
-/** What somebody did to a preset offline, in a few words. */
-function changeInWords(edit) {
+/** A name for one value of a knob. */
+const valueKey = ({ model }, { id, value }) => JSON.stringify([model, id, value]);
+
+/** The knobs of a block, with what the server said about those that were turned without it. */
+const withWords = (block) => ({
+  ...block, params: block.params.map((p) => ({ ...p, text: p.text ?? asWritten.get(valueKey(block, p)) ?? null })),
+});
+
+/** Ask how the pedal writes what was turned offline. Without an answer, the list only says up or down. */
+async function learnWords() {
+  const shown = pendingEdits().flatMap(([, edit]) => [comparedWith(edit), edit.stored]).filter(Boolean);
+  const unknown = shown.flatMap(({ blocks }) => blocks.flatMap((block) => block.params
+    .filter((p) => !p.text && !p.options.length && block.model).map((p) => valueKey(block, p))));
+  const wanted = [...new Set(unknown)].filter((key) => !asWritten.has(key));
+  if (!wanted.length) return;
+  try {
+    const response = await fetch("/offline-edits/values", {
+      method: "POST", headers: { ...OWN_MARK.headers, "Content-Type": "application/json" },
+      body: `[${wanted.join()}]`, signal: AbortSignal.timeout(WORDS_PATIENCE),
+    });
+    const texts = response.ok ? await response.json() : [];
+    texts.forEach((text, i) => { if (text) asWritten.set(wanted[i], text); });
+  } catch { /* as above */ }
+}
+
+/** What an edit is, if it is more than changes to the preset in its slot. */
+function editInWords(edit) {
   const { stored, base } = edit;
   if (isDeletion(edit)) return `Deletes “${base.name}” from the pedal. Tick it if you want that.`;
-  const original = originalOf(edit);
+  const from = comparedWith(edit);
   if (edit.copied_from) {
-    if (!original) return "A copy of another preset";
-    const isChanged = !isSamePreset({ ...stored, name: original.name }, original);
-    return `A copy of “${original.name}”${isChanged ? ", with changes" : ""}`;
+    const copy = from ? `A copy of “${from.name}”` : "A copy of another preset";
+    return base.blocks.length ? `${copy}. It replaces “${base.name}”.` : copy;
   }
-  if (!base.blocks.length) return "New in an empty slot";
-  const knobs = stored.blocks.flatMap((block, i) => block.params.filter(({ id, value }) =>
-    base.blocks[i]?.params.find((p) => p.id === id)?.value !== value)).map(({ name }) => name);
-  const turned = knobs.length > FEW_KNOBS ? [`${knobs.length} knobs`] : knobs;
-  const areSwitched = stored.snapshots.some(({ enabled }, i) => enabled.join() !== base.snapshots[i].enabled.join());
-  const words = [
-    ...(hasSameBlocks(base, stored) ? turned : ["blocks"]), areSwitched && "blocks switched on or off",
-    stored.tempo !== base.tempo && "tempo",
-    stored.name !== base.name && `name (it was “${base.name}”)`,
-    stored.snapshots.some(({ name }, i) => name !== base.snapshots[i].name) && "names of snapshots",
-  ].filter(Boolean);
-  return words.length ? `Changed: ${words.join(", ")}` : "Changed";
+  return base.blocks.length || isSamePreset(stored, base) ? "" : "New in an empty slot";
+}
+
+/** The preset that the values of an edit are compared with. `undefined` if there is none that says much. */
+function comparedWith(edit) {
+  const original = originalOf(edit);
+  return !isDeletion(edit) && original?.blocks.length ? original : undefined;
+}
+
+/** In which snapshots a block was switched: "on → off in snapshot 2", without them if it was in all. */
+function switchesInWords(before, now) {
+  return [true, false].flatMap((isOn) => {
+    const places = now.flatMap((is, i) => (is === isOn && before[i] !== is ? [i + 1] : []));
+    if (!places.length) return [];
+    const words = isOn ? "off → on" : "on → off";
+    const all = places.length > 1 ? `s ${places.slice(0, -1).join(", ")} and ${places.at(-1)}` : ` ${places[0]}`;
+    return [places.length === now.length ? words : `${words} in snapshot${all}`];
+  });
+}
+
+/** What is different between two stored presets, one by one: of what, how, and in which block, if it is one. */
+function changesOffline(before, now) {
+  const inSnapshots = ({ blocks, snapshots }, block) => snapshots.map((s) => s.enabled[blocks.indexOf(block)]);
+  // The same gear can have another name in another backup.
+  const pairs = hasSameBlocks(before, now) ? now.blocks.map((block, i) => [before.blocks[i], block])
+    : pairUp(before.blocks, now.blocks);
+  const blocks = pairs.flatMap(([old, block]) => {
+    const isStaying = old && block;
+    // A cab goes on and off with its amp.
+    const canSwitch = isStaying && block.part_of === null;
+    const switches = canSwitch ? switchesInWords(inSnapshots(before, old), inSnapshots(now, block)) : [];
+    // Which snapshot is on says nothing about what was switched, so that is not compared here.
+    const others = isStaying && old.model !== block.model ? ["another model with the same name"]
+      : isStaying ? blockChanges({ ...withWords(old), enabled: block.enabled }, withWords(block), () => false)
+        : blockChanges(old, block);
+    return [...switches, ...others].map((how) => [title(block ?? old), how, block ?? old]);
+  });
+  // What is assigned to a block that was added or removed comes and goes with it.
+  const assigned = ({ assignments, footswitches }, side) => {
+    const placeOfPair = ({ block }) => pairs.findIndex((pair) => pair[0] && pair[1] && pair[side].id === block);
+    const staying = assignments.map((one) => ({ ...one, block: placeOfPair(one) })).filter((one) => one.block >= 0);
+    return { footswitches, assignments: staying };
+  };
+  const places = ({ fork }, side) => JSON.stringify([fork?.split, fork?.join,
+    pairs.map((pair) => [pair[side].lane, pair[side].position])]);
+  const isMoved = pairs.every(([old, block]) => old && block) && places(before, 0) !== places(now, 1);
+  const tempos = [before, now].map(({ tempo }) => Number(tempo.toFixed(1)));
+  const changes = [
+    ...before.name === now.name ? [] : [["Name", `${before.name} → ${now.name}`]],
+    ...before.tempo === now.tempo ? []
+      : [["Tempo", tempos[0] === tempos[1] ? "slightly different" : tempos.join(" → ")]],
+    ...blocks,
+    ...isMoved ? [["Blocks", "in other places"]] : [],
+    ...isSamePreset(assigned(before, 0), assigned(now, 1)) ? [] : [["Footswitches and pedals", "do something else"]],
+    ...now.snapshots.flatMap(({ name }, i) => (name === before.snapshots[i].name ? []
+      : [[`Snapshot ${i + 1}`, `${before.snapshots[i].name} → ${name}`]])),
+  ];
+  return changes.length || isSamePreset(before, now) ? changes : [["Some settings", "changed"]];
+}
+
+/** Such changes as a list, with the name of a block only once. */
+function listByBlock(changes) {
+  const items = [];
+  let last;
+  for (const [what, how, block] of changes) {
+    if (!block || block !== last) items.push(element("li", {}, element("b", { textContent: what })));
+    items.at(-1).append(element("span", { textContent: how }));
+    last = block;
+  }
+  return items;
+}
+
+/** The list of what is different in one preset. A long one shows the rest after a tap. */
+function changesOf(index, edit) {
+  const from = comparedWith(edit);
+  // A copy always has a slot of its own, and mostly a name of its own, too.
+  const before = edit.copied_from ? { ...from, name: edit.stored.name } : from;
+  const changes = from ? changesOffline(before, edit.stored) : [];
+  if (!changes.length) return [];
+  const isWhole = unfolded.has(index) || changes.length <= FEW_CHANGES + 1;
+  const list = element("ul", { className: "changes", ariaLabel: "What changed" },
+    ...listByBlock(isWhole ? changes : changes.slice(0, FEW_CHANGES)));
+  // The pedal has something else by now, so its values are not those on the left.
+  const isOlder = outcomes.get(index)?.isOlder && !edit.copied_from;
+  const hint = element("p", { textContent: "Compared with the version you started from:" });
+  const parts = isOlder ? [hint, list] : [list];
+  if (isWhole) return parts;
+  const more = element("button", {
+    type: "button", className: "more-changes", textContent: `Show ${changes.length - FEW_CHANGES} more changes`,
+    onclick() {
+      unfolded.add(index);
+      drawSending();
+    },
+  });
+  return [...parts, more];
 }
 
 /** The first slot that nobody uses, on the pedal or on this phone. */
@@ -1436,29 +1547,35 @@ function sendingRow([index, edit]) {
       drawSendButton();
     },
   });
+  const what = editInWords(edit);
   const row = element("div", { className: "sending-row", tabIndex: -1 },
     element("label", {}, tick, element("span", {}, element("strong", { textContent: `${label} ${name}` }),
-      element("small", { textContent: changeInWords(edit) }))));
+      ...what ? [element("small", { textContent: what })] : [])));
   row.dataset.slot = index;
   const isPartlySaved = edit.playing && !problem
     && "Only what you saved is sent. Your newer changes stay on this phone.";
   for (const words of [problem, isPartlySaved, outcome?.why ? questionInWords(outcome, index, edit) : outcome?.words]) {
     if (words) row.append(element("p", { textContent: words }));
   }
-  if (!outcome?.why) return row;
+  const changes = changesOf(index, edit);
+  if (!outcome?.why) {
+    row.append(...changes);
+    return row;
+  }
   const buttons = answersTo(outcome, index, edit).map(([textContent, agreed]) => element("button", {
     type: "button", textContent, disabled: isSending, onclick: () => sendAll([[index, agreed]]),
   }));
   const notNow = element("button", {
     type: "button", textContent: "Not now", disabled: isSending,
     onclick() {
-      outcomes.set(index, { words: "Not sent. It stays on this phone." });
+      outcomes.set(index, { words: "Not sent. It stays on this phone.", isOlder: outcome.isOlder });
       leftOut.add(index);
       drawSending();
       backUpSent();
     },
   });
-  row.append(element("div", { className: "sending-answers" }, notNow, ...buttons));
+  // However long the list is, the answers are in sight.
+  row.append(element("div", { className: "sending-answers" }, notNow, ...buttons), ...changes);
   return row;
 }
 
@@ -1554,7 +1671,9 @@ async function sendEdit(index, agreed = {}) {
   if (said.answer === "refused") leftOut.add(index);
   // To try again is to send the same with the same yes. Otherwise "Keep both" could make a second copy.
   const isAsking = said.answer === "ask";
-  outcomes.set(index, isAsking ? { why, now, words, agreed } : { words: asOnPedal(words), now: there, agreed });
+  const isOlder = ["changed", "unknown"].includes(why) || outcomes.get(index)?.isOlder;
+  outcomes.set(index, isAsking ? { why, now, words, agreed, isOlder }
+    : { words: asOnPedal(words), now: there, agreed, isOlder });
   return said.answer !== "wait";
 }
 
@@ -1611,25 +1730,35 @@ async function sendAll(edits) {
     isSending = false;
     keepAwake();
     drawSending();
+    // Questions come first, and that may be above what shows.
+    if (hasQuestion()) $("sending-list").scrollTop = 0;
   }
   backUpSent();
 }
 
+/** Whether the server wants to know something about any of them. */
+const hasQuestion = () => [...outcomes.values()].some(({ why }) => why);
+
 /** Have what was sent backed up, so that the copy on this phone is as new. Not while a question is open, as nothing can
  *  be sent during a backup. */
 function backUpSent() {
-  const isAsking = $("sending").open && [...outcomes.values()].some(({ why }) => why);
+  const isAsking = $("sending").open && hasQuestion();
   if (!needsBackup || isSending || isAsking || offline || !isConnected()) return;
   needsBackup = !send({ type: "back_up" });
 }
 
-$("open-sending").onclick = () => {
+$("open-sending").onclick = async () => {
   outcomes.clear();
   leftOut.clear();
+  unfolded.clear();
   // Somebody may have been trying things out, so what is gone for good needs a tap of its own.
   for (const [index, edit] of pendingEdits()) if (isDeletion(edit)) leftOut.add(index);
   drawSending();
   $("sending").showModal();
+  const before = asWritten.size;
+  await learnWords();
+  // A tap while it is drawn again could miss what it was for.
+  if ($("sending").open && asWritten.size > before) drawSending();
 };
 $("send-edits").onclick = () => sendAll(chosenEdits().map((index) => [index, outcomes.get(index)?.agreed]));
 $("close-sending").onclick = () => $("sending").close();
@@ -3508,7 +3637,12 @@ function blockChanges(old, block, isMovedBySnapshot) {
   const params = block.params.flatMap((param) => {
     const before = old.params.find((p) => p.id === param.id);
     if (!before || isMovedBySnapshot(param) || before.value === param.value) return [];
-    const [from, to] = [before, param].map(written);
+    const both = [before, param];
+    // The words of one and the mere number of the other do not fit together: 3.5 and 0.8 can mean 3.5 and 8.0.
+    if (!param.options.length && both.filter(({ text }) => text).length === 1) {
+      return [`${param.name} turned ${param.value > before.value ? "up" : "down"}`];
+    }
+    const [from, to] = both.map(written);
     return from === to ? [`${param.name} slightly different`] : [`${param.name} ${from} → ${to}`];
   });
   return [...block.enabled === old.enabled ? [] : [block.enabled ? "on" : "off"], ...params];

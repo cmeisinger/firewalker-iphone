@@ -28,7 +28,7 @@ the offline copy, is done too. So is step 3, offline editing. Next is sync.
 | Step 2, the offline copy | The owner approved its [plan](#step-2-the-offline-copy) on December 31, 2026. Done. Tested on a simulated iPhone and iPad. On December 31, 2026, the owner's own presets, copied from the real Pi, opened on the iPhone without it, and matched |
 | Step 3, offline editing | The owner approved its [plan](#step-3-offline-editing) on December 31, 2026. Keeping changes is built on both sides, and tested together on a simulated iPhone and iPad. Adding blocks offline too. Firewalker has both on `main` since `9bb9208`, which the owner's Pi runs since December 31, 2026. Done: the owner built a preset in airplane mode on the real iPhone, closed the app, and found it again |
 | Steps 4 and 5, sync | A [plan](#the-plan-for-sync) for both sides, which the owner approved on January 1, 2027, for the pretend pedal. Parts 1, 3 and 4 are built, and work together on a simulated iPhone and iPad. The trial on the real pedal passed on January 1, 2027, as Firewalker's session says. The owner had sending switched on for their Pi the same day. The first try on the real iPhone sent nothing, as [a redirect](#sending-to-a-pi-with-https) swallowed it. With `https://` typed in front of the address, it worked, as the owner says |
-| Changes in Firewalker's server | Fingerprints, the safe store and the page that sends are in Firewalker's `main` at `ac50a54`, which the screens in this app are from. The Pi gets each merged version right away, and takes offline edits since January 1, 2027. The [test server](#a-pretend-pedal-for-sync) is merged in Firewalker's repository, and is not part of that app |
+| Changes in Firewalker's server | Fingerprints, the safe store and the page that sends are in Firewalker's `main`. The screens in this app are from `a5d42f0`, whose sending list shows each change with its old and new value. The Pi gets each merged version right away, and takes offline edits since January 1, 2027. The [test server](#a-pretend-pedal-for-sync) is merged in Firewalker's repository, and is not part of that app |
 | `main` | The default branch, with the app |
 | The owner's Mac | Apple silicon, macOS 27, Xcode 27.3 with its license accepted and an iOS 27.3 simulator. Git over SSH and `gh` work. Rust is there, and `tools/test.sh` runs. An iPhone 16e with iOS 27.2 is paired. Xcode has the owner's Apple ID, and the iPhone has Developer Mode on |
 
@@ -409,7 +409,7 @@ real driver code runs against it, with import and export, sample presets that ar
   for the simulator's first start. So `tools/test.sh` starts it before it builds, and prints how long each part took.
   Pull requests that change only text skip the simulators. The two offline tests share one copy, so their names keep them
   next to each other.
-- `tools/test.sh` builds the server from the commit in `Web/screens/from.json`. That is `ac50a54` now, which
+- `tools/test.sh` builds the server from the commit in `Web/screens/from.json`. That is `a5d42f0` now, which
   has the test server, and the tests of the offline copy use it.
 - C can share much of `src/pedal/restoring.rs`. Its stricter check needs new work: `elsewhere` in `src/edits.rs` compares
   other snapshots, but skips those that never played and, for knobs, the one that played when the preset was saved.
@@ -445,6 +445,9 @@ stay as they are.
 
 ## Open points
 
+- Offline, a knob that is turned shows the pedal's raw number, such as 0.6 in place of 5.8. The sending list is right, as
+  the server writes the values there. Firewalker's session wants to send along how each knob is written, once the owner
+  agrees.
 - Can stored bytes be changed on a real pedal without a sound? The trial did not report on that.
 - Should the app find a Pi with another name by itself? The server would have to announce itself in the network, which is a
   change there. Until then its name has to be typed once, and the app keeps it.
