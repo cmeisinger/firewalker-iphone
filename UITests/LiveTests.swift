@@ -23,9 +23,16 @@ final class LiveTests: XCTestCase {
         add(picture)
     }
 
-    private func find(_ element: XCUIElement, _ wait: TimeInterval = 20) -> XCUIElement {
-        XCTAssertTrue(element.waitForExistence(timeout: wait), "\(element) is not there")
+    /// GitHub's computers can take most of a minute for one look at the screen. What is not there ends the test, as
+    /// `continueAfterFailure` does not do that for an async one.
+    private func find(_ element: XCUIElement, _ wait: TimeInterval = 90) throws -> XCUIElement {
+        guard element.waitForExistence(timeout: wait) || element.exists else { throw Missing(element: "\(element)") }
         return element
+    }
+
+    private struct Missing: LocalizedError {
+        let element: String
+        var errorDescription: String? { "\(element) is not there" }
     }
 
     /// Wait until it stays in its place. The start page moves its buttons while its parts arrive, and a tap can miss then.
@@ -57,16 +64,16 @@ final class LiveTests: XCTestCase {
     func testPlayingLive() async throws {
         let address = try told("PI")
         open(address)
-        _ = find(app.staticTexts["Simulated pedal. No USB needed."])
-        _ = find(app.buttons["Connected to \(address). Change"])
+        _ = try find(app.staticTexts["Simulated pedal. No USB needed."])
+        _ = try find(app.buttons["Connected to \(address). Change"])
         keepPicture("start")
-        let proceed = find(app.buttons["Continue"])
+        let proceed = try find(app.buttons["Continue"])
         settled(proceed).tap()
 
         let before = try await state(address)
         // A snapshot's button stays pressed, so iOS takes it for a switch.
         let name = try XCTUnwrap((before["snapshots"] as? [String])?.last)
-        find(app.switches.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch).tap()
+        try settled(find(app.switches.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch)).tap()
         keepPicture("live")
         XCUIDevice.shared.orientation = .landscapeLeft
         try await Task.sleep(for: .seconds(1))
@@ -84,7 +91,7 @@ final class LiveTests: XCTestCase {
         try await Task.sleep(for: .seconds(3))
         app.activate()
         let first = try XCTUnwrap((before["snapshots"] as? [String])?.first)
-        find(app.switches.matching(NSPredicate(format: "label CONTAINS %@", first)).firstMatch).tap()
+        try settled(find(app.switches.matching(NSPredicate(format: "label CONTAINS %@", first)).firstMatch)).tap()
         for _ in 0..<40 {
             if try await state(address)["snapshot"] as? Int == 0 { return }
             try await Task.sleep(for: .milliseconds(250))
@@ -95,32 +102,32 @@ final class LiveTests: XCTestCase {
     func testThePasscodeIsAskedForOnce() throws {
         let (address, passcode) = (try told("PI_WITH_PASSCODE"), try told("PASSCODE"))
         open(address)
-        let field = find(app.textFields["Passcode"])
+        let field = try find(app.textFields["Passcode"])
         field.tap()
         field.typeText(passcode)
         keepPicture("passcode")
         app.buttons["Connect"].tap()
-        _ = find(app.staticTexts["Simulated pedal. No USB needed."])
+        _ = try find(app.staticTexts["Simulated pedal. No USB needed."])
         app.terminate()
         open(address)
-        _ = find(app.staticTexts["Simulated pedal. No USB needed."])
+        _ = try find(app.staticTexts["Simulated pedal. No USB needed."])
         XCTAssertFalse(app.textFields["Passcode"].exists)
     }
 
     func testAnotherPi() throws {
         open("127.0.0.1:9") // nobody is there
-        let field = find(app.textFields["Address of your Pi"])
-        _ = find(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Your Pi does not answer'")).firstMatch, 40)
+        let field = try find(app.textFields["Address of your Pi"])
+        _ = try find(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Your Pi does not answer'")).firstMatch)
         keepPicture("not-found")
         field.tap()
         field.press(forDuration: 1.2)
-        find(app.menuItems["Select All"]).tap()
+        try settled(find(app.menuItems["Select All"])).tap()
         field.typeText(try told("PI") + "\n")
         // On a busy computer the first answers can take longer than the app waits for one. It asks again.
-        let change = find(app.buttons["Connected to \(try told("PI")). Change"], 90)
-        _ = find(app.staticTexts["Simulated pedal. No USB needed."], 60)
+        let change = try find(app.buttons["Connected to \(try told("PI")). Change"])
+        _ = try find(app.staticTexts["Simulated pedal. No USB needed."])
         settled(change).tap()
-        _ = find(app.staticTexts["Type the address you open Firewalker at."])
+        _ = try find(app.staticTexts["Type the address you open Firewalker at."])
     }
 
     /// Have the server make a backup, as the Pi does by itself each day.
@@ -150,7 +157,7 @@ final class LiveTests: XCTestCase {
         let copy = app.buttons["Open offline copy"]
         // Nothing on screen says when the copy is done. A slow computer gets more time.
         for seconds in [10, 30, 90] {
-            _ = find(app.buttons["Connected to \(address). Change"], 90)
+            _ = try find(app.buttons["Connected to \(address). Change"])
             try await Task.sleep(for: .seconds(seconds))
             app.terminate()
             open("127.0.0.1:9") // nobody is there
@@ -158,23 +165,23 @@ final class LiveTests: XCTestCase {
             app.terminate()
             open(address)
         }
-        _ = find(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Your presets, as backed up on'")).firstMatch)
+        _ = try find(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Your presets, as backed up on'")).firstMatch)
         keepPicture("offline-choice")
         // Nothing may move away from a finger when the words above change.
         let place = copy.frame
-        _ = find(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Your Pi does not answer'")).firstMatch, 40)
+        _ = try find(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Your Pi does not answer'")).firstMatch)
         XCTAssertEqual(copy.frame, place)
-        copy.tap()
+        settled(copy).tap()
         // The preset's name is a button in the page.
         let anything = app.webViews.descendants(matching: .any)
-        _ = find(anything.matching(NSPredicate(format: "label CONTAINS 'Offline: your copy from'")).firstMatch)
-        _ = find(anything.matching(NSPredicate(format: "label CONTAINS 'Full Rig'")).firstMatch)
+        _ = try find(anything.matching(NSPredicate(format: "label CONTAINS 'Offline: your copy from'")).firstMatch)
+        _ = try find(anything.matching(NSPredicate(format: "label CONTAINS 'Full Rig'")).firstMatch)
         keepPicture("offline-live")
-        find(app.buttons["Menu"]).tap()
-        find(app.links["Presets"]).tap()
-        _ = find(anything.matching(NSPredicate(format: "label CONTAINS 'More Drive'")).firstMatch)
+        try settled(find(app.buttons["Menu"])).tap()
+        try settled(find(app.links["Presets"])).tap()
+        _ = try find(anything.matching(NSPredicate(format: "label CONTAINS 'More Drive'")).firstMatch)
         keepPicture("offline-presets")
-        find(app.buttons["Start page"].firstMatch).tap()
-        _ = find(copy)
+        try settled(find(app.buttons["Start page"].firstMatch)).tap()
+        _ = try find(copy)
     }
 }
