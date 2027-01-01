@@ -27,8 +27,8 @@ the offline copy, is done too. So is step 3, offline editing. Next is sync.
 | On a real iPhone, with a real Pi | It connected on December 31, 2026, after the owner typed the Pi's name. That Pi is not called `firewalker.local`, so the app did not find it by itself. The owner says that these work: snapshots, presets and blocks on the real pedal, coming back after a lock, the phone on its side, and the tuner with the sound back afterwards. Not tried: saving or deleting presets from the app, and a real iPad |
 | Step 2, the offline copy | The owner approved its [plan](#step-2-the-offline-copy) on December 31, 2026. Done. Tested on a simulated iPhone and iPad. On December 31, 2026, the owner's own presets, copied from the real Pi, opened on the iPhone without it, and matched |
 | Step 3, offline editing | The owner approved its [plan](#step-3-offline-editing) on December 31, 2026. Keeping changes is built on both sides, and tested together on a simulated iPhone and iPad. Adding blocks offline too. Firewalker has both on `main` since `9bb9208`, which the owner's Pi runs since December 31, 2026. Done: the owner built a preset in airplane mode on the real iPhone, closed the app, and found it again |
-| Steps 4 and 5, sync | Not started. Only the design below exists |
-| Changes in Firewalker's server | None in the app on the Pi, and none approved. The [test server](#a-pretend-pedal-for-sync) is merged in Firewalker's repository, and is not part of that app |
+| Steps 4 and 5, sync | A [plan](#the-plan-for-sync) for both sides, which the owner approved on January 1, 2027, for the pretend pedal. No code yet |
+| Changes in Firewalker's server | Fingerprints for sync are in Firewalker's `main` since `770c50a`, and not on the Pi yet. The rest of the [plan for sync](#the-plan-for-sync) is approved for the pretend pedal. The [test server](#a-pretend-pedal-for-sync) is merged in Firewalker's repository, and is not part of that app |
 | `main` | The default branch, with the app |
 | The owner's Mac | Apple silicon, macOS 27, Xcode 27.3 with its license accepted and an iOS 27.3 simulator. Git over SSH and `gh` work. Rust is there, and `tools/test.sh` runs. An iPhone 16e with iOS 27.2 is paired. Xcode has the owner's Apple ID, and the iPhone has Developer Mode on |
 
@@ -52,7 +52,8 @@ own. Screenshots and a recording are in the run's artifacts for 7 days. Open the
 
 ### What to do next
 
-1. Write a plan for [step 4](#sync), sync with the pretend pedal, and get the owner's yes to it before any code.
+1. Build the [plan for sync](#the-plan-for-sync). Its first part is Firewalker's. The tests in this app follow once
+   Firewalker has the safe store and the page.
 2. Try the app on a real iPad.
 3. Run `./install.sh` again around January 7, 2027. Installing again on December 31 did not move that date: Xcode used the
    provisioning profile that it had. When it makes a new one is not known yet, so look at the date after installing.
@@ -74,7 +75,7 @@ Made during the work, and easy to change:
   are released together, and their messages have no version. The screens of commit `e771e1b` were tried with a 1.2.2 server
   and failed: `Cannot read properties of undefined (reading 'length')`.
 - **Presets sync with one tap**, not by themselves, as writing one can change the sound in the middle of a song. The owner
-  was asked about this and has not answered.
+  approved that with the [plan for sync](#the-plan-for-sync).
 - iOS 17 or later, UIKit, Swift 5 mode, bundle id `com.cmeisinger.firewalker`.
 
 ## Rules that must hold
@@ -224,7 +225,7 @@ changes in Firewalker:
 - **The hook.** `bridge.js` sets `firewalkerApp.offline`, with the `edits` that were kept last, and `keep(edits)`, which takes
   all of them each time and is fulfilled once they are on disk. `OfflineEdits.swift` stores the text as it is in
   `Application Support/Edits`, and puts aside what it cannot read. Firewalker's `web/app/offline.js` decides what is in it.
-- **Format 1,** as agreed with Firewalker's session: `{format: 1, slots: {index: {taken, base, stored, playing?, snapshot?}}}`.
+- **Format 1,** as agreed with Firewalker's session: `{format: 1, slots: {index: {taken, fingerprint?, base, stored, playing?, snapshot?}}}`.
   `base` is the preset as the backup of `taken` had it, and stays untouched, as sync compares with it.
 - **Each page has to begin with the newest edits.** One that began with older ones would keep those. So the scripts are made
   anew before each load, also when the page loads itself again. `testThePageGetsWhatWasKeptLast` checks that.
@@ -280,9 +281,66 @@ that. The old version stays under **Earlier versions**. An id for each edit make
 Sync starts when the app is opened, as iOS does not reliably wake an app when the phone comes home. Stars, notes, kept
 blocks and set lists never touch the pedal, so they sync without a tap.
 
+### The plan for sync
+
+**The owner approved this on January 1, 2027, for the pretend pedal only. The trial on the real pedal is not approved,**
+and needs the owner's yes right before it. Written with Firewalker's session. What it says about the server comes from that
+session's reading of the code, and nothing of it was tried.
+
+What the owner sees:
+
+1. Back at the Pi, the app lists the presets that were changed on the phone. Nothing is sent by itself. One tap sends them.
+2. Each one is stored and checked, or the list says why not. What was not stored stays on the phone.
+3. If a slot is not as it was when the phone copied it, the app asks: the phone's version, the pedal's, or both. "Both"
+   puts the phone's in a blank slot.
+4. Deleting a preset always gets a question of its own, with the preset's name.
+
+What keeps the presets safe:
+
+- The server reads the slot right before writing, and compares its fingerprint with the one that the edit began from. If
+  the edit has none, it asks.
+- It copies the old preset into a backup first, and reads the new one back. It compares the bytes, and every snapshot. If
+  in doubt, it puts the old bytes back and says so.
+- It changes only what differs in the slot's own bytes. What the phone cannot show stays as it was.
+- It waits while the pedal has unsaved changes, and during a backup, a restore, a track or a recording.
+- The phone forgets an edit only after the server's answer. Sending it again is harmless, as each has an id, and a slot
+  that already has what was sent counts as done.
+- What is not saved offline yet stays on the phone.
+
+| Part | Where | Lines, a guess |
+|---|---|---|
+| 1. Safe store: knobs, switches, tempo, names, snapshot names, and copies of a preset | Firewalker's server | 700 to 1000 |
+| 2. **Trial on the real pedal,** in a blank slot after a full backup. Does a pedal take changed bytes, and silently? | The owner's pedal | |
+| 3. The list, the button and the questions | Firewalker's page | 400 to 600 |
+| 4. A test for each row of the table above, and for a connection lost halfway, on a simulated iPhone and iPad | This app | 200 to 400 |
+| 5. New presets, and added, changed or removed blocks | Firewalker's server | 500 or more, and the least certain |
+
+- The trial comes early, as parts 1 and 3 are of little use if a real pedal refuses changed bytes.
+- Parts 1, 3 and 4 are released together. The app gives the page the edits also when it is connected, and `keep` is
+  fulfilled only once the file is written.
+- **The offline copy has to follow.** Without that, Offline would show the old preset again once its edit is gone. So after
+  the last edit, the page asks for a backup. It forgets a stored edit only once `/own-presets` has the new fingerprint,
+  and calls `keep` after that. Until then the edit has a `sent` field. The app makes a new copy after each `keep` while it
+  is connected. That last part is built.
+- **The request,** as agreed with Firewalker's session: `POST /offline-edits` with one edit at a time. `answer` is `done`,
+  `ask`, `wait`, `refused` or `failed`, and `words` says it for people. Without an answer, the same is sent again with the
+  same `id`. The app gives up after 30 seconds without any data. Firewalker builds it on its branch `safe-store`.
+- **Without part 5, a preset with an added block stays on the phone,** such as the one that the owner built in airplane
+  mode. The server can only build those step by step, which plays them, so that needs a question first. It cannot give
+  them assignments or snapshots yet.
+- The first version also refuses, each with its reason: changed assignments and footswitches, knobs that snapshots move,
+  switches in a snapshot that never played, moved blocks, split paths, and damaged presets.
+
+The owner decided with the plan:
+
+1. One tap sends everything.
+2. If a changed preset is the one that is playing, it has to be loaded again, which can be heard. The app asks first.
+3. The release waits for part 5 if the trial goes well, as adding blocks is what the owner does offline.
+
 ### What the server would need
 
-None of this is approved. Agree on each with the owner first, and then with Firewalker's own session.
+This list is older than the plan above, which counts where they differ. Point 1 is built, in another form:
+`/own-presets` has the fingerprints of the newest backup. Point 2 is `/new-blocks`.
 
 1. **Fingerprints of all presets**, cheap to ask for. The presets themselves can already be read with `GET /setlist`.
 2. **The gear list with numbers:** ranges and starting values for gear that is not in a preset yet.
@@ -294,12 +352,13 @@ None of this is approved. Agree on each with the owner first, and then with Fire
 
 ### A pretend pedal for sync
 
-**Part A is built. B and C are proposed, not approved.** The owner approved A in Firewalker's own session on December 31,
+**Part A is built. B is in Firewalker's `main` since `a2aec80`. C is part of the [plan for
+sync](#the-plan-for-sync), which is approved.** The owner approved A in Firewalker's own session on December 31,
 2026, and it is in Firewalker's `main` since `4f4d9cd`. That session made this plan by reading `e771e1b`, and the main
 claims were checked against the code from here.
 
-Start it in a clone of Firewalker with `cargo run --locked --example pretend_xl`, or with `-- 9000` for another port. It
-is at `http://127.0.0.1:8089`, for the same computer only and without a passcode, so a simulator can use it and a real
+Start it in a clone of Firewalker with `cargo run --locked --example pretend_xl`, or with `-- 9000 9001` for other ports.
+The second one is for its controls, which Firewalker's `docs/developing.md` describes. It is at `http://127.0.0.1:8089`, for the same computer only and without a passcode, so a simulator can use it and a real
 iPhone cannot. Wait until `GET /presets/0` gives 200, as the pedal is found later than the page. It has presets in 01A to
 01D and 03B, and forgets every change when it stops. It was tried on the owner's Mac: `/setlist` gives 128 slots, five of
 them filled. The app was not tried with it. Keep `--simulate` for the tuner, tracks, Wi-Fi and updates.
@@ -312,7 +371,7 @@ real driver code runs against it, with import and export, sample presets that ar
 | Part, in `firewalker` | What it adds | Lines, a guess | When |
 |---|---|---|---|
 | A. Test server | A separate program that serves the pretend XL on 127.0.0.1 | | Done |
-| B. Controls | Scenes such as a slot changed on the pedal, no blank slot, a pulled cable, a phone cut off, a restart | 250 to 400 | When sync work starts |
+| B. Controls | Scenes such as a slot changed on the pedal, no blank slot, a pulled cable, a phone cut off, a restart | | Done |
 | C. Safe store | Point 4 above | 500 to 800 | After A and B, and before the phone syncs |
 
 - A and B must never be in the app that runs on the Pi. C is the only part that changes that app, and needs its own plan.
@@ -321,7 +380,7 @@ real driver code runs against it, with import and export, sample presets that ar
   for the simulator's first start. So `tools/test.sh` starts it before it builds, and prints how long each part took.
   Pull requests that change only text skip the simulators. The two offline tests share one copy, so their names keep them
   next to each other.
-- `tools/test.sh` builds the server from the commit in `Web/screens/from.json`. That is `508d5f1` now, which
+- `tools/test.sh` builds the server from the commit in `Web/screens/from.json`. That is `a2aec80` now, which
   has the test server, and the tests of the offline copy use it.
 - C can share much of `src/pedal/restoring.rs`. Its stricter check needs new work: `elsewhere` in `src/edits.rs` compares
   other snapshots, but skips those that never played and, for knobs, the one that played when the preset was saved.
@@ -330,16 +389,9 @@ real driver code runs against it, with import and export, sample presets that ar
   or where a real one keeps the knobs that snapshots move. Before C goes on the Pi, try it on the real pedal: in a blank
   slot, after a full backup, and with the owner's yes for that run.
 
-For the owner to decide, when that work starts. Both sessions recommend yes to each:
-
-1. Build the safe store before any sync from the phone?
-2. If the slot changed since the phone copied it, always refuse and ask?
-3. Keep the ids of sent edits across a restart of the server?
-
 ## Open points
 
 - Can stored bytes be changed on a real pedal without a sound? Nobody knows yet.
-- Is one tap to sync right for the owner?
 - Should the app find a Pi with another name by itself? The server would have to announce itself in the network, which is a
   change there. Until then its name has to be typed once, and the app keeps it.
 - If the app's 7 days end away from the Mac, it cannot be opened until it is installed again. A paid Apple membership would

@@ -137,6 +137,48 @@ final class OfflineEditsTests: XCTestCase {
         UIApplication.shared.isIdleTimerDisabled = false
     }
 
+    /// Once changes are on the pedal, the copy has to have them too. One that comes while the copy is made needs another.
+    @MainActor
+    func testTheCopyFollowsWhatIsKeptWhileConnected() async throws {
+        // Nobody is there, so the screens that come with the app show.
+        let screens = ScreensController(address: try XCTUnwrap(PiAddress("127.0.0.1:9")), edits: edits)
+        var copies = 0
+        screens.updateCopy = {
+            copies += 1
+            try? await Task.sleep(for: .seconds(1))
+        }
+        let web = try XCTUnwrap(screens.view as? WKWebView)
+        defer { screens.finish() }
+        func keep() async throws {
+            _ = try await web.callAsyncJavaScript(
+                "await firewalkerApp.offline.keep({ format: 1, slots: {} }); return true", contentWorld: .page
+            )
+        }
+        try await wait { await isLoaded(web) }
+        XCTAssertEqual(copies, 0)
+        try await keep()
+        try await wait { copies == 1 }
+        try await keep()
+        try await wait { copies == 2 }
+        try await Task.sleep(for: .seconds(2))
+        XCTAssertEqual(copies, 2)
+    }
+
+    /// The copy itself cannot be brought up to date without the Pi.
+    @MainActor
+    func testTheCopyStaysWithoutThePi() async throws {
+        let (screens, web) = try open("")
+        defer { screens.finish() }
+        var copies = 0
+        screens.updateCopy = { copies += 1 }
+        try await wait { await isLoaded(web) }
+        _ = try await web.callAsyncJavaScript(
+            "await firewalkerApp.offline.keep({ format: 1, slots: {} }); return true", contentWorld: .page
+        )
+        try await Task.sleep(for: .seconds(2))
+        XCTAssertEqual(copies, 0)
+    }
+
     /// The system ends the app if a link is asked for after the links are done.
     @MainActor
     func testNoLinkOpensAfterTheLast() throws {
