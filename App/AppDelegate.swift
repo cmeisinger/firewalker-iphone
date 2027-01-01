@@ -34,9 +34,8 @@ final class RootController: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = UIColor(named: "Ground")
         #if DEBUG
-            if ProcessInfo.processInfo.environment["FIREWALKER_FORGET_COPY"] != nil {
-                for kept in [OfflineCopy.home, OfflineEdits.home] { try? FileManager.default.removeItem(at: kept) }
-            }
+            for (name, kept) in [("FIREWALKER_FORGET_COPY", OfflineCopy.home), ("FIREWALKER_FORGET_EDITS", OfflineEdits.home)]
+                where ProcessInfo.processInfo.environment[name] != nil { try? FileManager.default.removeItem(at: kept) }
         #endif
         connect(byHand: false)
     }
