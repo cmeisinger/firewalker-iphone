@@ -149,6 +149,10 @@ final class LiveTests: XCTestCase {
         }
         _ = find(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Your presets, as backed up on'")).firstMatch)
         keepPicture("offline-choice")
+        // Nothing may move away from a finger when the words above change.
+        let place = copy.frame
+        _ = find(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Your Pi does not answer'")).firstMatch, 40)
+        XCTAssertEqual(copy.frame, place)
         copy.tap()
         // The preset's name is a button in the page.
         let anything = app.webViews.descendants(matching: .any)

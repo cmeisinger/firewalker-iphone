@@ -3,6 +3,14 @@ import SwiftUI
 /// Looks for the Pi, and asks for its address if it is not where it usually is.
 @MainActor
 final class Connecting: ObservableObject {
+    static let needsFiles = "Your Pi is there, but it still needs Line 6's files. Open its address in a browser on the "
+        + "computer that has HX Edit. This goes on by itself after that."
+    static let silent = {
+        let device = UIDevice.current.model // iPhone or iPad
+        return "Your Pi does not answer. Check that it is on, and that this \(device) is on the same Wi-Fi. "
+            + "In the \(device)'s Settings, under Apps, Firewalker, Local Network has to be on."
+    }()
+
     @Published var typed: String
     @Published var words = "Looking for your Pi…"
     @Published var isLooking = true
@@ -63,15 +71,10 @@ final class Connecting: ObservableObject {
                 switch answer {
                 case let (address, .ready)?: return found(address)
                 case (_, .needsFiles)?:
-                    words = "Your Pi is there, but it still needs Line 6's files. Open its address in a browser on the "
-                        + "computer that has HX Edit. This goes on by itself after that."
+                    words = Self.needsFiles
                 default:
                     tries += 1
-                    if tries > 1 {
-                        let device = UIDevice.current.model // iPhone or iPad
-                        words = "Your Pi does not answer. Check that it is on, and that this \(device) is on the same Wi-Fi. "
-                            + "In the \(device)'s Settings, under Apps, Firewalker, Local Network has to be on."
-                    }
+                    if tries > 1 { words = Self.silent }
                 }
                 try? await Task.sleep(for: .seconds(2))
             }
@@ -90,7 +93,12 @@ struct ConnectView: View {
                 Text("Firewalker").font(.largeTitle.bold())
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     if connecting.isLooking { ProgressView() }
-                    Text(connecting.words).frame(maxWidth: .infinity, alignment: .leading)
+                    // There is room for the longest from the start, as the buttons below must not move away from a finger.
+                    ZStack(alignment: .topLeading) {
+                        ForEach([Connecting.needsFiles, Connecting.silent], id: \.self) { Text($0).hidden() }
+                        Text(connecting.words)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding()
                 .background(.quaternary, in: .rect(cornerRadius: 16))
