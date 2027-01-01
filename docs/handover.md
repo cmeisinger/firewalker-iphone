@@ -15,18 +15,18 @@ a Line 6 HX Stomp XL.
 ## Where it stands
 
 **Step 1, the live app, is done.** The owner used it on an iPhone with the real Pi and pedal on December 31, 2026. Step 2,
-the offline copy, is done too. Step 3, offline editing, has begun.
+the offline copy, is done too. So is step 3, offline editing. Next is sync.
 
 | What | State |
 |---|---|
 | Step 1, the live app | Done, and merged with [pull request 1](https://github.com/cmeisinger/firewalker-iphone/pull/1) |
 | Does it compile? | Yes, for the simulator, with Xcode 26.6 on GitHub and 27.3 on the owner's Mac |
-| Do the tests pass? | On the owner's Mac yes, all of them, on a simulated iPhone 17 and iPad (A16) with iOS 27.3, on December 31, 2026. GitHub runs them for every pull request |
+| Do the tests pass? | On the owner's Mac yes, all of them, on a simulated iPhone 17 and iPad (A16) with iOS 27.3, on December 31, 2026. GitHub runs them for every pull request that changes more than text |
 | iPad | The owner wants the app to work there as well as on an iPhone. The screens fit, upright and on its side. Not tried on an iPad: saving a preset as a file, and a split screen |
 | `install.sh` | Put the app on an iPhone 16e on December 31, 2026. iOS opens that copy until January 7, 2027 |
 | On a real iPhone, with a real Pi | It connected on December 31, 2026, after the owner typed the Pi's name. That Pi is not called `firewalker.local`, so the app did not find it by itself. The owner says that these work: snapshots, presets and blocks on the real pedal, coming back after a lock, the phone on its side, and the tuner with the sound back afterwards. Not tried: saving or deleting presets from the app, and a real iPad |
 | Step 2, the offline copy | The owner approved its [plan](#step-2-the-offline-copy) on December 31, 2026. Done. Tested on a simulated iPhone and iPad. On December 31, 2026, the owner's own presets, copied from the real Pi, opened on the iPhone without it, and matched |
-| Step 3, offline editing | The owner approved its [plan](#step-3-offline-editing) on December 31, 2026. Keeping changes is built on both sides, and tested together on a simulated iPhone and iPad. Adding blocks offline too. Firewalker has both on `main` since `9bb9208`, which the owner's Pi runs since December 31, 2026. What is left is the owner's try on the real iPhone: build a preset in airplane mode |
+| Step 3, offline editing | The owner approved its [plan](#step-3-offline-editing) on December 31, 2026. Keeping changes is built on both sides, and tested together on a simulated iPhone and iPad. Adding blocks offline too. Firewalker has both on `main` since `9bb9208`, which the owner's Pi runs since December 31, 2026. Done: the owner built a preset in airplane mode on the real iPhone, closed the app, and found it again |
 | Steps 4 and 5, sync | Not started. Only the design below exists |
 | Changes in Firewalker's server | None in the app on the Pi, and none approved. The [test server](#a-pretend-pedal-for-sync) is merged in Firewalker's repository, and is not part of that app |
 | `main` | The default branch, with the app |
@@ -52,7 +52,7 @@ own. Screenshots and a recording are in the run's artifacts for 7 days. Open the
 
 ### What to do next
 
-1. Go on with [step 3](#step-3-offline-editing), offline editing.
+1. Write a plan for [step 4](#sync), sync with the pretend pedal, and get the owner's yes to it before any code.
 2. Try the app on a real iPad.
 3. Run `./install.sh` again around January 7, 2027. Installing again on December 31 did not move that date: Xcode used the
    provisioning profile that it had. When it makes a new one is not known yet, so look at the date after installing.
@@ -241,7 +241,7 @@ changes in Firewalker:
   one value for them.
 - The phone cannot tell whether a preset is too much for the pedal.
 - Nothing reaches the pedal in this step. All tests use pretend pedals.
-- It is done when the owner has built a new preset in airplane mode, closed the app, and found it again.
+- The owner has built a new preset in airplane mode, closed the app, and found it again. So this step is done.
 
 ### What works where, when all is done
 
