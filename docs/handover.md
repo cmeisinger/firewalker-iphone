@@ -14,37 +14,35 @@ a Line 6 HX Stomp XL.
 
 ## Where it stands
 
-**Work is paused.** The owner stopped it on December 31, 2026, at 17:25 US Central. Ask before you go on with the app,
-the owner's Mac or the phone. This write-up was asked for after that, and changed nothing in the app.
+**Work goes on.** The owner paused it on December 31, 2026, and resumed it the same evening. Getting pull request 1 green
+comes first.
 
 | What | State |
 |---|---|
 | Step 1, the live app | Written, in [pull request 1](https://github.com/cmeisinger/firewalker-iphone/pull/1), branch `claude/project-thread-4oxrj2`. Not merged |
-| Does it compile? | Yes, for the simulator, with Xcode 26.6 on GitHub |
-| Do the tests pass? | **No.** `LiveTests.testPlayingLive` fails, and the cause is not known. The test run lists no other failure |
+| Does it compile? | Yes, for the simulator, with Xcode 26.6 on GitHub and 27.3 on the owner's Mac |
+| Do the tests pass? | Two failed, and both were [changed](#the-tests-that-failed) in `6b5840e`. The newest run of pull request 1 says whether they pass now |
 | `install.sh` | Never run |
 | On a real iPhone, a real Pi or a real pedal | Never tried |
 | Steps 2 to 5, offline and sync | Not started. Only the design below exists |
-| Changes in Firewalker's server | None made, and none approved |
+| Changes in Firewalker's server | None in the app on the Pi, and none approved. The [test server](#a-pretend-pedal-for-sync) is approved, and being built in Firewalker's repository |
 | `main` | The default branch. Until pull request 1 is merged, it holds only the license and these notes. The app, the README and the tools are on the branch above |
-| The owner's Mac | Apple silicon, macOS 27. The owner says Xcode is installed. Not checked: Xcode's first launch, an Apple ID in Xcode, a connected iPhone. A first check was cut off within seconds, so a partial `firewalker-iphone` folder may be there |
+| The owner's Mac | Apple silicon, macOS 27, Xcode 27.3 with its license accepted and an iOS 27.3 simulator. Git over SSH and `gh` work. No Rust, so `tools/test.sh` cannot run there yet. Not checked: an Apple ID in Xcode, a connected iPhone |
 
-### The failing test
+### The tests that failed
 
-- [This run](https://github.com/cmeisinger/firewalker-iphone/actions/runs/53054813192) tested commit `392222c`, the last
-  one that changed the app. An [earlier run](https://github.com/cmeisinger/firewalker-iphone/actions/runs/53054394249), of
-  `0f9e67d`, also failed `testAnotherPi`.
-- `testPlayingLive` opens the app, reads the start page, taps Continue, taps a snapshot, asks the server whether the
-  snapshot changed, sends the app away, brings it back and taps another snapshot. The log does not say which of these
-  failed, as `tools/test.sh` runs `xcodebuild` with `-quiet`.
-- The run's artifact, `result`, does say it, and has screenshots. Download it, and open `result.xcresult` in Xcode. GitHub
-  deletes it after 7 days. After that, run the test again.
-- The compiler also warns that `testPlayingLive` calls main actor methods from outside that actor. The test class or the
-  test may need `@MainActor`. Whether that has to do with the failure is not known.
+- `testPlayingLive` is `async`, so it ran off the main thread, and Xcode refuses to launch an app from there. It never got
+  further than that. It is on the main actor now. What comes after the launch ran for the first time with that change.
+- `testAnotherPi` failed in some runs. The app asked at the typed address, but got no answer in the 20 seconds that the
+  test waited. It was the first test on a phone that was still starting, and took 11 seconds there in a run that passed.
+  A slow computer is the likely cause, not a proven one. `tools/test.sh` now waits for the phone first, and the test waits
+  longer.
+- `tools/test.sh` now prints why a test failed. Screenshots and a recording are in the run's artifact, `result`, for 7
+  days. Open `result.xcresult` in Xcode.
 
-### What to do next, once the owner says so
+### What to do next
 
-1. Find out why `testPlayingLive` fails, fix it, and get pull request 1 green.
+1. Get pull request 1 green.
 2. On the Mac, check Xcode, the Apple ID and the connected iPhone. Then run `./install.sh`. The
    [README](../README.md#put-it-on-your-phone) has the steps that only the owner can do.
 3. Play a session with the app instead of Safari. That is what "done" means for step 1.
@@ -230,9 +228,10 @@ None of this is approved. Agree on each with the owner first, and then with Fire
 
 ### A pretend pedal for sync
 
-**Proposed, not approved, and nothing of it is built.** Firewalker's own session made this plan on December 31, 2026, by
-reading `e771e1b`. The main claims were checked against the code from here. The owner gives the go-ahead for each part in
-Firewalker's own session.
+**Only part A is approved.** The owner said so in Firewalker's own session on December 31, 2026, and it is being built
+there, on the branch `pretend-xl-server`. B and C are proposed, not approved. That session made this plan by reading
+`e771e1b`, and the main claims were checked against the code from here. Do not point `tools/test.sh` at the test server
+before it is merged.
 
 With `--simulate`, `/presets/{index}` gives 409, `/setlist` gives a `problem`, and import is refused. Leave that as it is.
 Firewalker's tests have a better one in `tests/fake/mod.rs`: a pretend HX Stomp XL at the end of a pretend USB cable. The
@@ -256,12 +255,11 @@ real driver code runs against it, with import and export, sample presets that ar
   or where a real one keeps the knobs that snapshots move. Before C goes on the Pi, try it on the real pedal: in a blank
   slot, after a full backup, and with the owner's yes for that run.
 
-For the owner to decide, when the work starts. Both sessions recommend yes to each:
+For the owner to decide, when that work starts. Both sessions recommend yes to each:
 
-1. Use the pretend XL as a separate test server, and leave `--simulate` alone?
-2. Build the safe store before any sync from the phone?
-3. If the slot changed since the phone copied it, always refuse and ask?
-4. Keep the ids of sent edits across a restart of the server?
+1. Build the safe store before any sync from the phone?
+2. If the slot changed since the phone copied it, always refuse and ask?
+3. Keep the ids of sent edits across a restart of the server?
 
 ## Open points
 
