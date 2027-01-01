@@ -69,4 +69,41 @@ final class PartsTests: XCTestCase {
     func testTextForThePage() {
         XCTAssertEqual(ScreensController.quoted("a \"b\"\n\\"), #""a \"b\"\n\\""#)
     }
+
+    func testAPiThatSendsTheAppToHttps() throws {
+        let pi = try XCTUnwrap(PiAddress("pi.local"))
+        func secured(_ url: String) -> String? { pi.secured(by: URL(string: url))?.url.absoluteString }
+        XCTAssertEqual(secured("https://pi.local/build"), "https://pi.local")
+        XCTAssertEqual(secured("https://PI.local:8443/build"), "https://pi.local:8443")
+        XCTAssertNil(secured("http://pi.local/build"))
+        XCTAssertNil(secured("https://another.local/build"))
+        XCTAssertNil(pi.secured(by: nil))
+        XCTAssertNil(PiAddress("https://pi.local")?.secured(by: URL(string: "https://pi.local:8443/")))
+    }
+
+    /// iOS makes a GET without a body of a POST that is answered with 302.
+    func testWhatIsSentStaysAsItWasWhenThePiMoves() throws {
+        func moved(_ method: String, to place: String) throws -> URLRequest? {
+            let old = try XCTUnwrap(URL(string: "http://pi.local/offline-edits"))
+            var first = URLRequest(url: old)
+            first.httpMethod = method
+            first.setValue("1", forHTTPHeaderField: "X-Firewalker")
+            if method == "POST" { first.httpBody = Data("edit".utf8) }
+            let task = URLSession.shared.dataTask(with: first)
+            defer { task.cancel() }
+            let answer = try XCTUnwrap(HTTPURLResponse(url: old, statusCode: 302, httpVersion: nil, headerFields: nil))
+            let new = URLRequest(url: try XCTUnwrap(URL(string: place)))
+            var next: URLRequest?
+            Redirects().urlSession(.shared, task: task, willPerformHTTPRedirection: answer, newRequest: new) { next = $0 }
+            return next
+        }
+        let again = try XCTUnwrap(moved("POST", to: "https://pi.local/offline-edits"))
+        XCTAssertEqual(again.url?.absoluteString, "https://pi.local/offline-edits")
+        XCTAssertEqual(again.httpMethod, "POST")
+        XCTAssertEqual(again.httpBody, Data("edit".utf8))
+        XCTAssertEqual(again.value(forHTTPHeaderField: "X-Firewalker"), "1")
+        XCTAssertNil(try moved("POST", to: "https://another.local/offline-edits"))
+        XCTAssertNil(try moved("POST", to: "http://pi.local/elsewhere"))
+        XCTAssertEqual(try moved("GET", to: "https://pi.local/build")?.url?.absoluteString, "https://pi.local/build")
+    }
 }

@@ -22,6 +22,17 @@ struct PiAddress: Hashable {
         self.url = url
     }
 
+    /// The same Pi with `https`, if that is where it sent the app. Any other place is not taken for the Pi, as somebody
+    /// else in the network could name one.
+    func secured(by answered: URL?) -> PiAddress? {
+        guard url.scheme == "http", let answered, answered.scheme?.lowercased() == "https",
+              answered.host()?.lowercased() == url.host()
+        else { return nil }
+        var parts = URLComponents()
+        (parts.scheme, parts.host, parts.port) = ("https", answered.host(), answered.port)
+        return parts.string.flatMap(PiAddress.init)
+    }
+
     /// As people would type it.
     var shown: String {
         let text = url.absoluteString

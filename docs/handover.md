@@ -27,8 +27,8 @@ the offline copy, is done too. So is step 3, offline editing. Next is sync.
 | On a real iPhone, with a real Pi | It connected on December 31, 2026, after the owner typed the Pi's name. That Pi is not called `firewalker.local`, so the app did not find it by itself. The owner says that these work: snapshots, presets and blocks on the real pedal, coming back after a lock, the phone on its side, and the tuner with the sound back afterwards. Not tried: saving or deleting presets from the app, and a real iPad |
 | Step 2, the offline copy | The owner approved its [plan](#step-2-the-offline-copy) on December 31, 2026. Done. Tested on a simulated iPhone and iPad. On December 31, 2026, the owner's own presets, copied from the real Pi, opened on the iPhone without it, and matched |
 | Step 3, offline editing | The owner approved its [plan](#step-3-offline-editing) on December 31, 2026. Keeping changes is built on both sides, and tested together on a simulated iPhone and iPad. Adding blocks offline too. Firewalker has both on `main` since `9bb9208`, which the owner's Pi runs since December 31, 2026. Done: the owner built a preset in airplane mode on the real iPhone, closed the app, and found it again |
-| Steps 4 and 5, sync | A [plan](#the-plan-for-sync) for both sides, which the owner approved on January 1, 2027, for the pretend pedal. Parts 1, 3 and 4 are built, and work together on a simulated iPhone and iPad. The trial on the real pedal passed on January 1, 2027, as Firewalker's session says. Sending is still switched off on the owner's Pi, and the owner decides when that changes |
-| Changes in Firewalker's server | Fingerprints, the safe store and the page that sends are in Firewalker's `main` at `ac50a54`, which the screens in this app are from. The Pi gets each merged version right away, with sending switched off. The [test server](#a-pretend-pedal-for-sync) is merged in Firewalker's repository, and is not part of that app |
+| Steps 4 and 5, sync | A [plan](#the-plan-for-sync) for both sides, which the owner approved on January 1, 2027, for the pretend pedal. Parts 1, 3 and 4 are built, and work together on a simulated iPhone and iPad. The trial on the real pedal passed on January 1, 2027, as Firewalker's session says. The owner had sending switched on for their Pi the same day. The first try on the real iPhone sent nothing, as [a redirect](#sending-to-a-pi-with-https) swallowed it. With `https://` typed in front of the address, it worked, as the owner says |
+| Changes in Firewalker's server | Fingerprints, the safe store and the page that sends are in Firewalker's `main` at `ac50a54`, which the screens in this app are from. The Pi gets each merged version right away, and takes offline edits since January 1, 2027. The [test server](#a-pretend-pedal-for-sync) is merged in Firewalker's repository, and is not part of that app |
 | `main` | The default branch, with the app |
 | The owner's Mac | Apple silicon, macOS 27, Xcode 27.3 with its license accepted and an iOS 27.3 simulator. Git over SSH and `gh` work. Rust is there, and `tools/test.sh` runs. An iPhone 16e with iOS 27.2 is paired. Xcode has the owner's Apple ID, and the iPhone has Developer Mode on |
 
@@ -53,9 +53,9 @@ own. Screenshots and a recording are in the run's artifacts for 7 days. Open the
 ### What to do next
 
 1. Part 5 of the [plan for sync](#the-plan-for-sync), which is Firewalker's: new presets, and added or changed blocks. The
-   owner decides whether sending is switched on before that.
+   owner had sending switched on before that.
 2. Try the app on a real iPad.
-3. Once sending is switched on, try on the real iPhone whether it locks itself during a long wait, and what the list says
+3. See on the real iPhone whether it locks itself while it sends for long, and what the list says
    when it is opened again. On a simulator, leaving the app while it sends did no harm.
 4. Run `./install.sh` again around January 7, 2027. Installing again on December 31 did not move that date: Xcode used the
    provisioning profile that it had. When it makes a new one is not known yet, so look at the date after installing.
@@ -331,9 +331,9 @@ What keeps the presets safe:
   after that is complete. The page gets it along with the edits, as the app can be closed before the copy is done.
 - **The request,** as agreed with Firewalker's session: `POST /offline-edits` with one edit at a time. `answer` is `done`,
   `ask`, `wait`, `refused` or `failed`, and `words` says it for people. Without an answer, the same is sent again with the
-  same `id`. The app gives up after 30 seconds without any data. It was tried from here over HTTP with every scene of the controls, and never changed another slot.
-- **The owner's Pi refuses every edit** until the owner wants sending switched on: a normal server takes them only if it
-  is started with `--try-offline-edits`. The pretend XL always does.
+  same `id`. The page gives up after 45 seconds, and the app itself only later. It was tried from here over HTTP with every scene of the controls, and never changed another slot.
+- **A Pi takes edits only if it is started with `--try-offline-edits`.** The owner's is, since January 1, 2027. The pretend
+  XL always takes them.
 - **Changed copies can be sent too.** An edit that was copied from another slot has `copied_from`, the fingerprint of the
   original, and an `id` for its version. The app keeps both as they are.
 - **The tests here** are the three in `UITests/LiveTests.swift` whose names begin with `testSending`. They cover the questions
@@ -352,6 +352,17 @@ The owner decided with the plan:
 2. If a changed preset is the one that is playing, it has to be loaded again, which can be heard. The app asks first.
 3. The release waits for part 5 if the trial goes well, as adding blocks is what the owner does offline.
 
+### Sending to a Pi with https
+
+The owner's Pi has a web server before Firewalker, which answers `http` with 302 and the `https` address. iOS follows that
+with a GET, also after a POST. So the page asked, listened and played as usual, but what it sent became a question, and it
+said that the server did not answer. Nothing was written. The test servers have no redirect, so no test had shown it.
+Unit tests cover the repair now. The whole way was tried once by hand, with such a server and a simulated iPhone.
+
+- While it connects, the app now takes the `https` address if the Pi sends it there under the same name, and keeps that.
+- A POST that is redirected goes to the same name with `https` once more, whole. Anywhere else it is not sent.
+- A key for a passcode belongs to one address, so the passcode may have to be typed once more.
+
 ### What the server would need
 
 This list is older than the plan above, which counts where they differ. Point 1 is built, in another form:
@@ -367,7 +378,7 @@ This list is older than the plan above, which counts where they differ. Point 1 
 
 ### A pretend pedal for sync
 
-**Part A is built. B is in Firewalker's `main` since `a2aec80`. So is C, switched off on the Pi, as part of the [plan for
+**Part A is built. B is in Firewalker's `main` since `a2aec80`. So is C, as part of the [plan for
 sync](#the-plan-for-sync), which is approved.** The owner approved A in Firewalker's own session on December 31,
 2026, and it is in Firewalker's `main` since `4f4d9cd`. That session made this plan by reading `e771e1b`, and the main
 claims were checked against the code from here.
