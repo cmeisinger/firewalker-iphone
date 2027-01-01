@@ -129,6 +129,30 @@ final class Screens: NSObject, WKURLSchemeHandler {
         }
     }
 
+    /// A file of the Pi, such as the sound of an idea. It can be large, so it goes right to a file, which is called `name`.
+    func file(_ path: String, name: String) async throws -> URL {
+        guard let page = URL(string: path, relativeTo: Self.start)?.absoluteURL, page.scheme == Self.scheme,
+              let there = address.of(page)
+        else { throw URLError(.badURL) }
+        var asked = URLRequest(url: there)
+        asked.setValue("1", forHTTPHeaderField: "X-Firewalker")
+        Keys.add(to: &asked, for: address)
+        let (file, response) = try await session.download(for: asked, delegate: Listening(most: 1 << 30))
+        defer { try? FileManager.default.removeItem(at: file) }
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+        let place = Self.place(for: name)
+        try FileManager.default.createDirectory(at: place.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: file, to: place)
+        return place
+    }
+
+    /// In a new folder, so that the file can have any name. The page says it, so it must not lead out of there.
+    nonisolated static func place(for name: String) -> URL {
+        let plain = name.replacingOccurrences(of: "/", with: "_").drop { $0 == "." }.prefix(100)
+        return FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+            .appending(path: plain.isEmpty ? "file" : String(plain), directoryHint: .notDirectory)
+    }
+
     private static func response(_ url: URL, _ status: Int, _ headers: [String: String]) -> HTTPURLResponse {
         HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!
     }
@@ -174,6 +198,16 @@ final class Listening: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     var onEnd: (Result<(Data, URLResponse), Error>) -> Void = { _ in }
 
     init(most: Int) { self.most = most }
+
+    private var watching: NSKeyValueObservation?
+
+    /// What goes right to a file does not come by below.
+    func urlSession(_: URLSession, didCreateTask task: URLSessionTask) {
+        guard task is URLSessionDownloadTask else { return }
+        watching = task.observe(\.countOfBytesReceived) { [most] task, _ in
+            if task.countOfBytesReceived > most { task.cancel() }
+        }
+    }
 
     func urlSession(_: URLSession, dataTask task: URLSessionDataTask, didReceive part: Data) {
         data.append(part)

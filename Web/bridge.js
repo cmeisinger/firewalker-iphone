@@ -66,6 +66,16 @@
     return plainFetch(what, { ...options, body: await options.body.arrayBuffer() });
   };
 
+  /* iOS cannot fetch a file to keep from an address like this page's, so the app gets it from the Pi. Files that the page
+     makes itself, with a `blob:` address, go the usual way. */
+
+  const plainClick = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function click() {
+    const url = this.download && new URL(this.href);
+    if (!url || url.protocol !== location.protocol) return plainClick.call(this);
+    tell({ type: "download", path: url.pathname, name: this.download });
+  };
+
   /* Keeping the screen on. As in a browser, it ends when the app is out of sight. */
 
   let lock = null;

@@ -143,6 +143,16 @@ final class PartsTests: XCTestCase {
         XCTAssertNil(SendingState.fromPage(NSNull()))
     }
 
+    /// The page says what a file is called.
+    func testAFileStaysInItsFolder() {
+        for (name, kept) in ["Riff sound.wav": "Riff sound.wav", "../../x": "_.._x", "..": "file", "": "file", "a/b": "a_b"] {
+            let place = Screens.place(for: name)
+            XCTAssertEqual(place.lastPathComponent, kept, name)
+            XCTAssertEqual(place.deletingLastPathComponent().deletingLastPathComponent().standardizedFileURL.path,
+                           FileManager.default.temporaryDirectory.standardizedFileURL.path, name)
+        }
+    }
+
     func testWhenTheLockIsDue() {
         let now = Date()
         XCTAssertTrue(Lock.isDue(left: nil, now: now))

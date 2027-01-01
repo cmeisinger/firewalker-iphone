@@ -875,7 +875,10 @@ const PRETEND = {
     offline.edited = true;
   },
   delete_preset({ index }) {
-    offline.stored[index] = structuredClone(offline.stored[presets.find(isNew).index]);
+    // What an empty slot has is only known from another one.
+    const blank = presets.find(isNew);
+    if (!blank) return say("Nothing was deleted. Offline, this needs another slot that is empty.");
+    offline.stored[index] = structuredClone(offline.stored[blank.index]);
     noteOrigin(index);
     listOffline();
     if (index === offline.preset) play(index);
@@ -1321,7 +1324,7 @@ $("open-put-back").onclick = () => {
 };
 $("cancel-put-back").onclick = () => $("put-back").close();
 /* Sending what was changed offline to the pedal, once somebody asks for it. The server checks each slot first, and
-   asks before it replaces something that nobody here has seen. docs/developing.md has what is sent and answered. */
+   asks before it replaces something that nobody here has seen. docs/api-offline.md has what is sent and answered. */
 
 /** How long the server can take for one preset, in milliseconds. A real pedal needed about three seconds. */
 const SEND_PATIENCE = 45000;
@@ -1712,7 +1715,10 @@ async function sendEdit(index, agreed = {}) {
   if (said.answer === "done") {
     const slot = agreed.slot ?? index;
     const wasEmpty = agreed.only_if_blank || (there ? there.is_blank : !edit.base.blocks.length);
-    const words = wasEmpty ? said.words : `${said.words} The old one is under Earlier versions.`;
+    // The server keeps no earlier version of a sound that stays.
+    const [before, after] = [edit.base, edit.stored].map((preset) => ({ ...preset, name: "" }));
+    const isOnlyName = !there && isSamePreset(before, after);
+    const words = wasEmpty || isOnlyName ? said.words : `${said.words} The old one is under Earlier versions.`;
     outcomes.delete(index);
     outcomes.set(slot, { isSent: true, name: isDeletion(edit) ? edit.base.name : edit.stored.name, words });
     markSent(index, slot, said);
@@ -4390,11 +4396,10 @@ async function chooseMost() {
   if (!going && (!isOnS3 || isMore)) return keepMost(most);
   $("fewer-backups-title").textContent = `Keep only ${most} backups?`;
   $("fewer-backups-text").textContent = [
-    going ? `This deletes the ${going === 1 ? "oldest backup" : `${going} oldest backups`} from the server,`
-      + ` up to ${day}.`
+    going ? `This deletes ${going === 1 ? "an old backup" : `${going} old backups`} from the server, up to ${day}.`
       : "Nothing is deleted from the server now.",
-    isOnS3 && `On S3 only the newest ${most} stay, too.`,
-    "From then on, each new backup pushes out the oldest, also one you made yourself. Earlier versions of a preset that"
+    isOnS3 && `On S3 only ${most} stay, too.`,
+    "From then on, each new backup pushes out an old one, also one you made yourself. Earlier versions of a preset that"
       + " were only in it go too. This cannot be undone.",
   ].filter(Boolean).join(" ");
   $("confirm-fewer").textContent = going ? `Delete ${going}` : `Keep ${most}`;
@@ -7799,4 +7804,4 @@ for (const button of document.querySelectorAll("[data-panel]")) {
 
 loadPlaceholder();
 connect();
-write("version", "1.3.0");
+write("version", "1.4.0");

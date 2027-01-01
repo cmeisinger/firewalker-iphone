@@ -110,8 +110,8 @@ that, the screen that looks for the Pi has a button, **Open offline copy**, with
 - Favorites and notes cannot be changed there, and are not in the copy yet.
 - To go back to the pedal, tap **Start page**. The app looks for the Pi again.
 
-Your own presets need Firewalker 1.3.0 or later. Keeping changes and adding amps and effects need a version after
-1.3.0. With an older one, or before the first backup, you see example presets.
+Your own presets need Firewalker 1.3.0 or later. Keeping changes and adding amps and effects need 1.4.0 or
+later. With an older one, or before the first backup, you see example presets.
 
 ## Every 7 days
 
@@ -142,6 +142,7 @@ Plan ahead before a gig: once the 7 days are over, only the Mac can bring the ap
 | One of several devices fails | The script stops at the first problem, so later devices get nothing. Unplug that device, and run it again |
 | The app asks whether this is your Pi, and you did not expect that | Something else answers than the last time. Tap **No** unless you know why, such as a new address |
 | Offline changes are gone | Tap **Change** on the start page, then **Settings and privacy**. Under **Earlier offline changes** you can bring them back |
+| You use the app where others are in the same network, such as at a venue | With an address that begins with `http`, the app cannot tell your Pi from something else that answers there. Only an address with `https` solves that, or the Pi's own Wi-Fi with a password |
 | You do not have the passcode, or it is the wrong Pi | Tap **Go back** under the passcode. There you can type another address, or open the offline copy |
 | "Untrusted Developer" | See [the first time you open it](#the-first-time-you-open-it). The phone has to be online |
 | The app does not open any more | The 7 days are over. Run `./install.sh` again |
@@ -229,7 +230,9 @@ GitHub runs the same tests for every pull request that changes more than text, a
 ## What comes next
 
 **Sync:** send the changes that you made away from the Pi to the pedal, once the Pi is in reach. This is built
-and works on a real pedal. Your Pi only takes them if its server is started with `--try-offline-edits`.
+and works on a real pedal. It needs Firewalker 1.4.0 or later on your Pi, and is off there until you switch it on, as
+[Firewalker's manual](https://github.com/cmeisinger/firewalker/blob/main/docs/manual.md#sending-offline-changes) says.
+Playing live works with 1.3.0 too.
 [The plan](docs/handover.md#the-plan) has the details, and what is still open.
 
 ## License

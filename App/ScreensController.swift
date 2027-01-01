@@ -24,6 +24,7 @@ final class ScreensController: UIViewController {
     private var watching: NSKeyValueObservation?
     private var downloaded: URL?
     private var copying: Task<Void, Never>?
+    private var fetching: Task<Void, Never>?
     /// Somebody wants another Pi.
     var onChoose: () -> Void = {}
     var onNeedsFiles: () -> Void = {}
@@ -141,6 +142,7 @@ final class ScreensController: UIViewController {
     func finish() {
         isFinished = true
         copying?.cancel()
+        fetching?.cancel()
         links.finish()
         link?.finish()
         if let waking { NotificationCenter.default.removeObserver(waking) }
@@ -215,6 +217,7 @@ final class ScreensController: UIViewController {
         case "close": links.close(id)
         case "awake": UIApplication.shared.isIdleTimerDisabled = message["on"] as? Bool ?? false
         case "choose": onChoose()
+        case "download" where copy == nil: fetch(message["path"] as? String ?? "", message["name"] as? String ?? "")
         case "pages": show(
             .fromPage(message["start"]) ?? StartState(), .fromPage(message["sending"]), .fromPage(message["presets"])
         )
@@ -298,14 +301,36 @@ extension ScreensController: WKDownloadDelegate {
         _: WKDownload, decideDestinationUsing _: URLResponse, suggestedFilename name: String,
         completionHandler: @escaping (URL?) -> Void
     ) {
-        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        downloaded = folder.appending(path: name)
-        completionHandler(downloaded)
+        let place = Screens.place(for: name)
+        try? FileManager.default.createDirectory(at: place.deletingLastPathComponent(), withIntermediateDirectories: true)
+        downloaded = place
+        completionHandler(place)
     }
 
     func downloadDidFinish(_: WKDownload) {
-        guard let downloaded else { return }
+        if let downloaded { offer(downloaded) }
+    }
+
+    func download(_: WKDownload, didFailWithError _: Error, resumeData _: Data?) { sayItFailed() }
+
+    /// Get a file from the Pi. One at a time, as they can be large.
+    private func fetch(_ path: String, _ name: String) {
+        guard fetching == nil else { return }
+        fetching = Task { [weak self, screens] in
+            let file = try? await screens.file(path, name: name)
+            guard let self, !self.isFinished else { return }
+            self.fetching = nil
+            if let file { self.offer(file) } else { self.sayItFailed() }
+        }
+    }
+
+    private func sayItFailed() {
+        let news = UIAlertController(title: "The file did not arrive", message: "Try again.", preferredStyle: .alert)
+        news.addAction(UIAlertAction(title: "OK", style: .default))
+        present(news, animated: true)
+    }
+
+    private func offer(_ downloaded: URL) {
         let sheet = UIActivityViewController(activityItems: [downloaded], applicationActivities: nil)
         // An iPad wants to know where it comes from.
         sheet.popoverPresentationController?.sourceView = view

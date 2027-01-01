@@ -784,6 +784,62 @@ extension LiveTests {
     }
 }
 
+/// What leaves the app as a file.
+extension LiveTests {
+    /// Open one of the page's own pages from its menu.
+    private func openFromMenu(_ name: String) throws {
+        let link = app.links[name]
+        try tap(find(app.buttons["Menu"]), until: link)
+        settled(link).tap()
+    }
+
+    /// iOS offers where to put the file. Its name has to be there.
+    private func expectFile(_ name: String, _ picture: String) throws {
+        _ = try find(app.descendants(matching: .any).matching(identifier: "ActivityListView").firstMatch)
+        XCTAssert(words("CONTAINS '\(name)'").waitForExistence(timeout: 20), name)
+        keepPicture(picture)
+        let close = app.buttons["header.closeButton"]
+        // An iPad has no button for it there. A tap beside it does the same.
+        if close.exists { close.tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.1)).tap() }
+        XCTAssert(app.descendants(matching: .any).matching(identifier: "ActivityListView").firstMatch.waitForNonExistence(timeout: 20))
+    }
+
+    /// The page makes these files itself, which the rules for what it may load must not prevent.
+    @MainActor
+    func testSavingFiles() async throws {
+        try await play("reset")
+        open(try told("PI_WITH_PRESETS"), forgetEdits: true)
+        try tap(find(app.buttons["Play"]), until: app.buttons["Menu"], still: Self.onStart)
+        try openFromMenu("Settings")
+        let files = app.links.matching(NSPredicate(format: "label BEGINSWITH 'Files'")).firstMatch
+        for _ in 0..<5 where !(files.exists && files.isHittable) { app.swipeUp() }
+        try tap(find(files), until: app.buttons["Export this preset"])
+        settled(try find(app.buttons["Export this preset"])).tap()
+        try expectFile("01A Full Rig", "file-preset")
+        settled(try find(app.buttons["Export the whole setlist"])).tap()
+        try expectFile("HX Stomp XL setlist", "file-setlist")
+    }
+
+    /// The Pi makes this one.
+    func testDownloadingAnIdea() throws {
+        open(try told("PI"), forgetEdits: true)
+        let record = words("== 'Record'")
+        try tap(find(app.buttons["Play"]), until: record, still: Self.onStart)
+        let stop = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Stop '")).firstMatch
+        try tap(record, until: stop)
+        Thread.sleep(forTimeInterval: 2)
+        stop.tap()
+        _ = try find(words("== 'Record'"))
+        try openFromMenu("Ideas")
+        let more = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Rename, download or delete'")).firstMatch
+        let download = app.buttons["Download the sound"]
+        try tap(find(more), until: download)
+        keepPicture("idea")
+        settled(download).tap()
+        try expectFile(" sound", "file-idea")
+    }
+}
+
 /// With the pedal there and nothing to look at, nobody has to tap to play. Somebody who goes back to the start page stays.
 extension LiveTests {
     func testLiveOpensByItself() throws {
