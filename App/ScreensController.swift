@@ -80,10 +80,12 @@ final class ScreensController: UIViewController {
 
     private func addCover() {
         pages.onAction = { [weak self] in self?.tellPage("firewalkerStart", [$0.rawValue]) }
+        pages.onAnswer = { [weak self] in self?.tellPage("firewalkerStart", ["answer", $0]) }
         pages.onSending = { [weak self] in self?.tellPage("firewalkerSending", [$0, $1.rawValue, $2, $3]) }
         pages.onPresets = { [weak self] in self?.tellPage("firewalkerPresets", [$0.rawValue, $1, $2]) }
         pages.onChoose = { [weak self] in self?.onChoose() }
         cover = UIHostingController(rootView: PagesView(model: pages))
+        cover.overrideUserInterfaceStyle = .dark // its questions too
         addChild(cover)
         fill(with: cover.view)
         cover.didMove(toParent: self)

@@ -18,6 +18,8 @@ struct StartState: Codable, Equatable {
     var uptime = ""
     /// What the page says for a few seconds.
     var message = ""
+    /// Whether to look at what was changed offline, once the pedal is there.
+    var question: Question?
 }
 
 extension Decodable {
@@ -46,6 +48,7 @@ final class PagesModel: ObservableObject {
     let address: String
     let validity = Validity.inWords(Validity.end)
     var onAction: (Action) -> Void = { _ in }
+    var onAnswer: (Int) -> Void = { _ in }
     /// With the number of the list, and the row and the answer in it.
     var onSending: (Int, SendingView.Action, String, Int) -> Void = { _, _, _, _ in }
     var onPresets: (PresetsView.Action, Int, String) -> Void = { _, _, _ in }
@@ -96,6 +99,7 @@ struct StartView: View {
         .tint(Color("Flames"))
         .environment(\.colorScheme, .dark)
         .sheet(isPresented: $isAboutOpen) { AboutView() }
+        .asking(state.question, model.onAnswer)
     }
 
     private var title: some View {

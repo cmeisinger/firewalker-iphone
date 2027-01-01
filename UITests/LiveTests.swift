@@ -11,8 +11,10 @@ final class LiveTests: XCTestCase {
         try XCTUnwrap(ProcessInfo.processInfo.environment[name], "tools/test.sh says it")
     }
 
-    private func open(_ address: String, notice: String = "read") {
+    private func open(_ address: String, notice: String = "read", forgetEdits: Bool = false) {
         app.launchEnvironment["FIREWALKER_NOTICE"] = notice
+        if forgetEdits { app.launchEnvironment["FIREWALKER_FORGET_EDITS"] = "1" }
+        defer { if forgetEdits { app.launchEnvironment["FIREWALKER_FORGET_EDITS"] = nil } }
         app.launchEnvironment["FIREWALKER_ADDRESS"] = address
         app.launch()
     }
@@ -79,7 +81,7 @@ final class LiveTests: XCTestCase {
     func testPlayingLive() async throws {
         let address = try told("PI")
         // Nothing of the pedal shows before somebody read what to take care of.
-        open(address, notice: "show")
+        open(address, notice: "show", forgetEdits: true) // what another test left would be asked about
         let understood = try find(app.buttons["I understand"])
         keepPicture("notice")
         XCTAssertFalse(app.buttons["Continue"].exists)
@@ -121,7 +123,7 @@ final class LiveTests: XCTestCase {
 
     func testThePasscodeIsAskedForOnce() throws {
         let (address, passcode) = (try told("PI_WITH_PASSCODE"), try told("PASSCODE"))
-        open(address)
+        open(address, forgetEdits: true)
         let field = try find(app.textFields["Passcode"])
         // Somebody without the passcode is not stuck there.
         keepPicture("passcode-way-out")
@@ -139,7 +141,7 @@ final class LiveTests: XCTestCase {
     }
 
     func testAnotherPi() throws {
-        open("127.0.0.1:9") // nobody is there
+        open("127.0.0.1:9", forgetEdits: true) // nobody is there
         let field = try find(app.textFields["Address of your Pi"])
         _ = try find(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Your Pi does not answer'")).firstMatch)
         keepPicture("not-found")
@@ -420,7 +422,8 @@ extension LiveTests {
     private func openTheList(until button: String) throws {
         app.terminate()
         open(try told("PI_WITH_PRESETS"))
-        try tap(find(openList), until: app.buttons[button], still: Self.onStart)
+        // It asks by itself, once the pedal is there.
+        try tap(find(app.alerts.buttons["Review and send"]), until: app.buttons[button])
     }
 
     /// Scroll the list as a finger does until this shows. The list moves under its title and the button below it, and the
@@ -451,6 +454,9 @@ extension LiveTests {
         try await begin()
         _ = try find(shown("01A"))
         try await turnUp("Gain") // from 4.2
+        // As the pedal writes it, and not the mere number, which is below 1.
+        let turned = try XCTUnwrap(app.sliders["Gain"].value as? String)
+        XCTAssertNotNil(turned.range(of: "^[56][.][0-9]$", options: .regularExpression), turned)
         for (at, label) in ["01A", "01B", "01C", "01D"].enumerated() {
             if at > 0 { settled(app.buttons["Next preset"]).tap() }
             try await change(label)
@@ -460,7 +466,7 @@ extension LiveTests {
         let before = try await slots()
         try openTheList(until: "Send 4 presets")
         // Only the server knows how the pedal writes the new value, so that comes a moment later.
-        _ = try find(words("MATCHES 'Gain 4[.]2 → [56][.][0-9]'"))
+        _ = try find(words("== 'Gain 4.2 → \(turned)'"))
         XCTAssert(words("CONTAINS 'on → off'").exists || words("CONTAINS 'off → on'").exists)
         keepPicture("sending-list")
 
@@ -484,6 +490,49 @@ extension LiveTests {
         XCTAssertEqual(after[4].name, before[2].name)
         try tap(find(app.buttons["Close"]), until: app.buttons["Continue"])
         XCTAssertFalse(openList.exists)
+    }
+
+    /// The app is opened while the Pi is off. Once it is back, the app finds it, and asks about the changes by itself.
+    @MainActor
+    func testTheQuestionOnceThePiIsBack() async throws {
+        try await begin()
+        try await change("01A")
+        let before = try await slots()
+        try await play("cut")
+        addTeardownBlock { try await self.play("reconnect") }
+        app.terminate()
+        open(try told("PI_WITH_PRESETS"))
+        _ = try find(words("BEGINSWITH 'Your Pi does not answer'"))
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+        try await play("reconnect")
+        let question = app.alerts["You changed 1 preset offline"]
+        _ = try find(question)
+        keepPicture("question")
+        settled(question.buttons["Not now"]).tap()
+        XCTAssert(question.waitForNonExistence(timeout: 20))
+        // Once is enough. The button is still there.
+        try await Task.sleep(for: .seconds(5))
+        XCTAssertFalse(question.exists)
+        keepPicture("question-later")
+        try tap(openList, until: app.buttons["Send 1 preset"], still: Self.onStart)
+        let now = try await changed(since: before)
+        XCTAssertEqual(now, [], "nothing is sent before somebody says so")
+    }
+
+    /// The Pi goes away while the start page shows, and comes back. The page asks again, as nobody answered.
+    @MainActor
+    func testTheQuestionIsAskedAgain() async throws {
+        try await begin()
+        try await change("01A")
+        app.terminate()
+        open(try told("PI_WITH_PRESETS"))
+        let question = app.alerts["You changed 1 preset offline"]
+        _ = try find(question)
+        addTeardownBlock { try await self.play("reconnect") }
+        try await play("cut")
+        XCTAssert(question.waitForNonExistence(timeout: 60))
+        try await play("reconnect")
+        try tap(find(question.buttons["Review and send"]), until: app.buttons["Send 1 preset"])
     }
 
     /// A copy whose slot has a name by now, and a preset that is deleted here and was changed on the pedal.
@@ -584,7 +633,7 @@ extension LiveTests {
         try await play("reset")
         for _ in 0..<60 where try await ask(address, "/presets/0").0 != 200 { try await Task.sleep(for: .milliseconds(500)) }
         let before = try await slots()
-        open(address)
+        open(address, forgetEdits: true)
         let menu = app.buttons["Menu"]
         try tap(find(app.buttons["Continue"]), until: menu, still: Self.onStart)
         let row = { (words: String) in self.app.buttons[words] }
