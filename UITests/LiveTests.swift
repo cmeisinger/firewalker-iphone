@@ -287,7 +287,7 @@ final class LiveTests: XCTestCase {
         _ = try find(anything.matching(NSPredicate(format: "label CONTAINS 'Full Rig'")).firstMatch)
         keepPicture("offline-live")
         try tap(find(app.buttons["Menu"]), until: app.links["Presets"])
-        try tap(app.links["Presets"], until: anything.matching(NSPredicate(format: "label CONTAINS 'More Drive'")).firstMatch)
+        try tap(app.links["Presets"], until: words("CONTAINS 'More Drive'"))
         keepPicture("offline-presets")
         try tap(find(app.buttons["Start page"].firstMatch), until: copy)
 
