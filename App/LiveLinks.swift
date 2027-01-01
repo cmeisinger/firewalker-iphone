@@ -9,6 +9,7 @@ final class LiveLinks: NSObject {
 
     private let address: PiAddress
     private let tell: (Int, News) -> Void
+    private var isFinished = false
     private var links: [Int: URLSessionWebSocketTask] = [:]
     private lazy var session: URLSession = {
         let settings = URLSessionConfiguration.ephemeral
@@ -23,6 +24,7 @@ final class LiveLinks: NSObject {
     }
 
     func open(_ id: Int, _ path: String) {
+        guard !isFinished else { return } // the system would end the app
         guard let url = address.live(path) else { return tell(id, .closed) }
         var request = URLRequest(url: url)
         Keys.add(to: &request, for: address)
@@ -53,6 +55,7 @@ final class LiveLinks: NSObject {
 
     /// Done with all of them for good.
     func finish() {
+        isFinished = true
         closeAll()
         session.invalidateAndCancel()
     }

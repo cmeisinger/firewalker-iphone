@@ -36,6 +36,8 @@ the offline copy, is done too. Step 3, offline editing, has begun.
 
 All of it was in the tests, not in the app:
 
+- After `finish()`, a page lives on until it has handed over its last edit. Nothing else it asks for may count then: a live
+  link on the closed session ended the app.
 - `testPlayingLive` is `async`, so it ran off the main thread, and Xcode refuses to launch an app from there. It is on the
   main actor now. After that it looked for the snapshots as buttons. They stay pressed, so iOS takes them for switches.
 - `testAnotherPi` failed in some runs, as the app got no answer at the typed address in the 20 seconds that the test
