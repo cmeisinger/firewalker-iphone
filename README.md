@@ -6,7 +6,8 @@ Stomp XL through a Raspberry Pi.
     HX Stomp XL --USB-- Raspberry Pi with Firewalker --Wi-Fi-- this app
 
 The app shows the same screens that Firewalker shows in a browser: presets, snapshots, blocks and knobs, the tuner,
-tracks, set lists and settings. Away from the Pi, it opens a [copy of your presets](#away-from-the-pi) to look through.
+tracks, set lists and settings. Away from the Pi, it opens a [copy of your presets](#away-from-the-pi), to look
+through and to work on.
 
 - **Use the app:** [before you start](#before-you-start), [what you need](#what-you-need),
   [installing](#put-it-on-your-phone), [the first time you open it](#the-first-time-you-open-it),
@@ -97,12 +98,14 @@ that, the screen that looks for the Pi has a button, **Open offline copy**, with
 - You see your presets, their snapshots and knobs, and the list of amps and effects.
 - The presets come from the newest backup on the Pi, which makes one each day when the pedal is left alone for a while.
   What you changed on the pedal since then is not in the copy.
-- You can turn knobs and try things, but **changes are forgotten** when you leave, and never reach the pedal.
-- Favorites and notes are not in the copy yet.
+- You can change presets, and build new ones. **Changes stay on this phone** until you undo them with **Back to the
+  backup…**, and do not reach the pedal yet. The list marks them with **Changed here**.
+- Moving presets, and knobs that snapshots change, have to wait for the pedal.
+- Favorites and notes cannot be changed there, and are not in the copy yet.
 - To go back to the pedal, tap **Start page**. The app looks for the Pi again.
 
-Your own presets need Firewalker 1.3.0 or later. With an older one, or before the first backup,
-you see example presets.
+Your own presets need Firewalker 1.3.0 or later. Keeping changes and adding amps and effects need a version after
+1.3.0. With an older one, or before the first backup, you see example presets.
 
 ## Every 7 days
 
@@ -149,7 +152,8 @@ For anything about the pedal, the sound or the Pi, see
 | iPad | Tested in a simulator only. Saving a preset as a file and split screen have not been tried |
 | Finding a Pi with another name by itself | Not yet. Type its address once |
 | Your presets away from the Pi | Used on the same iPhone, with a copy from the real Pi |
-| Keeping changes that you make away from the Pi | Not yet. It [comes next](#what-comes-next) |
+| Changing and building presets away from the Pi | Tested in a simulator only |
+| Sending those changes to the pedal | Not yet. It [comes next](#what-comes-next) |
 
 The **Offline** button on the start page is Firewalker's own. It shows the same presets while the app is connected.
 
@@ -207,10 +211,8 @@ GitHub runs the same tests for every pull request, and checks that `Web/screens/
 
 ## What comes next
 
-1. **Offline editing:** keep the changes that you make away from the Pi, and build new presets there.
-2. **Sync:** send the changes to the pedal once the Pi is in reach.
-
-None of this is in the app yet. [The plan](docs/handover.md#the-plan) has the details, and what is still open.
+**Sync:** send the changes that you made away from the Pi to the pedal, once the Pi is in reach. This is not in the
+app yet. [The plan](docs/handover.md#the-plan) has the details, and what is still open.
 
 ## License
 
