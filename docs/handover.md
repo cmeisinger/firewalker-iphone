@@ -28,7 +28,7 @@ comes first.
 | Steps 2 to 5, offline and sync | Not started. Only the design below exists |
 | Changes in Firewalker's server | None in the app on the Pi, and none approved. The [test server](#a-pretend-pedal-for-sync) is merged in Firewalker's repository, and is not part of that app |
 | `main` | The default branch. Until pull request 1 is merged, it holds only the license and these notes. The app, the README and the tools are on the branch above |
-| The owner's Mac | Apple silicon, macOS 27, Xcode 27.3 with its license accepted and an iOS 27.3 simulator. Git over SSH and `gh` work. Rust is there, and `tools/test.sh` runs. Not checked: an Apple ID in Xcode, a connected iPhone |
+| The owner's Mac | Apple silicon, macOS 27, Xcode 27.3 with its license accepted and an iOS 27.3 simulator. Git over SSH and `gh` work. Rust is there, and `tools/test.sh` runs. An iPhone 16e with iOS 27.2 is paired. Still missing on December 31, 2026: an Apple ID in Xcode, and Developer Mode on that iPhone |
 
 ### The tests that failed
 
@@ -38,7 +38,8 @@ All of it was in the tests, not in the app:
   main actor now. After that it looked for the snapshots as buttons. They stay pressed, so iOS takes them for switches.
 - `testAnotherPi` failed in some runs, as the app got no answer at the typed address in the 20 seconds that the test
   waited. It was the first test on a device that was still starting. A slow computer is the likely cause, not a proven
-  one. `tools/test.sh` now waits for the device first, and the test waits longer.
+  one. `tools/test.sh` now waits for the device first, and the test waits longer. On GitHub it also tapped Change the
+  moment the page came up, and missed, as the page still moved. It waits for the pedal's status first now.
 - `testThePasscodeIsAskedForOnce` failed when it ran again on the same simulator, as the app still had the key. Each run
   now has servers with a new passcode.
 

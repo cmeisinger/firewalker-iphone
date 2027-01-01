@@ -105,7 +105,10 @@ final class LiveTests: XCTestCase {
         find(app.menuItems["Select All"]).tap()
         field.typeText(try told("PI") + "\n")
         // On a busy computer the first answers can take longer than the app waits for one. It asks again.
-        find(app.buttons["Connected to \(try told("PI")). Change"], 90).tap()
+        let change = find(app.buttons["Connected to \(try told("PI")). Change"], 90)
+        // The page moves its buttons until it knows the pedal. A tap before that can miss.
+        _ = find(app.staticTexts["Simulated pedal. No USB needed."], 60)
+        change.tap()
         _ = find(app.staticTexts["Type the address you open Firewalker at."])
     }
 }
