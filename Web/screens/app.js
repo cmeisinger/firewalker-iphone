@@ -153,11 +153,12 @@ const wantsAwake = () => recall("stay-awake") !== "no";
 
 const PLAYED_ON = ["sound", "tracks", "tuner"]; // the pages for both hands on the guitar
 
-/** Keep the screen on while somebody plays: on one of those pages, with the pedal there. Also while songs go to
- *  the server, as a phone that sleeps stops that. */
+/** Keep the screen on while somebody plays: on one of those pages, with the pedal there. Also while songs or
+ *  offline changes go to the server, as a phone that sleeps stops that. */
 async function keepAwake() {
-  const isWanted = () => wantsAwake() && started && (PLAYED_ON.includes(pageNow()) || isAdding)
-    && isConnected() && !offline && !document.hidden;
+  // Offline changes are sent from the start page.
+  const isBusy = () => isSending || (started && (PLAYED_ON.includes(pageNow()) || isAdding));
+  const isWanted = () => wantsAwake() && isBusy() && isConnected() && !offline && !document.hidden;
   if (!isWanted()) {
     awake?.release();
     awake = null;
@@ -315,6 +316,7 @@ function drawStart() {
   $("switch-usb").disabled = !isOnline;
   write("switch-usb", ready ? "Disconnect" : "Reconnect");
   write("usb", connectionInWords(heard.state));
+  drawOpenSending();
 }
 
 /** What the start page says, from what the pedal last said, if anything. */
@@ -662,7 +664,7 @@ let offline = null; // the pretend pedal, while there is one
 async function loadPlaceholder() {
   placeholder = await ask("/placeholder");
   if (!placeholder) return;
-  await Promise.all([loadOwn(), loadNewBlocks()]);
+  await Promise.all([loadOwn(), loadNewBlocks(), askWhetherTaken()]);
   if (!own) loadPictures(placeholder);
   $("go-offline").disabled = false;
 }
@@ -673,6 +675,7 @@ async function loadOwn() {
   if (own) {
     loadPictures(own);
     addFingerprints();
+    forgetSent();
   }
   tellOffline();
 }
@@ -682,6 +685,7 @@ function tellOffline() {
   write("offline-shows", own
     ? `Offline shows your presets as they were backed up on ${dayOf(own.taken)}.${editedInWords()}`
     : "Offline shows placeholder presets, to look around without the pedal.");
+  drawOpenSending();
 }
 
 /** Fetch them again if there is a newer backup. */
@@ -706,12 +710,17 @@ function swap(...messages) {
 }
 
 $("go-offline").onclick = () => {
+  // What is changed now would count as sent, though the pedal gets what was there before.
+  if (isSending) {
+    $("sending").showModal();
+    return;
+  }
   const { stored, presets: listed } = own ?? placeholder;
   offline = { stored: structuredClone(stored), epoch: 0, isOwn: Boolean(own), from: own?.taken };
   if (keepsEdits()) bringEdits();
   else play(0);
   const { starred, noted: written } = ownMarks(listed);
-  const now = listed.map((entry) => (isEditedHere(entry.index) ? entryNow(entry) : entry));
+  const now = listed.map((entry) => (keepsEdits() && entry.index in kept.slots ? entryNow(entry) : entry));
   swap({ type: "presets", presets: now }, { type: "favorites", presets: starred },
     { type: "notes", notes: written }, offlineState());
   drawTracks();
@@ -752,6 +761,7 @@ $("leave-offline").onclick = $("to-start").onclick = () => {
   }
   keepNow();
   offline = null;
+  forgetSent();
   tellOffline();
   toStart();
   state = null;
@@ -852,6 +862,7 @@ const PRETEND = {
   },
   delete_preset({ index }) {
     offline.stored[index] = structuredClone(offline.stored[presets.find(isNew).index]);
+    noteOrigin(index);
     listOffline();
     if (index === offline.preset) play(index);
   },
@@ -870,10 +881,12 @@ const PRETEND = {
   },
   copy_preset({ from, to }) {
     offline.stored[to] = structuredClone(offline.stored[from]);
+    noteOrigin(to, from);
     listOffline();
   },
   put_back({ index }) {
     offline.stored[index] = structuredClone(offline.bases[index].base);
+    noteOrigin(index);
     listOffline();
     if (index === offline.preset) play(index);
   },
@@ -894,6 +907,7 @@ const PRETEND = {
   save_as({ to, name }) {
     const { snapshot } = offline;
     offline.stored[to] = structuredClone({ ...offline.playing, name });
+    noteOrigin(to, offline.preset);
     listOffline();
     play(to);
     offline.snapshot = snapshot;
@@ -1086,12 +1100,17 @@ let keepTimer = 0;
 const isKeptByNewer = () => kept.format !== EDITS_FORMAT;
 /** Whether what is changed offline now stays. Placeholder presets are nobody's, so their changes do not. */
 const keepsEdits = () => Boolean(keeper && offline?.isOwn && !isKeptByNewer());
-/** Whether the preset in this slot is not as the backup has it. */
-const isEditedHere = (index) => keepsEdits() && index in kept.slots;
+/** Whether an edit has something that is not on the pedal yet. What was sent stays until a backup has it. */
+const isPending = (edit) => Boolean(edit && (!edit.sent || edit.playing));
+/** Whether the preset in this slot has changes that are only on this phone. */
+const isEditedHere = (index) => keepsEdits() && isPending(kept.slots[index]);
+/** What the pedal can show in a name. */
+const isShowable = (name) => /^[ -~]*$/.test(name);
+const UNSHOWABLE = "The pedal can only show plain letters, numbers and signs.";
 
 /** How many presets have edits, as the start page says it. */
 function editedInWords() {
-  const count = isKeptByNewer() ? 0 : Object.keys(kept.slots).length;
+  const count = isKeptByNewer() ? 0 : Object.values(kept.slots).filter(isPending).length;
   return count ? ` ${plural(count, "preset")} ${count === 1 ? "has" : "have"} changes that are only on this phone. Tap`
     + " Offline to see them." : "";
 }
@@ -1127,10 +1146,11 @@ function addFingerprints() {
 /** Put the edits over the copy of the backup, and play the preset that was being changed. */
 function bringEdits() {
   // A newer backup does not touch an edit. What it began from comes along with it.
-  offline.bases = own.stored.map((base, index) => ({ taken: own.taken, fingerprint: fingerprintOf(index), base }));
+  offline.bases = own.stored.map((base, index) =>
+    ({ taken: own.taken, fingerprint: fingerprintOf(index), base, copied_from: null }));
   const edited = Object.entries(kept.slots).filter(([index]) => offline.stored[index]);
-  for (const [index, { taken, fingerprint, base, stored }] of edited) {
-    offline.bases[index] = { taken, fingerprint, base };
+  for (const [index, { stored, playing: _, snapshot: __, id: ___, ...from }] of edited) {
+    offline.bases[index] = from;
     offline.stored[index] = structuredClone(stored);
   }
   const [index, last] = edited.find(([, { playing }]) => playing) ?? [0];
@@ -1160,7 +1180,12 @@ function editOf(index) {
   const edit = { ...offline.bases[index], stored };
   const playing = index === offline.preset && (offline.aside ?? offline.playing);
   if (playing && !isSamePreset(playing, stored)) Object.assign(edit, { playing, snapshot: offline.snapshot });
-  return edit.playing || !isSamePreset(stored, edit.base) ? edit : undefined;
+  const isOther = !isSamePreset(stored, edit.base);
+  if (isOther) delete edit.sent;
+  // The same version keeps the name that it was sent by.
+  const before = kept.slots[index];
+  if (before?.id && isSamePreset(before.stored, stored)) edit.id = before.id;
+  return edit.playing || isOther || edit.sent ? edit : undefined;
 }
 
 /** The slots that a command stores something in, besides the one that plays. */
@@ -1168,6 +1193,14 @@ const STORED_IN = {
   delete_preset: ({ index }) => index, put_back: ({ index }) => index, copy_preset: ({ to }) => to,
   save_as: ({ to }) => to,
 };
+
+/** Note which preset a slot has a copy of from now on, or that it has none. */
+function noteOrigin(to, from = null) {
+  if (!offline.bases) return;
+  const { copied_from: origin, fingerprint } = offline.bases[from] ?? { copied_from: null };
+  // It is missing with edits from before this was noted. Nobody knows what a copy of those is made from either.
+  offline.bases[to].copied_from = origin === null ? fingerprint ?? (from === null ? null : undefined) : origin;
+}
 
 /** Keep what a command changed. Another preset may have played before it. */
 function keepEdits(command, playedBefore) {
@@ -1213,8 +1246,9 @@ const isForSnapshots = (block, param) => keepsEdits() && state.assignments
   .some((a) => a.block === block && a.param === param && a.controller.kind === "snapshots");
 
 /** Why something cannot be done to edits that stay, if so. */
-function whyNotHere({ type, block, param, controller, from, model, cab }) {
+function whyNotHere({ type, block, param, controller, from, model, cab, name }) {
   if (!keepsEdits()) return null;
+  if (name && !isShowable(name)) return UNSHOWABLE;
   if ([model, cab].some((number) => number != null && !newBlocks?.[number])) {
     return "This phone does not know that block yet. Close the app, and open it again while your server is on.";
   }
@@ -1264,6 +1298,347 @@ $("open-put-back").onclick = () => {
   $("put-back").showModal();
 };
 $("cancel-put-back").onclick = () => $("put-back").close();
+/* Sending what was changed offline to the pedal, once somebody asks for it. The server checks each slot first, and
+   asks before it replaces something that nobody here has seen. docs/developing.md has what is sent and answered. */
+
+/** How long the server can take for one preset, in milliseconds. The pedal needs about a second. */
+const SEND_PATIENCE = 45000;
+
+const FEW_KNOBS = 3; // as many as are named
+/** How long the next question cannot be answered, in milliseconds: it moves to where the last one was tapped. */
+const AFTER_ANSWER = 500;
+/** When sending one preset takes so long that it could look as if the app hangs, in milliseconds. */
+const SLOW = 5000;
+
+let takesEdits = false; // whether this server puts offline edits on the pedal
+let isSending = false;
+let progress = ""; // which preset is being sent
+let needsBackup = false; // as something was sent, and the copy on this phone is older
+const leftOut = new Set(); // the slots that nobody wants to send now
+const outcomes = new Map(); // what became of each slot's edit since the list was opened
+
+/** Ask the server whether it takes offline edits at all. One that is too old has no answer. */
+async function askWhetherTaken() {
+  takesEdits = Boolean(keeper) && (await ask("/offline-edits"))?.takes === true;
+  drawOpenSending();
+}
+
+/** The edits that are not on the pedal yet, by their slot. */
+const pendingEdits = () => (isKeptByNewer() ? []
+  : Object.entries(kept.slots).filter(([, edit]) => isPending(edit)).map(([index, edit]) => [Number(index), edit]));
+
+/** The button on the start page. It is only there if sending can work now. */
+function drawOpenSending() {
+  const canSend = takesEdits && !offline && isConnected() && !heard.state.read_only;
+  $("open-sending").hidden = !canSend || !pendingEdits().length;
+  if ($("sending").open) drawSending();
+}
+
+/** Whether an edit only empties its slot. */
+const isDeletion = ({ stored }) => !stored.blocks.length && !stored.is_damaged && stored.name.trim() === "New Preset";
+
+/** The preset that an edit was made from. `undefined` if it is a copy of one that the phone does not have any more. */
+function originalOf({ copied_from: from, base }) {
+  return from ? own?.stored[own.fingerprints?.indexOf(from)] : base;
+}
+
+/** Whether two presets have the same blocks in the same places. */
+function hasSameBlocks(...both) {
+  const [one, other] = both.map(({ blocks, fork }) => JSON.stringify([
+    blocks.map((b) => [b.id, b.part_of, b.model, b.lane, b.position]), fork?.split, fork?.join,
+  ]));
+  return one === other;
+}
+
+/** Why there is no use in sending an edit, as far as the phone can tell. `null` if it can be tried. */
+function whyUnsendable(edit) {
+  const { stored, base } = edit;
+  if (isSamePreset(stored, base)) return "You have not saved these changes yet. Save them in Offline first.";
+  const original = originalOf(edit);
+  if (!isDeletion(edit) && original && !hasSameBlocks(original, stored)) {
+    return "Presets with added, replaced, moved or removed blocks cannot be sent yet. This one stays on this phone.";
+  }
+  // An older version of the page did not note it. A copy can look the same, and differ in what snapshots do.
+  if (edit.copied_from === undefined && base.blocks.length && stored.name !== base.name && !isDeletion(edit)) {
+    return "It may be a copy of another preset, so it cannot be sent. It stays on this phone.";
+  }
+  const names = [stored.name, ...stored.snapshots.map((s) => s.name)];
+  return names.every(isShowable) ? null
+    : `${UNSHOWABLE} Change the name of the preset or its snapshot in Offline first.`;
+}
+
+/** What somebody did to a preset offline, in a few words. */
+function changeInWords(edit) {
+  const { stored, base } = edit;
+  if (isDeletion(edit)) return `Deletes “${base.name}” from the pedal. Tick it if you want that.`;
+  const original = originalOf(edit);
+  if (edit.copied_from) {
+    if (!original) return "A copy of another preset";
+    const isChanged = !isSamePreset({ ...stored, name: original.name }, original);
+    return `A copy of “${original.name}”${isChanged ? ", with changes" : ""}`;
+  }
+  if (!base.blocks.length) return "New in an empty slot";
+  const knobs = stored.blocks.flatMap((block, i) => block.params.filter(({ id, value }) =>
+    base.blocks[i]?.params.find((p) => p.id === id)?.value !== value)).map(({ name }) => name);
+  const turned = knobs.length > FEW_KNOBS ? [`${knobs.length} knobs`] : knobs;
+  const areSwitched = stored.snapshots.some(({ enabled }, i) => enabled.join() !== base.snapshots[i].enabled.join());
+  const words = [
+    ...(hasSameBlocks(base, stored) ? turned : ["blocks"]), areSwitched && "blocks switched on or off",
+    stored.tempo !== base.tempo && "tempo",
+    stored.name !== base.name && `name (it was “${base.name}”)`,
+    stored.snapshots.some(({ name }, i) => name !== base.snapshots[i].name) && "names of snapshots",
+  ].filter(Boolean);
+  return words.length ? `Changed: ${words.join(", ")}` : "Changed";
+}
+
+/** The first slot that nobody uses, on the pedal or on this phone. */
+const firstBlank = () => presets.find((preset) => isNew(preset) && !(preset.index in kept.slots));
+
+/** What can be answered to a question of the server: what the button says, and what is sent with it. */
+function answersTo({ why, now, agreed }, index, edit) {
+  const isGone = isDeletion(edit);
+  if (why === "playing") return [[isGone ? "Delete it now" : "Send it now", { ...agreed, even_playing: true }]];
+  const replaced = { ...agreed, replace: now.fingerprint, slot: undefined, only_if_blank: undefined };
+  const there = now.is_blank ? `Put it in ${asOnPedal(presets[index].label)}` : "Replace the one on the pedal";
+  const answers = why === "taken" ? [] : [[isGone ? `Delete “${now.name}”` : there, replaced]];
+  const blank = firstBlank();
+  // Without knowing what it was made from, the server could not put it in another slot.
+  if (blank && !isGone && why !== "unknown" && !now.is_blank) {
+    const both = { ...agreed, slot: blank.index, only_if_blank: true, replace: undefined };
+    answers.push([`Keep both, put mine in ${asOnPedal(blank.label)}`, both]);
+  }
+  return answers;
+}
+
+/** What a question of the server means for the preset in this slot. */
+function questionInWords({ why, now, words }, index, edit) {
+  if (why === "playing" || why === "taken") return asOnPedal(words);
+  const moved = presets[now.moved_to];
+  const isIn = moved ? ` The version you started from is in ${asOnPedal(moved.label)} now.` : "";
+  if (now.is_blank) return `${asOnPedal(presets[index].label)} on the pedal is empty now.${isIn}`;
+  const verb = isDeletion(edit) ? "delete" : "replace";
+  return `${asOnPedal(words)} It has “${now.name}” now.${isIn} If you ${verb} that, it is backed up first.`;
+}
+
+/** One preset in the list: a tick, what was changed, and what became of it. */
+function sendingRow([index, edit]) {
+  const label = asOnPedal(presets[index].label);
+  const name = isDeletion(edit) ? edit.base.name : edit.stored.name;
+  const outcome = outcomes.get(index);
+  const problem = whyUnsendable(edit);
+  const tick = element("input", {
+    type: "checkbox", checked: !problem && !leftOut.has(index),
+    disabled: Boolean(problem || outcome?.why) || isSending,
+    ariaLabel: `Send ${label} ${name}`,
+    onchange() {
+      if (tick.checked) leftOut.delete(index);
+      else leftOut.add(index);
+      drawSendButton();
+    },
+  });
+  const row = element("div", { className: "sending-row", tabIndex: -1 },
+    element("label", {}, tick, element("span", {}, element("strong", { textContent: `${label} ${name}` }),
+      element("small", { textContent: changeInWords(edit) }))));
+  row.dataset.slot = index;
+  const isPartlySaved = edit.playing && !problem
+    && "Only what you saved is sent. Your newer changes stay on this phone.";
+  for (const words of [problem, isPartlySaved, outcome?.why ? questionInWords(outcome, index, edit) : outcome?.words]) {
+    if (words) row.append(element("p", { textContent: words }));
+  }
+  if (!outcome?.why) return row;
+  const buttons = answersTo(outcome, index, edit).map(([textContent, agreed]) => element("button", {
+    type: "button", textContent, disabled: isSending, onclick: () => sendAll([[index, agreed]]),
+  }));
+  const notNow = element("button", {
+    type: "button", textContent: "Not now", disabled: isSending,
+    onclick() {
+      outcomes.set(index, { words: "Not sent. It stays on this phone." });
+      leftOut.add(index);
+      drawSending();
+      backUpSent();
+    },
+  });
+  row.append(element("div", { className: "sending-answers" }, notNow, ...buttons));
+  return row;
+}
+
+/** One preset that is on the pedal now. */
+const sentRow = ([index, { name, words }]) => element("div", { className: "sending-row" },
+  element("strong", { textContent: `${asOnPedal(presets[index].label)} ${name}` }),
+  element("p", { className: "is-sent", textContent: asOnPedal(words) }));
+
+/** The slots that the button sends now. What waits for an answer is not among them. */
+const chosenEdits = () => pendingEdits().filter(([index, edit]) =>
+  !leftOut.has(index) && !outcomes.get(index)?.why && !whyUnsendable(edit)).map(([index]) => index);
+
+/** The button says how many it sends, and how many of them are gone then. */
+function drawSendButton() {
+  const chosen = chosenEdits();
+  const gone = chosen.filter((index) => isDeletion(kept.slots[index])).length;
+  const sent = chosen.length - gone;
+  $("close-sending").disabled = isSending;
+  $("send-edits").disabled = isSending || !chosen.length || !isConnected() || heard.state.read_only;
+  const words = [
+    sent > 0 && `send ${plural(sent, "preset")}`, gone > 0 && `delete ${sent ? gone : plural(gone, "preset")}`,
+  ].filter(Boolean).join(", ") || "send";
+  write("send-edits", isSending ? "Sending…" : words[0].toUpperCase() + words.slice(1));
+}
+
+/** The list of what is only on this phone, and of what was sent since it was opened. */
+function drawSending() {
+  const focused = document.activeElement?.closest?.(".sending-row")?.dataset.slot;
+  const isOpen = ([index]) => Boolean(outcomes.get(index)?.why);
+  // What needs an answer comes first, and what is done last.
+  const pending = pendingEdits().sort((one, other) => isOpen(other) - isOpen(one));
+  const open = pending.filter(isOpen).length;
+  const sent = [...outcomes].filter(([, outcome]) => outcome.isSent);
+  $("sending-list").replaceChildren(...pending.map(sendingRow), ...sent.map(sentRow));
+  const isLost = !isConnected() && "The pedal is not connected right now.";
+  const needsAnswer = open
+    && `${plural(open, "preset")} ${open === 1 ? "needs" : "need"} an answer from you.`;
+  const isPartlyDone = sent.length > 0 && `${plural(sent.length, "preset")} ${sent.length === 1 ? "is" : "are"} done.`
+    + " The others are still only on this phone.";
+  const isAllDone = !pending.length && "All your changes are on the pedal.";
+  write("sending-text", progress || isLost || isAllDone || needsAnswer || isPartlyDone
+    || "Each preset you send replaces the one in its slot on the pedal. The old one is backed up first.");
+  if (focused && !$("sending").contains(document.activeElement)) {
+    ($("sending-list").querySelector(`[data-slot="${focused}"]`) ?? $("close-sending")).focus();
+  }
+  drawSendButton();
+}
+
+/** What the server says to one edit. It is the same as to wait if there is no answer. */
+async function offer(edit, index, agreed) {
+  const { id, fingerprint, base, copied_from, stored } = edit;
+  const body = {
+    id, what: isDeletion(edit) ? "delete" : "change", fingerprint: fingerprint ?? null,
+    base, copied_from: copied_from ?? undefined, stored, ...agreed, slot: agreed.slot ?? index,
+  };
+  try {
+    const headers = { ...OWN_MARK.headers, "Content-Type": "application/json" };
+    const response = await fetch("/offline-edits", {
+      method: "POST", headers, body: JSON.stringify(body), signal: AbortSignal.timeout(SEND_PATIENCE),
+    });
+    const said = response.ok && await response.json();
+    if (said?.answer) return said;
+    // It would be the same the next time, and hold up those after it.
+    if ([400, 413, 422].includes(response.status)) {
+      return { answer: "refused", words: "The server cannot read this one. It stays on this phone." };
+    }
+  } catch { /* as below */ }
+  return { answer: "wait", words: "The server did not answer. Send it again to see whether it arrived." };
+}
+
+/** Send one edit, and keep what became of it. Says whether the next one can follow. */
+async function sendEdit(index, agreed = {}) {
+  const edit = kept.slots[index];
+  if (!edit.id) {
+    // The same again has to have the same name, also after the app was closed halfway.
+    edit.id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+    await handOver();
+  }
+  const there = outcomes.get(index)?.now;
+  const said = await offer(edit, index, agreed);
+  if (said.answer === "done") {
+    const slot = agreed.slot ?? index;
+    const wasEmpty = agreed.only_if_blank || (there ? there.is_blank : !edit.base.blocks.length);
+    const words = wasEmpty ? said.words : `${said.words} The old one is under Earlier versions.`;
+    outcomes.delete(index);
+    outcomes.set(slot, { isSent: true, name: isDeletion(edit) ? edit.base.name : edit.stored.name, words });
+    markSent(index, slot, said);
+    needsBackup = true;
+    await handOver();
+    return true;
+  }
+  const { why, now, words } = said;
+  if (said.answer === "refused") leftOut.add(index);
+  // To try again is to send the same with the same yes. Otherwise "Keep both" could make a second copy.
+  const isAsking = said.answer === "ask";
+  outcomes.set(index, isAsking ? { why, now, words, agreed } : { words: asOnPedal(words), now: there, agreed });
+  return said.answer !== "wait";
+}
+
+/** The slot has what was saved offline. It stays on the phone until a backup has it too, as Offline shows that one. */
+function markSent(index, slot, { fingerprint, at }) {
+  const { stored, playing, snapshot } = kept.slots[index];
+  delete kept.slots[index];
+  kept.slots[slot] = {
+    taken: at, fingerprint, base: stored, copied_from: null, sent: { fingerprint, at, before: latestBackup ?? null },
+    stored: structuredClone(stored), ...(playing && { playing, snapshot }),
+  };
+}
+
+/** Forget what was sent, once the copy on this phone comes from a backup that was made after it. */
+function forgetSent() {
+  if (!keeper || !own || offline || isKeptByNewer()) return;
+  const isInCopy = ([index, { sent }]) => sent && (fingerprintOf(index) === sent.fingerprint
+    || (own.taken > sent.at && own.taken !== sent.before));
+  const inCopy = Object.entries(kept.slots).filter(isInCopy);
+  for (const [index, edit] of inCopy) {
+    if (edit.playing) delete edit.sent;
+    else delete kept.slots[index];
+  }
+  if (inCopy.length) handOver(false);
+}
+
+/** Send these one after another, each with what somebody agreed to. */
+async function sendAll(edits) {
+  if (isSending || isHeld()) return;
+  isSending = true;
+  keepAwake();
+  let slow;
+  try {
+    for (const [at, [index, agreed]] of edits.entries()) {
+      const which = edits.length > 1 ? `, ${at + 1} of ${edits.length}` : "";
+      progress = `Sending ${asOnPedal(presets[index].label)}${which}…`;
+      drawSending();
+      slow = setTimeout(() => {
+        progress += " This can take up to a minute. Your changes are safe on this phone.";
+        drawSending();
+      }, SLOW);
+      const goesOn = await sendEdit(index, agreed);
+      clearTimeout(slow);
+      progress = "";
+      if (!goesOn && at < edits.length - 1) outcomes.get(index).words += " The ones after it were not sent.";
+      drawSending();
+      if (!goesOn) break;
+    }
+    if (edits.some(([, agreed]) => agreed)) await new Promise((done) => { setTimeout(done, AFTER_ANSWER); });
+  } finally {
+    // The list cannot be closed meanwhile, so nothing may leave it like that.
+    clearTimeout(slow);
+    progress = "";
+    isSending = false;
+    keepAwake();
+    drawSending();
+  }
+  backUpSent();
+}
+
+/** Have what was sent backed up, so that the copy on this phone is as new. Not while a question is open, as nothing can
+ *  be sent during a backup. */
+function backUpSent() {
+  const isAsking = $("sending").open && [...outcomes.values()].some(({ why }) => why);
+  if (!needsBackup || isSending || isAsking || offline || !isConnected()) return;
+  needsBackup = !send({ type: "back_up" });
+}
+
+$("open-sending").onclick = () => {
+  outcomes.clear();
+  leftOut.clear();
+  // Somebody may have been trying things out, so what is gone for good needs a tap of its own.
+  for (const [index, edit] of pendingEdits()) if (isDeletion(edit)) leftOut.add(index);
+  drawSending();
+  $("sending").showModal();
+};
+$("send-edits").onclick = () => sendAll(chosenEdits().map((index) => [index, outcomes.get(index)?.agreed]));
+$("close-sending").onclick = () => $("sending").close();
+// Until all is through, nothing may be changed in Offline.
+$("sending").oncancel = (event) => { if (isSending) event.preventDefault(); };
+$("sending").onclose = () => {
+  backUpSent();
+  tellOffline();
+};
 /* Adding blocks offline, or changing them for others, the way the pedal does it. Only where edits stay on the phone. */
 
 let newBlocks = null; // what the server says each block is like when it was just added, by the pedal's numbers

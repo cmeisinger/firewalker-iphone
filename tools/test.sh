@@ -56,7 +56,7 @@ ip=$(ipconfig getifaddr en0 || ipconfig getifaddr en1)
 
 # Test on one kind of device, with three pretend pedals of its own: a test would notice what another one plays.
 try_on() (
-    kind=$1 open_at=127.0.0.1:$2 closed_at=$ip:$3 full_at=127.0.0.1:$4
+    kind=$1 open_at=127.0.0.1:$2 closed_at=$ip:$3 full_at=127.0.0.1:$4 controls_at=127.0.0.1:$5
     # The server keeps its passcode beside itself. In a new folder it makes a new one, so the app has to ask again.
     # It is inside the clone, where the server finds the practice set that stands in for Line 6's files.
     pi=$work/firewalker/target/$kind-pi
@@ -68,8 +68,8 @@ try_on() (
     open=$!
     "$server" --simulate --listen "$closed_at" >"$work/$kind-passcode.log" 2>&1 &
     closed=$!
-    # This one has presets, and can back them up.
-    "$work/server/debug/examples/pretend_xl" "$4" >"$work/$kind-presets.log" 2>&1 &
+    # This one has presets, and can back them up. Its second port is for what the tests do to the pedal meanwhile.
+    "$work/server/debug/examples/pretend_xl" "$4" "$5" >"$work/$kind-presets.log" 2>&1 &
     full=$!
     trap 'kill $open $closed $full 2>/dev/null || true' EXIT
     tries=0
@@ -88,6 +88,7 @@ try_on() (
     if [ "${TRIES:-1}" -gt 1 ]; then again="-retry-tests-on-failure -test-iterations $TRIES"; fi
     # shellcheck disable=SC2086 # $again is several words, or none
     TEST_RUNNER_PI="$open_at" TEST_RUNNER_PI_WITH_PRESETS="$full_at" TEST_RUNNER_PI_WITH_PASSCODE="$closed_at" TEST_RUNNER_PASSCODE="$passcode" \
+        TEST_RUNNER_CONTROLS="$controls_at" \
         xcodebuild test-without-building -project Firewalker.xcodeproj -scheme Firewalker -destination "id=$device" \
         -derivedDataPath "$work/derived" -resultBundlePath "$result" $again -quiet >"$work/$kind.log" 2>&1 || passed=$?
     took "$kind: the tests have ended"
@@ -114,9 +115,9 @@ for node in json.load(sys.stdin)["testNodes"]: look(node)' "$kind"
 running=
 port=8191
 for kind in $kinds; do
-    try_on "$kind" $port $((port + 1)) $((port + 2)) &
+    try_on "$kind" $port $((port + 1)) $((port + 2)) $((port + 3)) &
     running="$running $!"
-    port=$((port + 3))
+    port=$((port + 4))
 done
 failed=0
 for each in $running; do wait "$each" || failed=1; done
