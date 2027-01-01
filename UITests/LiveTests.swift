@@ -388,6 +388,19 @@ extension LiveTests {
         XCTAssert(save.waitForNonExistence(timeout: 20))
     }
 
+    /// Turn a knob of the first effect up by about a fifth of its way.
+    @MainActor
+    private func turnUp(_ name: String) async throws {
+        let knob = app.sliders[name]
+        let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Klon Centaur'")).firstMatch
+        try tap(find(card), until: knob)
+        let was = settled(knob).value as? String ?? ""
+        let middle = knob.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        middle.press(forDuration: 0.1, thenDragTo: middle.withOffset(CGVector(dx: 70, dy: 0)))
+        for _ in 0..<40 where knob.value as? String == was { try await Task.sleep(for: .milliseconds(250)) }
+        XCTAssertNotEqual(knob.value as? String, was)
+    }
+
     /// Go where the pedal is, and open the list.
     @MainActor
     private func openTheList(until button: String) throws {
@@ -422,6 +435,8 @@ extension LiveTests {
     @MainActor
     func testSendingAndAnswering() async throws {
         try await begin()
+        _ = try find(shown("01A"))
+        try await turnUp("Gain") // from 4.2
         for (at, label) in ["01A", "01B", "01C", "01D"].enumerated() {
             if at > 0 { settled(app.buttons["Next preset"]).tap() }
             try await change(label)
@@ -430,6 +445,9 @@ extension LiveTests {
         try await play("change", ["slot": 2])
         let before = try await slots()
         try openTheList(until: "Send 4 presets")
+        // Only the server knows how the pedal writes the new value, so that comes a moment later.
+        _ = try find(words("MATCHES 'Gain 4[.]2 → [56][.][0-9]'"))
+        XCTAssert(words("CONTAINS 'on → off'").exists || words("CONTAINS 'off → on'").exists)
         keepPicture("sending-list")
 
         // What nobody touched goes at once. The others get a question, and nothing is written before the answer.

@@ -2044,6 +2044,26 @@ dialog p.message.good {
   font-size: 15px;
 }
 
+/* Under the name, and not under the tick. It scrolls with the whole list. */
+.sending-row :is(.changes, .more-changes) {
+  max-height: none;
+  margin: 0 0 0 41px;
+}
+
+.sending-row label:has(+ .changes) {
+  margin-bottom: -8px;
+}
+
+.sending-row .changes li {
+  padding: 3px 0;
+  border: 0;
+  font-size: 15px;
+}
+
+.sending-row .more-changes {
+  justify-self: start;
+}
+
 .sending-answers {
   display: grid;
   gap: 8px;
