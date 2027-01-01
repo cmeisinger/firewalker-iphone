@@ -16,6 +16,11 @@ const QUIET = 2000;
  *  still describe where it was mid-drag. */
 const SETTLE = 400;
 
+/** How far a finger goes, in pixels, before it turns a knob. Less may be the start of scrolling. */
+const TURNS_FROM = 8;
+/** After this long, a finger on a knob was not scrolling, also if the phone takes it away. */
+const MEANT = 500;
+
 /** How far a finger goes from one end of a knob to the other, in pixels. */
 const KNOB_TURN = 240;
 
@@ -210,6 +215,7 @@ function connect() {
   };
   socket.onmessage = (event) => {
     lastHeard = Date.now();
+    if (isLate()) drawConnection(); // first, as what follows may send something
     receive(JSON.parse(event.data));
   };
   socket.onclose = () => {
@@ -278,6 +284,9 @@ function checkConnection() {
   left = isOnline && heard.state.released ? null : placeNow();
   toStart();
 }
+
+/** Whether the page says that the server is not heard. What is sent now could be carried out much later. */
+const isLate = () => !$("link").hidden;
 
 /** Show whether what is on screen is live, out of date, or a placeholder. */
 function drawConnection() {
@@ -468,14 +477,33 @@ function askPasscode() {
 }
 
 /**
+ * Whether nothing can be sent for now, as the server is silent, and say so. What was asked before may still be
+ * answered. So whoever notes what it waits for asks this first, and leaves those notes alone.
+ */
+function isHeld() {
+  if (offline || socket?.readyState !== WebSocket.OPEN || !isLate()) return false;
+  say("The server is not answering right now, so this was not done. Try again.");
+  placeMessage();
+  return true;
+}
+
+/** What is still wanted if the server only hears it later. */
+const LATE_IS_FINE = ["stop_recording", "pause_track"];
+
+/**
  * Pass a command on to the pedal, or to the pretend one while offline. Says whether it could, also to people.
  * `again` brings the question back that somebody typed it in, if it is refused or cannot be sent.
  */
 function send(command, again = null) {
-  named = again;
-  if (offline) {
-    return pretend(command);
+  const isLookup = command.type.startsWith("read_"); // for what the app only looks up
+  if (!isLookup && !LATE_IS_FINE.includes(command.type) && isHeld()) {
+    if (state) draw();
+    again?.();
+    placeMessage(); // on top of the question
+    return false;
   }
+  named = again;
+  if (offline) return pretend(command);
   if (socket?.readyState === WebSocket.OPEN) {
     if (command.discard && state.edited && state.backups) {
       dropping = { epoch: state.epoch, count: state.backups.dropped };
@@ -485,8 +513,7 @@ function send(command, again = null) {
   }
   forgetAnswers();
   if (state) draw();
-  // Nobody asked for what the app only looks up.
-  if (!command.type.startsWith("read_")) say("There is no connection right now, so nothing was changed. Try again.");
+  if (!isLookup) say("There is no connection right now, so nothing was changed. Try again.");
   nameAgain();
   placeMessage(); // on top of the question
   return false;
@@ -1535,6 +1562,7 @@ function drawUnsaved() {
 }
 /** Say which it is to be. Only the last answer counts. */
 function decide(wanted) {
+  if (isHeld()) return;
   const isSent = send({ type: "bring_back", wanted });
   bringing = isSent && wanted;
   leaving = isSent && !wanted;
@@ -1992,9 +2020,9 @@ function creep() {
 /** Let go of what is carried. It goes back unless it is to `keep` its new place. */
 function putDown(keep) {
   const { tiles, from, to, epoch, ghost, listed, isSong } = carried;
-  if (!keep || to === from || listed) {
+  if (!keep || to === from || listed || isHeld()) {
     stopCarrying();
-    if (keep && to !== from) askToMove(from.id, to.id);
+    if (listed && keep && to !== from) askToMove(from.id, to.id);
     return;
   }
   // It stays where it was put until the pedal says where it is.
@@ -2533,25 +2561,46 @@ function slider(param, locked, change) {
     settleTimer = setTimeout(() => { if (!drag) paint(latest); }, SETTLE + 20);
   }
 
+  /** Take up the drag from here. */
+  function turn(node, x) {
+    Object.assign(drag, { x, isTurning: true, since: Date.now() });
+    node.classList.add("moving");
+  }
+  /** The finger was scrolling after all, so all is as it was before. */
+  function takeBack({ value: before, sentAt: sentBefore }) {
+    clearTimeout(sendTimer);
+    sendTimer = 0;
+    paint(before);
+    if (sentAt !== sentBefore) transmit();
+  }
+
   /** Let `node` be dragged. `reach` says how far it is from one end to the other. */
   function grab(node, reach) {
     node.addEventListener("pointerdown", (event) => {
       if (drag || event.button !== 0 || locked || state?.read_only) return;
-      drag = { pointer: event.pointerId, x: event.clientX, from: toPlace(value) };
+      const { pointerId: pointer, clientX: startX, clientY: startY } = event;
+      drag = { pointer, startX, startY, from: toPlace(value), value, sentAt };
       node.setPointerCapture(event.pointerId);
-      node.classList.add("moving");
+      if (event.pointerType === "mouse") turn(node, event.clientX); // it does not scroll this way
     });
     node.addEventListener("pointermove", (event) => {
       if (event.pointerId !== drag?.pointer) return;
+      if (!drag.isTurning) {
+        const [across, down] = [event.clientX - drag.startX, event.clientY - drag.startY].map(Math.abs);
+        if (across < TURNS_FROM || across <= down) return;
+        turn(node, event.clientX);
+      }
       const place = drag.from + (event.clientX - drag.x) / reach();
       move(snap(toValue(clamp(place, 0, 1))));
     });
     for (const end of ["pointerup", "pointercancel"]) {
       node.addEventListener(end, (event) => {
         if (event.pointerId !== drag?.pointer) return;
+        const last = drag;
         drag = null;
         node.classList.remove("moving");
-        if (sendTimer) transmit();
+        if (end === "pointercancel" && value !== last.value && Date.now() - last.since < MEANT) takeBack(last);
+        else if (sendTimer) transmit();
         hold();
       });
     }
@@ -2643,6 +2692,7 @@ function tellDropped() {
  * of a set list on. Says whether the pedal was asked already.
  */
 function load(index, look = false, track = null, song = null) {
+  if (isHeld()) return false;
   steps = toPlay = null; // a song that the pedal was asked for still comes, whatever is answered below
   const go = (more) => {
     toShow = look ? index : null;
@@ -2775,10 +2825,12 @@ $("show-changes").onclick = async () => {
 
 $("keep").onclick = () => $("discard").close();
 $("lose").onclick = () => {
+  if (isHeld()) return;
   $("discard").close();
   wanted({ discard: true });
 };
 $("save-first").onclick = () => {
+  if (isHeld()) return;
   $("discard").close();
   saving = true;
   goOn = wanted;
@@ -3212,6 +3264,7 @@ $("open-save").onclick = async () => {
 };
 $("cancel-save").onclick = () => $("save").close();
 $("confirm-save").onclick = () => {
+  if (isHeld()) return;
   $("save").close();
   saving = isSaver = true;
   send({ type: "save", epoch: savingEpoch });
@@ -3265,6 +3318,7 @@ $("save-as-slot").onchange = nameSaveAs;
 $("cancel-save-as").onclick = () => $("save-as").close();
 $("save-as-form").onsubmit = (event) => {
   event.preventDefault();
+  if (isHeld()) return;
   $("save-as").close();
   const to = Number($("save-as-slot").value);
   const name = straight($("save-as-name").value);
@@ -3315,6 +3369,7 @@ function drawSteps() {
 
 /** Take a change back, make it again, or play the other version. Until that is done, once is enough. */
 function step(type, more) {
+  if (isHeld()) return;
   stepper = $("afloat").contains(document.activeElement) ? document.activeElement : null;
   stepping = state.epoch;
   drawSteps();
@@ -3372,6 +3427,7 @@ $("cancel-note").onclick = () => {
 };
 $("note-form").onsubmit = (event) => {
   event.preventDefault();
+  if (isHeld()) return;
   $("note").close();
   const note = $("note-text").value.trim();
   if (note === (notes[noting] ?? "")) {
@@ -4035,6 +4091,7 @@ function versionRow({ index, label, name: now }, { id, taken, name, unsaved }) {
   const place = asOnPedal(label);
   const then = `${place} as it was ${unsaved ? "on" : "before"} ${when(taken)}`;
   const hear = () => {
+    if (isHeld()) return;
     $("restore").close();
     wantedVersion = { id, then };
     edit({ type: "hear_version", backup: id });
@@ -4929,11 +4986,13 @@ function toggleTrack(id) {
   const isPause = id === player.id && player.playing;
   const isHere = pageNow() === "tracks";
   isPutAway = isPause && (isHere || pageNow() === "ideas");
-  toPlay = null;
   if (isPause) {
+    toPlay = null;
     send({ type: "pause_track" });
     return;
   }
+  if (isHeld()) return;
+  toPlay = null;
   // The server would say so too, but only after another preset was loaded in the middle of the recording.
   if (recorder?.is_on) {
     say("An idea is being recorded, so nothing else can play. Stop the recording first.");
@@ -5428,6 +5487,7 @@ function askForName(list) {
   $("confirm-name-setlist").textContent = list ? "Rename" : "Create";
   $("name-setlist-form").onsubmit = (event) => {
     event.preventDefault();
+    if (isHeld()) return;
     $("name-setlist").close();
     const name = $("setlist-name").value.trim();
     if (name === list?.name) return;
@@ -5996,8 +6056,21 @@ soundFirst();
 /** Nothing on the page can be used without a connection, or behind the menu. */
 function holdPage() {
   $("app").inert = (!isOnline && !offline) || !$("menu").hidden;
+  $("app").classList.toggle("late", isLate());
   $("offline").inert = !$("menu").hidden; // that is over it
 }
+
+/** Say how much of the screen the phone's keyboard covers, so that questions stay above it. Not while somebody has
+ *  zoomed in, as what is out of sight then is so on purpose. */
+function leaveRoom() {
+  const { height, offsetTop, scale } = visualViewport;
+  const isWhole = scale < 1.01;
+  const above = isWhole ? Math.max(0, offsetTop) : 0;
+  const below = isWhole ? Math.max(0, document.documentElement.clientHeight - height - offsetTop) : 0;
+  document.documentElement.style.setProperty("--above", `${above}px`);
+  document.documentElement.style.setProperty("--keyboard", `${below}px`);
+}
+for (const change of ["resize", "scroll"]) visualViewport.addEventListener(change, leaveRoom);
 
 /** Open or close the menu. The bar can be used meanwhile. */
 function showMenu(isOpen) {
@@ -6275,6 +6348,7 @@ function askToMove(from, to) {
   const isNext = Math.abs(from - to) === 1;
   const loses = (swap) => state.edited && nowIn({ from, to, swap }, state.preset) !== state.preset;
   const go = (swap) => {
+    if (isHeld()) return;
     $("move").close();
     moveAsked = state.backups?.version ?? null;
     pickToMove(null);
@@ -6637,7 +6711,7 @@ function arrowsAt(block) {
 
 /** Put the amp that many steps on in place of this one. Taps before that is done do nothing. */
 function swapAmp(block, step) {
-  if (swapping || state.comparing) return;
+  if (swapping || state.comparing || isHeld()) return;
   const to = ampAfter(block, step);
   const hasCab = partsOf(block).length > 0;
   // Every amp can be had with its cab and without.
@@ -6733,6 +6807,7 @@ function modelRow(m) {
 
 /** Put a model in the place that was tapped, or where the block to change is, with its `knobs` where they were kept. */
 function add({ model, cab }, name, { knobs = [], cab: paired = null } = {}) {
+  if (isHeld()) return;
   const { spot, before, block, epoch } = adding;
   leaveModels(name);
   const had = state.blocks.length;
@@ -6872,6 +6947,7 @@ function askToKeep(block) {
 $("cancel-keep-block").onclick = () => $("keep-block").close();
 $("keep-block-form").onsubmit = (event) => {
   event.preventDefault();
+  if (isHeld()) return;
   $("keep-block").close();
   const name = $("keep-block-name").value.trim();
   // As it is now, since somebody may have turned a knob while the question was open.
@@ -6936,7 +7012,7 @@ function versionFor({ kind, choices }, now) {
 
 /** Put another amp, drive and reverb in, in place of the first of each, or where one belongs if there is none. */
 $("surprise").onclick = () => {
-  if (stepping === state.epoch) return; // a second tap, before the first is done
+  if (stepping === state.epoch || isHeld()) return; // a second tap, before the first is done
   const inOrder = wholeBlocks().sort((a, b) => a.lane - b.lane || a.position - b.position);
   const amp = inOrder.find((b) => b.category === "amp");
   const chosen = [];

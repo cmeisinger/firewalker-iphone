@@ -297,8 +297,10 @@ final class LiveTests: XCTestCase {
         let name = app.textFields["Name"]
         try tap(saveAs, until: name)
         settled(name).tap()
-        name.typeText("Airplane\n") // on a small screen the keyboard covers the button
-        _ = try find(words("CONTAINS 'Changed here'"))
+        name.typeText("Airplane")
+        // The keyboard must not cover it.
+        try tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Save to '")).firstMatch,
+                until: words("CONTAINS 'Changed here'"))
         keepPicture("offline-saved")
 
         openAgain()
