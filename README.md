@@ -135,7 +135,7 @@ For anything about the pedal, the sound or the Pi, see
 | Saving or deleting presets from the app | There, but not yet tried on a real pedal |
 | iPad | Tested in a simulator only. Saving a preset as a file and split screen have not been tried |
 | Finding a Pi with another name by itself | Not yet. Type its address once |
-| Your presets away from the Pi | Tested in a simulator only |
+| Your presets away from the Pi | Used on the same iPhone, with a copy from the real Pi |
 | Keeping changes that you make away from the Pi | Not yet. It [comes next](#what-comes-next) |
 
 The **Offline** button on the start page is Firewalker's own. It shows the same presets while the app is connected.

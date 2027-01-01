@@ -15,7 +15,7 @@ a Line 6 HX Stomp XL.
 ## Where it stands
 
 **Step 1, the live app, is done.** The owner used it on an iPhone with the real Pi and pedal on December 31, 2026. Step 2,
-the offline copy, is built, and has to be tried on the owner's iPhone.
+the offline copy, is done too. Step 3, offline editing, comes next, when the owner says so.
 
 | What | State |
 |---|---|
@@ -25,7 +25,7 @@ the offline copy, is built, and has to be tried on the owner's iPhone.
 | iPad | The owner wants the app to work there as well as on an iPhone. The screens fit, upright and on its side. Not tried on an iPad: saving a preset as a file, and a split screen |
 | `install.sh` | Put the app on an iPhone 16e on December 31, 2026. iOS opens that copy until January 7, 2027 |
 | On a real iPhone, with a real Pi | It connected on December 31, 2026, after the owner typed the Pi's name. That Pi is not called `firewalker.local`, so the app did not find it by itself. The owner says that these work: snapshots, presets and blocks on the real pedal, coming back after a lock, the phone on its side, and the tuner with the sound back afterwards. Not tried: saving or deleting presets from the app, and a real iPad |
-| Step 2, the offline copy | The owner approved its [plan](#step-2-the-offline-copy) on December 31, 2026. Built, and tested on a simulated iPhone and iPad. It is done when the owner's own presets open in airplane mode |
+| Step 2, the offline copy | The owner approved its [plan](#step-2-the-offline-copy) on December 31, 2026. Done. Tested on a simulated iPhone and iPad. On December 31, 2026, the owner's own presets, copied from the real Pi, opened on the iPhone without it, and matched |
 | Steps 3 to 5, offline editing and sync | Not started. Only the design below exists |
 | Changes in Firewalker's server | None in the app on the Pi, and none approved. The [test server](#a-pretend-pedal-for-sync) is merged in Firewalker's repository, and is not part of that app |
 | `main` | The default branch, with the app |
@@ -49,8 +49,7 @@ own. Screenshots and a recording are in the run's artifacts for 7 days. Open the
 
 ### What to do next
 
-1. Finish [step 2](#step-2-the-offline-copy): install the app on the iPhone, connect to the Pi for a minute, and then open
-   the copy in airplane mode. The Pi needs a build of Firewalker that has `/own-presets`.
+1. Go on with step 3 [below](#the-plan), offline editing, when the owner says so. It needs a plan first.
 2. Try the app on a real iPad.
 3. Run `./install.sh` again around January 7, 2027. Installing again on December 31 did not move that date: Xcode used the
    provisioning profile that it had. When it makes a new one is not known yet, so look at the date after installing.
