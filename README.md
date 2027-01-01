@@ -10,8 +10,9 @@ tracks, set lists and settings. Away from the Pi, it opens a [copy of your prese
 
 - **Use the app:** [what you need](#what-you-need), [installing](#put-it-on-your-phone),
   [the first time you open it](#the-first-time-you-open-it), [away from the Pi](#away-from-the-pi),
-  [every 7 days](#every-7-days), [trouble](#when-something-does-not-work), [what
-  works](#what-works-and-what-does-not-yet) - **Work on it:** [how it fits together](#how-it-fits-together), [building](#building-and-changing-it), [tests](#tests)
+  [every 7 days](#every-7-days), [trouble](#when-something-does-not-work),
+  [what works](#what-works-and-what-does-not-yet)
+- **Work on it:** [how it fits together](#how-it-fits-together), [building](#building-and-changing-it), [tests](#tests)
 
 ## Why not just use Safari?
 
