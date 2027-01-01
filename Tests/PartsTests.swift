@@ -130,6 +130,9 @@ final class PartsTests: XCTestCase {
         func asSent(_ value: some Encodable) throws -> [String: Any] {
             try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(value)) as? [String: Any])
         }
+        let form = PasscodeState(text: "", problem: "", isBusy: false)
+        for name in try asSent(form).keys { XCTAssertNotNil(bridge.range(of: "\\b\(name): ", options: .regularExpression), name) }
+        XCTAssertEqual(try PasscodeState.fromPage(asSent(form)), form)
         let (startSent, listSent, rowSent) = try (asSent(StartState()), asSent(list), asSent(row))
         for name in [startSent, listSent, rowSent].flatMap(\.keys) {
             XCTAssertNotNil(bridge.range(of: "\\b\(name)[:,]", options: .regularExpression), name)

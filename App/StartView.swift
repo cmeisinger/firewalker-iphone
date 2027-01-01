@@ -45,6 +45,8 @@ final class PagesModel: ObservableObject {
     @Published var sending: SendingState?
     /// The list of presets, while that page is open.
     @Published var presets: PresetsState?
+    /// While the Pi wants to have its passcode.
+    @Published var passcode: PasscodeState?
     let address: String
     let validity = Validity.inWords(Validity.end)
     var onAction: (Action) -> Void = { _ in }
@@ -52,6 +54,7 @@ final class PagesModel: ObservableObject {
     /// With the number of the list, and the row and the answer in it.
     var onSending: (Int, SendingView.Action, String, Int) -> Void = { _, _, _, _ in }
     var onPresets: (PresetsView.Action, Int, String) -> Void = { _, _, _ in }
+    var onPasscode: (String) -> Void = { _ in }
     var onChoose: () -> Void = {}
 
     init(address: String) { self.address = address }
@@ -65,6 +68,8 @@ struct PagesView: View {
             SendingView(state: sending) { model.onSending(sending.number, $0, $1, $2) }
         } else if let presets = model.presets {
             PresetsView(state: presets, onAction: model.onPresets)
+        } else if let passcode = model.passcode {
+            PasscodeView(state: passcode, address: model.address, onConnect: model.onPasscode, onChoose: model.onChoose)
         } else {
             StartView(model: model)
         }
