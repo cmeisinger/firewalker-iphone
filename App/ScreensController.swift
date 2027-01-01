@@ -8,6 +8,10 @@ final class ScreensController: UIViewController {
     private let copy: OfflineCopy?
     private let edits: OfflineEdits
     private var isFinished = false
+    /// Whether something changed while the copy was made.
+    private var isCopyOld = false
+    /// Bring the copy for later up to date. If it does not work out, the old one stays.
+    var updateCopy: () async -> Void
     private let screens: Screens
     private var links: LiveLinks!
     private var web: WKWebView!
@@ -25,6 +29,7 @@ final class ScreensController: UIViewController {
         self.copy = copy
         self.edits = edits
         screens = Screens(address: address, copy: copy)
+        updateCopy = { _ = try? await Copier(address).update() }
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -37,7 +42,9 @@ final class ScreensController: UIViewController {
         let settings = WKWebViewConfiguration()
         settings.setURLSchemeHandler(screens, forURLScheme: Screens.scheme)
         settings.userContentController.add(Listener(self), name: "firewalker")
-        settings.userContentController.addScriptMessageHandler(Keeper(edits), contentWorld: .page, name: "firewalkerEdits")
+        // Edits go away once they are on the pedal. Then the copy has to have what was stored there.
+        let keeper = Keeper(edits) { [weak self] in self?.copyForLater(in: .milliseconds(500)) }
+        settings.userContentController.addScriptMessageHandler(keeper, contentWorld: .page, name: "firewalkerEdits")
         web = WKWebView(frame: .zero, configuration: settings)
         prepare()
         web.navigationDelegate = self
@@ -104,21 +111,24 @@ final class ScreensController: UIViewController {
         try! String(contentsOf: Bundle.main.bundleURL.appending(path: "Web/bridge.js"), encoding: .utf8)
     }
 
-    /// Bring the copy for later up to date. A link is there, so the Pi is, and it has let the app in.
-    private func copyForLater() {
-        guard copying == nil else { return }
-        copying = Task { [weak self, address] in
-            // The page itself comes first.
-            try? await Task.sleep(for: .seconds(3))
-            // If it does not work out, the old copy stays, and the next link is another chance.
-            if !Task.isCancelled { _ = try? await Copier(address).update() }
+    /// Bring the copy for later up to date, if this is not the copy. The page itself comes first, so this waits a moment.
+    private func copyForLater(in moment: Duration) {
+        guard copy == nil, !isFinished else { return }
+        guard copying == nil else { return isCopyOld = true }
+        copying = Task { [weak self] in
+            repeat {
+                try? await Task.sleep(for: moment)
+                if Task.isCancelled { return }
+                self?.isCopyOld = false
+                await self?.updateCopy()
+            } while self?.isCopyOld == true
             self?.copying = nil
         }
     }
 
     /// Tell the page about one of its links.
     private func pass(_ id: Int, _ news: LiveLinks.News) {
-        if case .open = news { copyForLater() }
+        if case .open = news { copyForLater(in: .seconds(3)) }
         let words = switch news {
         case .open: "\"open\""
         case let .message(text): "\"message\", \(Self.quoted(text))"
@@ -165,8 +175,12 @@ private final class Listener: NSObject, WKScriptMessageHandler {
 /// Keeps the page's offline edits. The page hears whether that worked.
 private final class Keeper: NSObject, WKScriptMessageHandlerWithReply {
     private let edits: OfflineEdits
+    private let onKept: () -> Void
 
-    init(_ edits: OfflineEdits) { self.edits = edits }
+    init(_ edits: OfflineEdits, onKept: @escaping () -> Void) {
+        self.edits = edits
+        self.onKept = onKept
+    }
 
     func userContentController(
         _: WKUserContentController, didReceive message: WKScriptMessage, replyHandler: @escaping (Any?, String?) -> Void
@@ -175,6 +189,7 @@ private final class Keeper: NSObject, WKScriptMessageHandlerWithReply {
         do {
             try edits.keep(json)
             replyHandler(true, nil)
+            onKept()
         } catch {
             replyHandler(nil, error.localizedDescription)
         }

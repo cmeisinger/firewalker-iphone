@@ -316,8 +316,15 @@ What keeps the presets safe:
 | 5. New presets, and added, changed or removed blocks | Firewalker's server | 500 or more, and the least certain |
 
 - The trial comes early, as parts 1 and 3 are of little use if a real pedal refuses changed bytes.
-- Parts 1, 3 and 4 are released together. The app itself needs no change that is known now: it gives the page the edits
-  also when it is connected, and `keep` is fulfilled only once the file is written. Both were checked in the code.
+- Parts 1, 3 and 4 are released together. The app gives the page the edits also when it is connected, and `keep` is
+  fulfilled only once the file is written.
+- **The offline copy has to follow.** Without that, Offline would show the old preset again once its edit is gone. So after
+  the last edit, the page asks for a backup. It forgets a stored edit only once `/own-presets` has the new fingerprint,
+  and calls `keep` after that. Until then the edit has a `sent` field. The app makes a new copy after each `keep` while it
+  is connected. That last part is built.
+- **The request,** as agreed with Firewalker's session: `POST /offline-edits` with one edit at a time. `answer` is `done`,
+  `ask`, `wait`, `refused` or `failed`, and `words` says it for people. Without an answer, the same is sent again with the
+  same `id`. The app gives up after 30 seconds without any data. Firewalker builds it on its branch `safe-store`.
 - **Without part 5, a preset with an added block stays on the phone,** such as the one that the owner built in airplane
   mode. The server can only build those step by step, which plays them, so that needs a question first. It cannot give
   them assignments or snapshots yet.
