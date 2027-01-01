@@ -54,33 +54,77 @@ final class OfflineEditsTests: XCTestCase {
 
     /// A page in place of Firewalker's, in the app's own web view.
     @MainActor
-    func testThePageGetsWhatWasKeptLast() async throws {
+    private func open(_ page: String) throws -> (ScreensController, WKWebView) {
         let copy = edits.folder.appending(path: "copy", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: copy, withIntermediateDirectories: true)
-        try Data("<!DOCTYPE html><div id=start></div><button id=go-offline disabled></button>".utf8)
+        try Data("<!DOCTYPE html><div id=start></div><button id=go-offline disabled></button>\(page)".utf8)
             .write(to: copy.appending(path: "0"))
         let address = try XCTUnwrap(PiAddress("test-pi.local"))
         let about = OfflineCopy.About(address: address.url, build: "abc1234", backedUp: nil,
                                       files: ["/": .init(name: "0", type: "text/html")])
         try JSONEncoder().encode(about).write(to: copy.appending(path: OfflineCopy.list))
         let screens = ScreensController(address: address, copy: try XCTUnwrap(OfflineCopy(in: copy)), edits: edits)
+        return (screens, try XCTUnwrap(screens.view as? WKWebView))
+    }
+
+    /// Wait for something, such as the page. The first one after a start can take most of a minute on GitHub's computers.
+    @MainActor
+    private func wait(for isThere: () async -> Bool) async throws {
+        for _ in 0..<1200 {
+            if await isThere() { return }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        throw URLError(.timedOut)
+    }
+
+    @MainActor
+    private func isLoaded(_ web: WKWebView) async -> Bool {
+        let script = "return Boolean(document.getElementById('choose-pi') && !window.old)"
+        return (try? await web.callAsyncJavaScript(script, contentWorld: .page) as? Bool) == true
+    }
+
+    /// Firewalker's page waits half a second with a knob that is being turned. Leaving must not lose the last of it.
+    @MainActor
+    func testLeavingKeepsTheLastChange() async throws {
+        let last = #"{"format":1,"slots":{"7":{}}}"#
+        let (screens, web) = try open("""
+        <button id=leave-offline></button><script>
+        document.getElementById("leave-offline").onclick = () => { firewalkerApp.offline.keep(\(last)); };
+        </script>
+        """)
+        var keptWhenLeft: [String?] = []
+        screens.onLeave = { keptWhenLeft.append(self.edits.kept()) }
+        try await wait { await isLoaded(web) }
+        _ = try? await web.callAsyncJavaScript("document.getElementById('leave-offline').click()", contentWorld: .page)
+        try await wait { !keptWhenLeft.isEmpty }
+        XCTAssertEqual(keptWhenLeft, [last])
+        screens.finish()
+    }
+
+    /// The app can also close the page by itself.
+    @MainActor
+    func testClosingKeepsTheLastChange() async throws {
+        let last = #"{"format":1,"slots":{"8":{}}}"#
+        var (screens, web): (ScreensController?, WKWebView?) = try open("""
+        <script>addEventListener("pagehide", () => { firewalkerApp.offline.keep(\(last)); });</script>
+        """)
+        try await wait { await isLoaded(web!) }
+        screens?.finish()
+        (screens, web) = (nil, nil)
+        for _ in 0..<50 where edits.kept() == nil { try await Task.sleep(for: .milliseconds(100)) }
+        XCTAssertEqual(edits.kept(), last)
+    }
+
+    @MainActor
+    func testThePageGetsWhatWasKeptLast() async throws {
+        let (screens, web) = try open("")
         defer { screens.finish() }
-        let web = try XCTUnwrap(screens.view as? WKWebView)
         func ask(_ script: String) async throws -> String? {
             try await web.callAsyncJavaScript(script, contentWorld: .page) as? String
         }
-        func waitForPage(without mark: String) async throws {
-            // The first page after a start can take most of a minute on GitHub's computers.
-            for _ in 0..<1200 {
-                let there = try? await ask("return document.getElementById('choose-pi') && !window.\(mark) ? 'yes' : null")
-                if there == "yes" { return }
-                try await Task.sleep(for: .milliseconds(100))
-            }
-            throw URLError(.timedOut)
-        }
         let now = "return JSON.stringify(firewalkerApp.offline.edits)"
 
-        try await waitForPage(without: "old")
+        try await wait { await isLoaded(web) }
         var has = try await ask(now)
         XCTAssertEqual(has, "null")
         let some = #"{"format":1,"slots":{"3":{"stored":{"name":"Höhe \"x\""}}}}"#
@@ -89,7 +133,7 @@ final class OfflineEditsTests: XCTestCase {
 
         // As Firewalker's page does it for another version.
         _ = try? await ask("location.reload()")
-        try await waitForPage(without: "old")
+        try await wait { await isLoaded(web) }
         has = try await ask(now)
         XCTAssertEqual(has, some)
 

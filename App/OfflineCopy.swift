@@ -70,9 +70,11 @@ struct Copier {
     private static let needed = ["/", "/app.js", "/app.css", "/placeholder", "/models"]
     /// A Pi may do without these, or its version may not have them.
     private static let welcome = [
-        "/own-presets", "/photos", "/settings", "/manifest.webmanifest", "/logo.svg", "/microphone.svg", "/stripes.svg",
+        "/photos", "/settings", "/manifest.webmanifest", "/logo.svg", "/microphone.svg", "/stripes.svg",
         "/stripes-yellow.svg", "/stripes-white.svg", "/icon-180.png",
     ]
+    /// What can change while the Pi runs the same version. An older one does not have all of them.
+    private static let changing = ["/own-presets", "/models", "/new-blocks"]
     /// How many are asked for at once. A small Pi has a pedal to look after too.
     private static let together = 3
 
@@ -82,10 +84,9 @@ struct Copier {
         let build = try await self.build()
         // These say whether anything changed. They come first, so that most of the time nothing else is asked for.
         var answers: [String: Answer] = [:]
-        for path in ["/own-presets", "/models"] { answers[path] = try await get(path) }
+        for path in Self.changing { answers[path] = try await get(path) }
         if let old = OfflineCopy(in: folder), old.about.address == address.url, old.about.build == build,
-           answers.allSatisfy({ path, new in old.file(path)?.data == new.data }),
-           (old.about.files["/own-presets"] == nil) == (answers["/own-presets"] == nil) { return false }
+           Self.changing.allSatisfy({ old.file($0)?.data == answers[$0]?.data }) { return false }
 
         let new = folder.deletingLastPathComponent().appending(path: folder.lastPathComponent + "-new", directoryHint: .isDirectory)
         let files = FileManager.default
@@ -100,13 +101,13 @@ struct Copier {
             kept[OfflineCopy.plain(path)] = .init(name: name, type: answer.type)
         }
 
-        let screens = (Self.needed + Self.welcome).filter { answers[$0] == nil && $0 != "/own-presets" }
+        let screens = (Self.needed + Self.welcome).filter { !Self.changing.contains($0) }
         try await each(screens) { path, answer in answers[path] = answer }
         for path in Self.needed where answers[path] == nil { throw Problem.refused(path, 404) }
         var pictures = Set<String>()
         for (path, answer) in answers {
             try keep(path, answer)
-            if ["/models", "/own-presets", "/placeholder"].contains(path) { pictures.formUnion(Self.pictures(in: answer.data)) }
+            if path == "/placeholder" || Self.changing.contains(path) { pictures.formUnion(Self.pictures(in: answer.data)) }
         }
         let gear = Self.gear(in: answers["/models"]!.data).map { "/models/\(Self.escaped($0))" }
         try await each(gear) { path, answer in

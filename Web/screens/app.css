@@ -584,6 +584,10 @@ button:disabled:active {
   cursor: default;
 }
 
+.for-snapshots .slider {
+  opacity: 0.45;
+}
+
 select:disabled {
   color: inherit;
   opacity: 1;
@@ -1966,6 +1970,11 @@ dialog p.message.good {
   font-size: 15px;
 }
 
+/* A long name without blanks */
+#setlist-title {
+  overflow-wrap: anywhere;
+}
+
 .page h1:focus {
   outline: none; /* it is only where reading goes on, and does nothing */
 }
@@ -2010,7 +2019,9 @@ dialog p.message.good {
 
 #tracks-note:empty,
 #track-problem:empty,
-#tracks-status:empty {
+#tracks-status:empty,
+#ideas-status:empty,
+#idea-problem:empty {
   display: none;
 }
 
@@ -2041,7 +2052,8 @@ dialog p.message.good {
 }
 
 /* There is no doubt what this one is. A screen reader still says its name. */
-#track-place .param-head span {
+#track-place .param-head span,
+#idea-place .param-head span {
   display: none;
 }
 
@@ -2082,6 +2094,44 @@ dialog p.message.good {
 .track-row button:last-child {
   padding: 0;
   text-align: center;
+}
+
+/* Records what somebody plays. The dot is a square while it does, as on other recorders. */
+.record {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  font-variant-numeric: tabular-nums;
+}
+
+.record[hidden] {
+  display: none;
+}
+
+.record::before {
+  width: 14px;
+  height: 14px;
+  border-radius: 7px;
+  background: var(--signal);
+  content: "";
+}
+
+/* Whoever turns knobs further down can still stop it. */
+.record.on {
+  position: sticky;
+  top: max(8px, env(safe-area-inset-top));
+  z-index: 2;
+  background: var(--signal);
+  color: var(--on-signal);
+  font-weight: 650;
+}
+
+.record.on::before {
+  border-radius: 2px;
+  background: currentcolor;
 }
 
 /* The song that is on, and the way to the next one */
@@ -2162,6 +2212,10 @@ dialog p.message.good {
 
 /* A phone on its side. The tab says already which page it is, and the switch has to fit, beside the note. */
 @media (max-height: 480px) {
+  .record.on {
+    position: static;
+  }
+
   .tuner:not([hidden]) {
     display: grid;
     grid-template: auto auto 1fr / 3fr 2fr;
@@ -2733,6 +2787,11 @@ body:has(.menu:not([hidden])) .message {
 .slot-tile {
   position: relative;
   display: grid;
+}
+
+.bank .here {
+  color: var(--signal);
+  font-size: 13px;
 }
 
 .bank .star {
@@ -3821,6 +3880,7 @@ body:has(.menu:not([hidden])) .message {
   .viewing,
   .stopped,
   #live-track,
+  .record,
   .unsaved {
     grid-column: 1 / -1;
   }
@@ -3835,6 +3895,11 @@ body:has(.menu:not([hidden])) .message {
   .stage {
     position: sticky;
     top: max(12px, env(safe-area-inset-top));
+  }
+
+  /* The button to stop a recording is above it. */
+  .record.on ~ .stage {
+    top: calc(max(8px, env(safe-area-inset-top)) + 60px);
   }
 
   /* On stage the favorites are on the left, and all else beside them. */

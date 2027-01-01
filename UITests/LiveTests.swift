@@ -183,12 +183,27 @@ final class LiveTests: XCTestCase {
         settled(copy).tap()
         // The preset's name is a button in the page.
         let anything = app.webViews.descendants(matching: .any)
-        _ = try find(anything.matching(NSPredicate(format: "label CONTAINS 'Offline: your copy from'")).firstMatch)
+        _ = try find(anything.matching(NSPredicate(format: "label CONTAINS 'Changes are not on your pedal'")).firstMatch)
         _ = try find(anything.matching(NSPredicate(format: "label CONTAINS 'Full Rig'")).firstMatch)
         keepPicture("offline-live")
         try tap(find(app.buttons["Menu"]), until: app.links["Presets"])
         try tap(app.links["Presets"], until: anything.matching(NSPredicate(format: "label CONTAINS 'More Drive'")).firstMatch)
         keepPicture("offline-presets")
         try tap(find(app.buttons["Start page"].firstMatch), until: copy)
+
+        // What is changed stays, also if the app is ended right after it.
+        settled(copy).tap()
+        let effect = app.switches.matching(NSPredicate(format: "label == 'Klon Centaur on'")).firstMatch
+        XCTAssertEqual(try find(effect).value as? String, "1")
+        settled(effect).tap()
+        for _ in 0..<40 where effect.value as? String != "0" { try await Task.sleep(for: .milliseconds(250)) }
+        XCTAssertEqual(effect.value as? String, "0")
+        app.terminate()
+        open("127.0.0.1:9")
+        _ = try find(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'You changed 1 preset on this'")).firstMatch)
+        keepPicture("offline-changed")
+        settled(copy).tap()
+        XCTAssertEqual(try find(effect).value as? String, "0", "the change is gone")
+        keepPicture("offline-changed-live")
     }
 }

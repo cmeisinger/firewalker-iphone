@@ -225,7 +225,8 @@ function connect() {
 /** A phone that just woke up needs a moment. Longer than this is a lost connection. */
 const PATIENCE = 3000;
 // The last of each from the server.
-const heard = { presets: null, favorites: null, notes: null, setlists: null, tracks: null, player: null, state: null };
+const heard = { presets: null, favorites: null, notes: null, setlists: null, tracks: null, player: null,
+  ideas: null, recorder: null, state: null };
 let isOnline = false;
 let lostTimer = 0;
 const WAY_BACK_LASTS = 15 * 60 * 1000;
@@ -473,8 +474,7 @@ function askPasscode() {
 function send(command, again = null) {
   named = again;
   if (offline) {
-    pretend(command);
-    return true;
+    return pretend(command);
   }
   if (socket?.readyState === WebSocket.OPEN) {
     if (command.discard && state.edited && state.backups) {
@@ -498,7 +498,9 @@ function forgetAnswers() {
   noted = null;
   goOn = savedAs = dropping = null;
   stepping = awaited = toShow = requested = toPlay = steps = swapping = wantedVersion = surprise = null;
-  songNext = newList = null;
+  newList = null;
+  // The pedal may have been asked before the line was lost, so the song can still come.
+  if (songNext) songNext.isUnsure = true;
 }
 
 /** Send an edit to the preset that is on screen now. */
@@ -583,6 +585,15 @@ function show(message) {
     case "player":
       player = { ...message, since: performance.now() };
       drawTracks();
+      drawIdeas();
+      break;
+    case "ideas":
+      ({ ideas } = message);
+      drawTracks(); // the Live page names the one that is on
+      drawIdeas();
+      break;
+    case "recorder":
+      takeRecorder(message);
       break;
     case "state": {
       const wasNumbered = isNumbered();
@@ -612,7 +623,7 @@ function show(message) {
       break;
   }
 }
-/* Browsing without the pedal, with a copy of its presets that takes changes and keeps none. */
+/* Browsing without the pedal, with a copy of its presets that takes changes. edits.js keeps them, where it can. */
 
 // Both are fetched at the start, as the server may be gone when they are needed.
 let placeholder = null;
@@ -633,8 +644,13 @@ async function loadPlaceholder() {
 async function loadOwn() {
   own = await ask("/own-presets") ?? own;
   if (own) loadPictures(own);
+  tellOffline();
+}
+
+/** Say on the start page what Offline has. */
+function tellOffline() {
   write("offline-shows", own
-    ? `Offline shows your presets as they were backed up on ${dayOf(own.taken)}.`
+    ? `Offline shows your presets as they were backed up on ${dayOf(own.taken)}.${editedInWords()}`
     : "Offline shows placeholder presets, to look around without the pedal.");
 }
 
@@ -662,12 +678,16 @@ function swap(...messages) {
 $("go-offline").onclick = () => {
   const { stored, presets: listed } = own ?? placeholder;
   offline = { stored: structuredClone(stored), epoch: 0, isOwn: Boolean(own), from: own?.taken };
-  play(0);
+  if (keepsEdits()) bringEdits();
+  else play(0);
   const { starred, noted: written } = ownMarks(listed);
-  swap({ type: "presets", presets: listed }, { type: "favorites", presets: starred },
+  const now = listed.map((entry) => (isEditedHere(entry.index) ? entryNow(entry) : entry));
+  swap({ type: "presets", presets: now }, { type: "favorites", presets: starred },
     { type: "notes", notes: written }, offlineState());
   drawTracks();
+  drawIdeas();
   toApp();
+  if (!keepsEdits()) tellHidden();
 };
 
 /** The stars and notes of the listed presets, as far as each is still in the slot that it was backed up from. */
@@ -681,8 +701,10 @@ function ownMarks(listed) {
 
 /** What the bar says about the presets offline. */
 function offlineInWords() {
+  if (keepsEdits()) return "Offline. Changes are not on your pedal.";
   if (isConnected()) return offline?.isOwn ? "Offline copy. Pedal connected." : "Offline. Your pedal is connected.";
-  return offline?.isOwn ? `Offline: your copy from ${dayOf(offline.from)}` : "Offline: placeholder presets";
+  if (offline?.isOwn) return `Offline: your copy from ${dayOf(offline.from)}`;
+  return keeper ? "Offline: placeholder presets. Changes are not kept." : "Offline: placeholder presets";
 }
 
 // The page leaves as much room as the bar takes, which depends on the phone's letters.
@@ -698,7 +720,9 @@ $("leave-offline").onclick = $("to-start").onclick = () => {
     toStart();
     return;
   }
+  keepNow();
   offline = null;
+  tellOffline();
   toStart();
   state = null;
   presets = [];
@@ -728,8 +752,13 @@ function describe({ tempo, fork, snapshots, assignments, footswitches, blocks },
 }
 
 /** Whether the pretend preset that is playing is not as it is stored. */
-const isChangedOffline = () =>
-  JSON.stringify(offline.playing) !== JSON.stringify(offline.stored[offline.preset]);
+function isChangedOffline() {
+  const both = [offline.playing, offline.stored[offline.preset]];
+  // What an app kept can have its parts in another order.
+  if (keepsEdits()) return !isSamePreset(...both);
+  const [playing, stored] = both.map((p) => JSON.stringify(p));
+  return playing !== stored;
+}
 
 /** The saved version offline, with what is different in the snapshots that do not play now. */
 function savedOffline() {
@@ -755,14 +784,14 @@ function offlineState() {
   };
 }
 
-/** List what the slots hold now. */
-function listOffline() {
-  show({
-    type: "presets",
-    presets: offline.stored.map(({ name, blocks }, index) =>
-      ({ ...presets[index], name, unused: name.trim() === "New Preset" && !blocks.length })),
-  });
+/** What the list says of a slot, with what it holds now. */
+function entryNow(entry) {
+  const { name, blocks, is_damaged } = offline.stored[entry.index];
+  return { ...entry, name, unused: name.trim() === "New Preset" && !blocks.length && !is_damaged };
 }
+
+/** List what the slots hold now. */
+const listOffline = () => show({ type: "presets", presets: presets.map(entryNow) });
 
 /** What the pedal does for each command, done to the copy. Adding a block needs the server. */
 const PRETEND = {
@@ -775,7 +804,9 @@ const PRETEND = {
     show({ type: "notes", notes: note ? { ...others, [index]: note } : others });
   },
   rename({ name }) {
-    offline.stored[offline.preset].name = offline.playing.name = name;
+    for (const version of [offline.stored[offline.preset], offline.playing, offline.aside]) {
+      if (version) version.name = name;
+    }
     listOffline();
   },
   rename_snapshot({ index, name }) {
@@ -808,6 +839,11 @@ const PRETEND = {
   copy_preset({ from, to }) {
     offline.stored[to] = structuredClone(offline.stored[from]);
     listOffline();
+  },
+  put_back({ index }) {
+    offline.stored[index] = structuredClone(offline.bases[index].base);
+    listOffline();
+    if (index === offline.preset) play(index);
   },
   compare({ saved }) {
     const { name } = offline.playing;
@@ -886,8 +922,8 @@ const PRETEND = {
 };
 
 /** What does not change the sound that is playing, so it is not undone. */
-const NO_CHANGE = ["set_favorite", "set_note", "rename", "delete_preset", "move_preset", "copy_preset", "select_preset",
-  "select_snapshot", "compare", "undo", "redo", "save", "save_as"];
+const NO_CHANGE = ["set_favorite", "set_note", "rename", "delete_preset", "move_preset", "copy_preset", "put_back",
+  "select_preset", "select_snapshot", "compare", "undo", "redo", "save", "save_as"];
 /** Those that need the version with the changes to be the one that is playing. */
 const FOR_EDITED = ["undo", "redo", "save", "save_as"];
 /** What sends many values for one change, and for how long it is still the same one. */
@@ -914,17 +950,25 @@ function stepOffline(from, to) {
   offline.edited = isChangedOffline();
 }
 
-/** Do what the pedal would, to the copy. Nothing here reaches the server. */
+/** Do what the pedal would, to the copy, and say whether that was possible. Nothing here reaches the server. */
 function pretend(command) {
+  const problem = whyNotHere(command);
+  if (problem) {
+    show({ type: "error", message: problem });
+    return false;
+  }
   if (offline.aside && (FOR_EDITED.includes(command.type) || !NO_CHANGE.includes(command.type))) {
     show({ type: "error", message: "This is the saved version. Go back to your changes first." });
-    return;
+    return false;
   }
+  const playedBefore = offline.preset;
   keepOffline(command);
   PRETEND[command.type](command);
   // What was changed back is no change.
   if (!NO_CHANGE.includes(command.type)) offline.edited &&= isChangedOffline();
+  if (keepsEdits()) keepEdits(command, playedBefore);
   show(offlineState());
+  return true;
 }
 
 /** Where a block is among those of the pretend pedal. */
@@ -960,6 +1004,176 @@ function moveOffline(id, toId) {
     Object.assign(block, to);
   });
 }
+/* Edits made offline that stay on the phone. Only an app around the page has a place for them. A browser keeps none.
+
+   Such an app defines `firewalkerApp.offline` before the page loads, with the `edits` it has and a way to `keep` them.
+   docs/developing.md has the format. */
+
+const EDITS_FORMAT = 1;
+/** How often a knob that is being turned is kept, in milliseconds. */
+const KEEP_EVERY = 500;
+
+const keeper = window.firewalkerApp?.offline ?? null;
+// As the app has them, or will soon.
+const kept = structuredClone(keeper?.edits ?? { format: EDITS_FORMAT, slots: {} });
+let keepTimer = 0;
+
+/** Whether the edits of a newer version of the page are there, which this one must leave alone. */
+const isKeptByNewer = () => kept.format !== EDITS_FORMAT;
+/** Whether what is changed offline now stays. Placeholder presets are nobody's, so their changes do not. */
+const keepsEdits = () => Boolean(keeper && offline?.isOwn && !isKeptByNewer());
+/** Whether the preset in this slot is not as the backup has it. */
+const isEditedHere = (index) => keepsEdits() && index in kept.slots;
+
+/** How many presets have edits, as the start page says it. */
+function editedInWords() {
+  const count = isKeptByNewer() ? 0 : Object.keys(kept.slots).length;
+  return count ? ` ${plural(count, "preset")} ${count === 1 ? "has" : "have"} changes that are only on this phone. Tap`
+    + " Offline to see them." : "";
+}
+
+/** Say why the edits that the app has do not show. */
+function tellHidden() {
+  if (isKeptByNewer()) {
+    say("The changes on this phone were made with a newer version of Firewalker, so they do not show here. They are "
+      + "still kept, but what you change now is not.");
+  } else if (Object.keys(kept.slots).length) {
+    say("Your changes are still on this phone, but the backup they belong to could not be loaded. Connect to your "
+      + "server once to see them. If it has no backup, make one there.");
+  }
+}
+
+/** Put the edits over the copy of the backup, and play the preset that was being changed. */
+function bringEdits() {
+  // A newer backup does not touch an edit. What it began from comes along with it.
+  offline.bases = own.stored.map((base) => ({ taken: own.taken, base }));
+  const edited = Object.entries(kept.slots).filter(([index]) => offline.stored[index]);
+  for (const [index, { taken, base, stored }] of edited) {
+    offline.bases[index] = { taken, base };
+    offline.stored[index] = structuredClone(stored);
+  }
+  const [index, last] = edited.find(([, { playing }]) => playing) ?? [0];
+  play(Number(index));
+  if (last) Object.assign(offline, { playing: structuredClone(last.playing), snapshot: last.snapshot, edited: true });
+}
+
+/** Whether two presets are the same. The order of their parts does not matter, as an app may not keep it. Nor does how
+ *  a value is written, as only the server knows that. */
+function isSamePreset(...both) {
+  const inOrder = (key, value) => {
+    if (key.endsWith("text")) return undefined;
+    const isPlain = value && typeof value === "object" && !Array.isArray(value);
+    return isPlain ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1))) : value;
+  };
+  const [one, other] = both.map((p) => JSON.stringify(p, inOrder));
+  return one === other;
+}
+
+/** What there is to keep of a slot. Nothing if it is as it was in the backup. */
+function editOf(index) {
+  const stored = offline.stored[index];
+  const edit = { ...offline.bases[index], stored };
+  const playing = index === offline.preset && (offline.aside ?? offline.playing);
+  if (playing && !isSamePreset(playing, stored)) Object.assign(edit, { playing, snapshot: offline.snapshot });
+  return edit.playing || !isSamePreset(stored, edit.base) ? edit : undefined;
+}
+
+/** The slots that a command stores something in, besides the one that plays. */
+const STORED_IN = {
+  delete_preset: ({ index }) => index, put_back: ({ index }) => index, copy_preset: ({ to }) => to,
+  save_as: ({ to }) => to,
+};
+
+/** Keep what a command changed. Another preset may have played before it. */
+function keepEdits(command, playedBefore) {
+  const places = [playedBefore, offline.preset, STORED_IN[command.type]?.(command)];
+  const marked = Object.keys(kept.slots).join();
+  let isNews = false;
+  for (const index of new Set(places.filter((place) => place !== undefined))) {
+    const now = JSON.stringify(editOf(index));
+    if (now === JSON.stringify(kept.slots[index])) continue;
+    isNews = true;
+    if (now) kept.slots[index] = JSON.parse(now); // a copy, as the next command changes the other one
+    else delete kept.slots[index];
+  }
+  if (!isNews) return;
+  if (Object.keys(kept.slots).join() !== marked) drawPresetList();
+  if (TURNED.includes(command.type)) keepTimer ||= setTimeout(handOver, KEEP_EVERY);
+  else handOver();
+}
+
+/** Give the app all of the edits. After a mistake the next change brings them again. */
+async function handOver() {
+  clearTimeout(keepTimer);
+  keepTimer = 0;
+  try {
+    await keeper.keep(structuredClone(kept));
+  } catch {
+    say("Your phone could not keep this change. It tries again with your next one. If you close the app before that, "
+      + "the change is lost.");
+  }
+}
+
+/** Give the app what still waits, before the page is gone. */
+function keepNow() {
+  if (keepTimer) handOver();
+}
+addEventListener("pagehide", keepNow);
+document.addEventListener("visibilitychange", () => { if (document.hidden) keepNow(); });
+
+/** Whether snapshots move a knob. The copy only has one value for it, so it cannot be turned here. */
+const isForSnapshots = (block, param) => keepsEdits() && state.assignments
+  .some((a) => a.block === block && a.param === param && a.controller.kind === "snapshots");
+
+/** Why something cannot be done to edits that stay, if so. */
+function whyNotHere({ type, block, param, controller, from }) {
+  if (!keepsEdits()) return null;
+  const isOfPlaying = !NO_CHANGE.includes(type) || type === "rename" || type === "save_as";
+  if (isOfPlaying && offline.playing.is_damaged || type === "copy_preset" && offline.stored[from].is_damaged) {
+    return "The copy of this preset in the backup cannot be read, so it cannot be changed or copied here.";
+  }
+  if (type === "move_preset") return "Presets cannot be moved to other slots offline.";
+  if (type === "set_favorite" || type === "set_note") {
+    return "Your server keeps favorites and notes, so they cannot be changed offline.";
+  }
+  if (type === "copy_snapshot" && state.assignments.some((a) => a.controller.kind === "snapshots")) {
+    return "Snapshots change knobs in this preset, and the copy on this phone does not have all of their values. Copy "
+      + "the snapshot with the pedal connected.";
+  }
+  const isTheirs = param !== undefined && (isForSnapshots(block, param) || controller?.kind === "snapshots");
+  return isTheirs ? "Knobs that snapshots change need the pedal." : null;
+}
+
+/** Say that the preset on the Live page is not as the backup has it. What is not saved yet says more. The button does
+ *  not come and go, as that would move what is under a finger. */
+function drawEditedHere() {
+  const isEdited = isEditedHere(state.preset);
+  $("edited-here").hidden = !isEdited || state.edited;
+  $("open-put-back").hidden = !keepsEdits();
+  $("open-put-back").disabled = !isEdited;
+  if (state.epoch !== puttingBack) $("put-back").close();
+}
+
+let puttingBack = null; // the preset load that the question is about
+
+/** Ask before a preset is as in the backup again. */
+$("open-put-back").onclick = () => {
+  const { preset: index, epoch } = state;
+  const { taken, base } = offline.bases[index];
+  puttingBack = epoch;
+  $("put-back-title").textContent = `Put ${asOnPedal(presets[index].label)} back as it was?`;
+  const isNewHere = !base.blocks.length && !base.is_damaged;
+  $("put-back-text").textContent = isNewHere
+    ? `The slot was empty on ${dayOf(taken)}. “${presets[index].name}” is only on this phone, and will be lost.`
+    : `This brings back “${base.name}”, as it was backed up on ${dayOf(taken)}. Everything you changed in this slot`
+      + " will be lost, also what you saved.";
+  $("confirm-put-back").onclick = () => {
+    $("put-back").close();
+    send({ type: "put_back", index });
+  };
+  $("put-back").showModal();
+};
+$("cancel-put-back").onclick = () => $("put-back").close();
 /* What is said for a few seconds, and names and pictures of gear. */
 
 let messageTimer = 0;
@@ -1038,6 +1252,7 @@ function draw() {
   write("edited", state.comparing ? " · Saved version" : " · Edited");
   $("simulator").hidden = !state.simulated || Boolean(offline);
   drawDamage();
+  drawEditedHere();
   drawUnsaved();
   drawSave(preset);
   drawSteps();
@@ -1350,7 +1565,7 @@ function press(event, strip) {
   const held = event.target.closest(".block:not(.add, .begin), .toggle, [data-index], [data-song]");
   if (!held || carried || !event.isPrimary || event.button || state.read_only) return;
   const isAlone = strip === $("pieces") && look === "board"; // the only card there
-  if (strip === $("preset-list") ? isDeleting : moving || isAlone) return;
+  if (strip === $("preset-list") ? isDeleting || keepsEdits() : moving || isAlone) return;
   pressed = {
     strip, node: held.closest(".block, .piece, .slot-tile, .song"), epoch: state.epoch,
     pointer: event.pointerId, mouse: event.pointerType === "mouse", x: event.clientX, y: event.clientY,
@@ -1700,8 +1915,15 @@ function piece(block) {
   const more = moreKnobs(block, () => resize(node, drawPieces));
   let controls = null; // made when first opened
   const makeControls = (params) => {
-    controls = params.map((param) => control(param, state.read_only,
+    const isLocked = ({ id }) => isForSnapshots(block.id, id);
+    controls = params.map((param) => control(param, state.read_only || isLocked(param),
       (value) => send({ type: "set_param", epoch, block: block.id, param: param.id, value })));
+    params.forEach((param, i) => {
+      const textContent = "Snapshots change this knob, so it needs the pedal.";
+      if (!isLocked(param)) return;
+      controls[i].node.classList.add("for-snapshots");
+      controls[i].node.append(element("p", { className: "helix", textContent }));
+    });
     // On top, where they stay under the finger however many knobs the next amp has.
     body.replaceChildren(...hasStepper ? [stepper.node] : [],
       ...speaker(block, controls), ...more.arrange(controls.map((c) => c.node)),
@@ -1843,7 +2065,7 @@ function openAssign(block) {
   $("assign-title").textContent = title(block);
   $("bypass").hidden = block.part_of !== null; // a cab goes on and off with its amp
   $("bypass-rows").replaceChildren(footswitch.node, midi.node);
-  const rows = block.params.map((param) => controlRow(param, command));
+  const rows = block.params.map((param) => controlRow(param, isForSnapshots(id, param.id), command));
   $("control-rows").replaceChildren(...rows.map((row) => row.node));
   $("footswitch-list").replaceChildren();
   assigning = { id, epoch, footswitch, midi, rows, switches: new Map() };
@@ -1852,12 +2074,14 @@ function openAssign(block) {
 }
 
 /** A row for one of a block's controls: what moves it, and from where to where. */
-function controlRow(param, command) {
+function controlRow(param, isLocked, command) {
   const change = (controller) => command("assign_control", { param: param.id, controller });
   const { select, node } = namedMenu(param.name, [
     { value: "", textContent: "None" },
-    ...MOVERS.map((mover) => ({ value: moverKey(mover), textContent: moverName(mover) })),
+    ...MOVERS.filter((mover) => isLocked || mover.kind !== "snapshots" || !keepsEdits())
+      .map((mover) => ({ value: moverKey(mover), textContent: moverName(mover) })),
   ], (value) => change(MOVERS.find((mover) => moverKey(mover) === value) ?? null));
+  select.disabled ||= isLocked;
   const cc = namedMenu(`MIDI number for ${param.name}`, MIDI_NUMBERS,
     (value) => change({ kind: "midi", number: Number(value) }));
   const ends = [["min", "From"], ["max", "To"]].map(([end, word]) => ({
@@ -2219,7 +2443,9 @@ function load(index, look = false, track = null, song = null) {
     requested = more?.discard ? null : { index, look, track, song, from, epoch, since };
     toPlay = track && { index, track, from, epoch, since };
     songNext = song && { ...song, preset: index, epoch, since };
-    return send({ type: "select_preset", index, ...more });
+    const isSent = send({ type: "select_preset", index, ...more });
+    if (!isSent) songNext = null;
+    return isSent;
   };
   if (state.edited) {
     wanted = go;
@@ -2378,7 +2604,7 @@ function drawStage() {
     write(id, `${words}: ${name}`);
   }
   const starred = presets.filter((p) => favorites.has(p.index));
-  $("quick-none").hidden = starred.length > 0;
+  $("quick-none").hidden = starred.length > 0 || keepsEdits();
   reuse($("quick-list"), starred.length).forEach((button, i) => {
     const { index, label, name } = starred[i];
     const words = `${asOnPedal(label)} ${name}`;
@@ -2766,7 +2992,8 @@ $("open-save").onclick = async () => {
   const label = asOnPedal(preset.label);
   $("confirm-save").textContent = `Save to ${label}`;
   $("save-text").textContent = `Saving to ${label} replaces the stored “${preset.name}”.`
-    + (state.simulated ? "" : " The old version is copied to the server first.");
+    + (keepsEdits() ? " Your changes are saved only on this phone, not on the pedal."
+      : state.simulated ? "" : " The old version is copied to the server first.");
   savedVersion = saved ?? null;
   listedChanges = "";
   $("save-changes").style.height = "";
@@ -2908,7 +3135,8 @@ function drawNote() {
   const isNew = noted !== null && note !== $("open-note").textContent;
   $("open-note").textContent = note;
   $("open-note").hidden = !note;
-  $("add-note").hidden = Boolean(note);
+  $("add-note").hidden = Boolean(note) || keepsEdits();
+  $("open-note").disabled = keepsEdits(); // the server has them
   if (!isNew) return;
   // It is written at the bottom of the page and shown at the top, so go where it is, or where it was.
   noted = null;
@@ -3415,7 +3643,7 @@ function confirmRestore(question, consequences,
     const isSent = send({ type: "restore", backup: id, parts, index, discard: loses });
     if (isSent && isVersion) askedAt = state.backups.version;
   };
-  $("restore").showModal();
+  if (!$("restore").open) $("restore").showModal();
 }
 $("cancel-restore").onclick = () => $("restore").close();
 /* Says which of the server's own files were damaged, such as after a power cut. */
@@ -3427,6 +3655,7 @@ const KEPT_IN = {
   "blocks.json": "your kept blocks",
   "setlists.json": "your set lists",
   "tracks.json": "the list of tracks",
+  "ideas.json": "the list of ideas",
   "remote-storage.json": "the choices for Remote storage",
   "s3-keys.json": "the S3 key",
   "passcode.txt": "the passcode",
@@ -3457,6 +3686,7 @@ function drawDamage() {
     words.push(isAboutS3 ? "After that, Restore from S3 on the same page brings back what was copied."
       : "If you copy to S3, tap Remote storage, then Restore from S3. Otherwise add what is missing again.");
   }
+  if (has("ideas.json")) words.push("Your ideas are still there, but without their names and presets.");
   if (has("passcode.txt")) words.push("There is a new passcode, which every phone has to enter once.");
   write("damaged-text", words.join(" "));
   $("damaged-storage").hidden = !isAboutS3 && !isList;
@@ -3478,12 +3708,16 @@ $("damaged-seen").onclick = async () => {
 let versionsOf = null; // the slot whose versions are listed
 let wantedVersion = null; // the version that was asked for and does not play yet, and `then`, when it was like that
 let wantedRow = null; // the row of the version that was tapped last, whose question opens once it is compared
+let askedFor = null; // the version that the last question was about
+const questions = new Map(); // what a tap on each listed version does, by its id
+let drawnWith = {}; // whether there were unsaved changes when the versions were last drawn, and which backups
 let askedAt = null; // the version of the backups when one was put back or copied from here
 
 /** List how the preset in this slot once was, to put one of those back. */
 $("open-versions").onclick = async () => {
   const { index, label } = presets[state.preset];
   versionsOf = index;
+  wantedRow = askedFor = null;
   $("versions-title").textContent = `Earlier versions of ${asOnPedal(label)}`;
   $("versions-text").textContent = "Looking for them…";
   $("version-list").replaceChildren();
@@ -3496,14 +3730,28 @@ $("close-versions").onclick = () => $("versions").close();
 /** Ask the server for the versions of that slot, and list them. */
 async function listVersions() {
   const index = versionsOf;
+  differences.clear(); // whoever taps meanwhile is not told what was so before
   const versions = await ask(`/versions/${index}`);
   if (!$("versions").open || versionsOf !== index) return;
   $("versions-text").textContent = versionsInWords(versions);
-  differences.clear();
   comparer.disconnect();
+  questions.clear();
+  const giveBack = keepFocus($("version-list"));
   $("version-list").replaceChildren(...(versions ?? []).map((version) => versionRow(presets[index], version)));
   for (const row of $("version-list").children) comparer.observe(row);
+  giveBack();
   drawVersions();
+  askAgainAboutVersion();
+}
+
+/** A question that is open, or about to, would say what was so before the list was made anew. */
+function askAgainAboutVersion() {
+  if (wantedRow) questions.get(wantedRow.dataset.version)?.();
+  else if ($("restore").open) {
+    const question = questions.get(askedFor);
+    if (question) question(true);
+    else $("restore").close();
+  }
 }
 
 const differences = new Map(); // what putting a version back would change, by its id, once somebody saw it
@@ -3548,6 +3796,11 @@ function drawVersions() {
   for (const row of $("version-list").children) {
     row.querySelector(".playing").hidden = row.dataset.version !== state.version;
   }
+  // Whoever saves or puts one back, here or on another phone, adds one and changes what the others are compared with.
+  const { edited, backups } = state;
+  const isOld = (drawnWith.edited && !edited) || drawnWith.backups !== backups?.version;
+  drawnWith = { edited, backups: backups?.version };
+  if (isOld && $("versions").open) listVersions();
   if (!wantedVersion || wantedVersion.id !== state.version) return;
   say(`This is ${wantedVersion.then}. Save keeps it. Undo goes back one step.`, true);
   wantedVersion = null;
@@ -3578,20 +3831,25 @@ function versionRow({ index, label, name: now }, { id, taken, name, unsaved }) {
     wantedVersion = { id, then };
     edit({ type: "hear_version", backup: id });
   };
-  const ask = async () => {
-    wantedRow = row;
+  const ask = async (isAgain = false) => {
+    if (!isAgain) wantedRow = row;
     const late = new Promise((resolve) => { setTimeout(resolve, LONGEST_LOOK, null); });
     const changes = await Promise.race([differenceOf(id), late]);
-    if (!$("versions").open || !row.isConnected || wantedRow !== row) return;
+    if (!$("versions").open || !row.isConnected) return;
+    // Another one was tapped, or the question was answered meanwhile.
+    if (isAgain ? !$("restore").open || askedFor !== id : wantedRow !== row) return;
     wantedRow = null;
+    askedFor = id;
     confirmRestore(then, `“Put back” saves “${name}” in ${place}, in place of “${now}”.`,
       { index, id, hear, changes: changes?.length === 0 ? [[UNNAMED, ""]] : changes ?? [] });
   };
-  const row = element("button", { type: "button", onclick: ask }, element("span", { textContent: when(taken) }),
+  const row = element("button", { type: "button", onclick: () => ask() },
+  element("span", { textContent: when(taken) }),
   element("span", { className: "what", textContent: unsaved ? `${name} · Never saved` : name }),
   element("span", { className: "what how" }),
   element("span", { className: "playing", textContent: "Playing now", hidden: true }));
   row.dataset.version = id;
+  questions.set(id, ask);
   return row;
 }
 
@@ -4319,8 +4577,7 @@ const trackNow = () => tracks.tracks.find((track) => track.id === player.id);
 const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 
 /** Where the track is by now, in seconds. The server only says so once in a while. */
-function trackPlace() {
-  const track = trackNow();
+function trackPlace(track = trackNow()) {
   const gone = player.playing ? (performance.now() - player.since) / 1000 : 0;
   const at = player.at + gone * (player.tempo / 100);
   const [from, to] = track.loop ?? [0, Infinity];
@@ -4401,12 +4658,19 @@ for (const [name, least, most, step, sign] of [["from", 50, 115, 5, ""], ["step"
   select.onchange = () => train({ ...trackNow().trainer, [name]: Number(select.value) });
 }
 
-/** The sliders for a track. */
-function makePlayer({ id, seconds, volume, tempo }) {
-  const place = slider({
-    name: "Position", value: trackPlace(), min: 0, max: seconds, step: 1, patient: true,
+/** The slider to go elsewhere in a track or an idea. */
+function placeSlider(song) {
+  const { id, seconds } = song;
+  return slider({
+    name: "Position", value: trackPlace(song), min: 0, max: seconds, step: 1, patient: true,
     words: (at) => `${clock(at)} of ${clock(seconds)}`,
   }, false, (at) => send({ type: "seek_track", id, at }));
+}
+
+/** The sliders for a track. */
+function makePlayer(track) {
+  const { id, volume, tempo } = track;
+  const place = placeSlider(track);
   const loud = slider({ name: "Track volume", value: volume, min: 0, max: 100, step: 1, unit: "%" }, false,
     (value) => send({ type: "set_track_volume", id, volume: value }));
   const speed = slider({ name: "Tempo", value: tempo, min: 50, max: 120, step: 5, unit: "%" }, false,
@@ -4451,20 +4715,25 @@ function drawTrackList() {
   giveBack();
 }
 
-/** Play a track, or pause it if it plays. Its own preset comes first, but not on the Live page, where somebody has
- *  just chosen one. */
+/** Play a track or an idea, or pause it if it plays. A track's own preset comes first, but not on the Live page, where
+ *  somebody has just chosen one. */
 function toggleTrack(id) {
   const isPause = id === player.id && player.playing;
   const isHere = pageNow() === "tracks";
-  isPutAway = isPause && isHere;
+  isPutAway = isPause && (isHere || pageNow() === "ideas");
   toPlay = null;
   if (isPause) {
     send({ type: "pause_track" });
     return;
   }
+  // The server would say so too, but only after another preset was loaded in the middle of the recording.
+  if (recorder?.is_on) {
+    say("An idea is being recorded, so nothing else can play. Stop the recording first.");
+    return;
+  }
   const sound = isHere ? soundOf(tracks.tracks.find((track) => track.id === id)) : null;
   if (sound && sound.index !== state.preset) load(sound.index, false, id);
-  else send({ type: "play_track", id });
+  else send({ type: ideas.some((idea) => idea.id === id) ? "play_idea" : "play_track", id });
 }
 $("play-track").onclick = () => toggleTrack(player.id);
 $("restart-track").onclick = () => {
@@ -4472,13 +4741,14 @@ $("restart-track").onclick = () => {
   send({ type: "seek_track", id, at: part?.[0] ?? 0 });
 };
 
-/** Let somebody pause the track without leaving the Live page, and play it on or again. */
+/** Let somebody pause the track or idea without leaving the Live page, and play it on or again. */
 function drawLiveTrack() {
-  const track = offline ? null : trackNow();
+  const idea = ideaNow();
+  const track = offline ? null : trackNow() ?? idea;
   if (player.playing) lastPlayed = player.id;
   $("live-track").hidden = !track || !(player.playing || (track.id === lastPlayed && !isPutAway));
   if (!track) return;
-  const words = `${player.playing ? "Pause" : "Play"} ${track.name}`;
+  const words = `${player.playing ? "Pause" : "Play"} ${idea ? ideaName(idea) : track.name}`;
   write("live-track", player.problem ? `${words}\n${player.problem}` : words);
 }
 $("live-track").onclick = () => toggleTrack(player.id);
@@ -4589,12 +4859,176 @@ $("track-files").onchange = async () => {
   const added = files.length - failed.length;
   write("tracks-status", [added && `${plural(added, "track")} added.`, ...failed].filter(Boolean).join(" "));
 };
+/* Ideas: the Record button on the Live page, and the page with what was recorded. */
+
+let ideas = []; // what the server keeps
+let recorder = null; // what it records now, once it has said so
+let shownIdea = null; // the one that the player on the page was made for, with its slider
+let listedIdeas = null; // what the list on screen was drawn from
+let ideaTimer = 0;
+
+const ideaNow = () => ideas.find((idea) => idea.id === player.id);
+
+/** When an idea was played, to the second: several goes at the same riff can fit into a minute. */
+const playedAt = ({ made }) => new Date(made * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "medium" });
+
+/** What to call an idea: by when it was played, unless somebody gave it a name. */
+const ideaName = (idea) => idea.name ?? playedAt(idea);
+
+/** What else there is to say about it. */
+const aboutIdea = (idea) => [idea.name && playedAt(idea), asOnPedal(idea.preset)].filter(Boolean).join(" · ");
+
+/** Take in how the recording goes, and say when it is over. */
+function takeRecorder(message) {
+  const before = recorder;
+  recorder = message;
+  if (before?.is_on && !recorder.is_on) {
+    if (recorder.problem) say(recorder.problem);
+    else if (recorder.is_kept) say("Kept under Ideas in the menu.", true);
+    else if (recorder.is_kept === false) say("Nothing was recorded.");
+    else say("The recording stopped, as the server started again. Look under Ideas in the menu for what was kept.");
+  }
+  drawIdeas();
+}
+
+/** Draw the button that records, and the page if it is open. */
+function drawIdeas() {
+  drawRecord();
+  clearTimeout(ideaTimer);
+  if (pageNow() !== "ideas") return;
+  const idea = offline ? null : ideaNow();
+  $("idea-list").hidden = Boolean(offline);
+  write("ideas-note", ideasInWords());
+  write("ideas-status", offline ? "" : recorder?.problem ?? "");
+  $("idea-player").hidden = !idea;
+  if (idea) drawIdeaPlayer(idea);
+  else shownIdea = null;
+  drawIdeaList();
+}
+
+/** It records for everybody, so each phone can stop it. */
+function drawRecord() {
+  $("record").hidden = !recorder || Boolean(offline);
+  if ($("record").hidden) return;
+  $("record").classList.toggle("on", recorder.is_on);
+  const isHeard = recorder.seconds !== null;
+  write("record-text", recorder.is_on ? (isHeard ? `Stop ${clock(recorder.seconds)}` : "Starting…") : "Record");
+}
+$("record").onclick = () => {
+  if (recorder.is_on) {
+    send({ type: "stop_recording" });
+    return;
+  }
+  const { label, name } = presets[state.preset];
+  // With changes that are not saved, the preset alone would not sound like this later.
+  send({ type: "record_idea", preset: `${label} ${name}${state.edited ? ", edited" : ""}` });
+};
+
+/** What there is to say about them. */
+function ideasInWords() {
+  if (offline) return "The server keeps your ideas and plays them through your pedal, so they do not work offline.";
+  if (recorder?.is_on) return "Recording now. It shows up here once you stop it on the Live page.";
+  if (!tracks.may_play) {
+    return "This server was started to look at the pedal, so it does not play ideas. You can still record and download"
+      + " them.";
+  }
+  if (ideas.length) return "Ideas are only on the server, with no other copy. Download the ones you want to keep.";
+  return "Nothing is recorded yet. Tap Record on the Live page and play. The server keeps what you hear, and also the"
+    + " guitar only, without any amp or effects.";
+}
+
+/** The idea that is on, and how far it is. */
+function drawIdeaPlayer(idea) {
+  if (shownIdea?.id !== idea.id) shownIdea = makeIdeaPlayer(idea);
+  write("idea-name", ideaName(idea));
+  shownIdea.place.show(trackPlace(idea));
+  write("play-idea", player.playing ? "Pause" : "Play");
+  write("idea-problem", player.problem ?? "");
+  if (player.playing && !document.hidden) ideaTimer = setTimeout(drawIdeas, 250);
+}
+
+/** The slider for an idea. */
+function makeIdeaPlayer(idea) {
+  const { id } = idea;
+  const place = placeSlider(idea);
+  $("idea-place").replaceChildren(place.node);
+  return { id, place };
+}
+$("play-idea").onclick = () => toggleTrack(player.id);
+$("restart-idea").onclick = () => send({ type: "seek_track", id: player.id, at: 0 });
+
+/** All of them, the newest first. */
+function drawIdeaList() {
+  const drawnFrom = JSON.stringify([ideas, tracks.may_play, player.id, player.playing, isNumbered()]);
+  if (drawnFrom === listedIdeas) return;
+  listedIdeas = drawnFrom;
+  const giveBack = keepFocus($("idea-list"));
+  $("idea-list").replaceChildren(...[...ideas].sort((a, b) => b.made - a.made).map((idea) => {
+    const isOn = idea.id === player.id;
+    const now = player.playing ? "Playing" : "Paused";
+    const about = aboutIdea(idea);
+    return element("div", { className: "track-row" },
+      element("button", { type: "button", disabled: !tracks.may_play, onclick: () => toggleTrack(idea.id) },
+        element("span", { textContent: ideaName(idea) }),
+        element("span", {
+          className: isOn ? "playing" : "what",
+          textContent: (isOn ? now : clock(idea.seconds)) + (about && ` · ${about}`),
+        })),
+      element("button", {
+        type: "button", textContent: "…", ariaLabel: `Rename, download or delete ${ideaName(idea)}`,
+        onclick: () => openIdea(idea),
+      }));
+  }));
+  giveBack();
+}
+
+/** Take the name that is typed in, if there is a new one, and close the question. Gives what the idea is called now. */
+function nameIdea(idea) {
+  $("idea").close();
+  const now = $("idea-new-name").value.trim();
+  if (now && now !== idea.name) send({ type: "rename_idea", id: idea.id, name: now });
+  return now || ideaName(idea);
+}
+
+/** Have the phone keep one of the two sounds. It is too large to fetch it here first. */
+function downloadIdea(idea, which, words) {
+  // Some signs in a name cannot be in a file's.
+  const name = `${nameIdea(idea)} ${words}`.replace(/[^\p{L}\p{N} '&()+-]/gu, "_");
+  element("a", { href: `/ideas/${idea.id}/${which}`, download: `${name}.wav` }).click();
+}
+
+/** Offer what can be done with an idea. */
+function openIdea(idea) {
+  const { id, name } = idea;
+  $("idea-title").textContent = ideaName(idea);
+  $("idea-new-name").value = name ?? "";
+  $("idea-new-name").placeholder = ideaName(idea);
+  $("idea-form").onsubmit = (event) => {
+    event.preventDefault();
+    nameIdea(idea);
+  };
+  $("download-sound").onclick = () => downloadIdea(idea, "sound", "sound");
+  $("download-guitar").onclick = () => downloadIdea(idea, "guitar", "guitar only");
+  $("delete-idea").onclick = () => {
+    $("idea").close();
+    $("forget-idea-title").textContent = `Delete ${ideaName(idea)}?`;
+    $("confirm-forget-idea").onclick = () => {
+      $("forget-idea").close();
+      send({ type: "delete_idea", id });
+    };
+    $("forget-idea").showModal();
+  };
+  $("idea").showModal();
+}
+$("close-idea").onclick = () => $("idea").close();
+$("cancel-forget-idea").onclick = () => $("forget-idea").close();
 /* The Set lists page and the page of one list, and playing through a list on the Live page. */
 
 let setlists = []; // what the server has
 let shownList = Number(recall("shown-set-list")) || null; // the one whose page was opened last
 let songNow = recallSong(); // the song that is on, and the list it is played from
-let songNext = null; // the song whose preset the pedal was asked for, until it plays
+// The song whose preset the pedal was asked for, until it plays. `isUnsure` if the line was lost since.
+let songNext = null;
 let newList = null; // the name of the list that was asked for, to open it once it is there
 let drawnList = null; // what the songs on screen were drawn from
 
@@ -4720,7 +5154,8 @@ function songRow(list, song, at, isOn) {
 /* ---------- Playing ---------- */
 
 /** Whether the pedal is still on its way to another preset. */
-const isUnderWay = () => Boolean(steps) || Boolean(songNext && Date.now() - songNext.since < ANSWER);
+const isUnderWay = () => Boolean(steps)
+  || Boolean(songNext && !songNext.isUnsure && Date.now() - songNext.since < ANSWER);
 
 /** Play a song from a list: load its preset, unless that is on, and `look` at it on the Live page. */
 function playSong(list, song, look = false) {
@@ -5338,7 +5773,8 @@ const UNDER_SYSTEM = ["backups", "remote", "files", "settings", "preferences", "
   "firmware", "updates", "wifi", "usage"];
 /** Where to find what had a page of its own, for old bookmarks. */
 const MOVED = { "#export": "files", "#import": "files" };
-const PAGES = ["sound", "presets", "tracks", "tuner", "setlists", "setlist", "gear", "system", ...UNDER_SYSTEM];
+const PAGES = ["sound", "presets", "tracks", "ideas", "tuner", "setlists", "setlist", "gear", "system",
+  ...UNDER_SYSTEM];
 const pageNow = () => MOVED[location.hash] ?? PAGES.find((page) => location.hash === `#${page}`) ?? "sound";
 const onPresets = () => pageNow() === "presets";
 
@@ -5426,6 +5862,7 @@ function showPage() {
   }
   if (pageNow() === "tracks") drawTracks();
   else if (!isAdding) write("tracks-status", "");
+  drawIdeas();
   drawSetlists();
   if (pageNow() === "remote") openRemote();
   else $("key-secret").value = ""; // nobody else should find it there
@@ -5503,7 +5940,7 @@ function keepFocus(list) {
   const { activeElement: focused } = document;
   const at = before.indexOf(focused);
   if (at < 0) return () => {};
-  const own = ["star", "index", "song", "change", "list"].find((key) => key in focused.dataset);
+  const own = ["star", "index", "song", "change", "list", "version"].find((key) => key in focused.dataset);
   return () => {
     const same = own && `[data-${own}="${focused.dataset[own]}"]`;
     const now = [...list.querySelectorAll("button")];
@@ -5523,7 +5960,8 @@ function drawPresetList() {
     && (!onlyFavorites || favorites.has(p.index)));
   // The one playing always shows, so the list never loses its place. So do favorites.
   // An empty slot is as good a place as any to move one to.
-  const isKept = (p) => isMoving || !isNew(p) || p.index === listedFor || favorites.has(p.index);
+  const isKept = (p) => isMoving || !isNew(p) || p.index === listedFor || favorites.has(p.index)
+    || isEditedHere(p.index);
   const canHide = matching.filter((p) => !isKept(p)).length;
   const found = matching.filter((p) => showNew || isKept(p));
   $("no-match").hidden = found.length > 0 || !presets.length;
@@ -5565,7 +6003,8 @@ function askToDelete({ index, label, name }) {
     : "This empties the slot on the pedal. A copy is kept on the server first, so you can put it back from Backups.";
   $("delete-text").textContent = (offline
     ? "This only changes the copy that you see offline, not your pedal." : onServer)
-    + (loses ? droppedInWords() : "");
+    + (isEditedHere(index) ? " Everything you changed in it on this phone will be lost."
+      : loses ? droppedInWords() : "");
   $("confirm-delete").onclick = () => {
     $("delete").close();
     send({ type: "delete_preset", index, name, discard: loses });
@@ -5676,7 +6115,8 @@ function slotTile(preset) {
   const label = asOnPedal(preset.label);
   const button = element("button", { type: "button" },
     element("span", { className: "label", textContent: label }),
-    element("span", { className: "title", textContent: name }));
+    element("span", { className: "title", textContent: name }),
+    ...isEditedHere(index) ? [element("span", { className: "here", textContent: "Changed here" })] : []);
   button.dataset.index = index;
   if (isDeleting) {
     button.ariaLabel = `Delete ${label} ${name}`;
@@ -5696,7 +6136,7 @@ function slotTile(preset) {
   const starred = favorites.has(index);
   const star = element("button", {
     type: "button", className: "star", textContent: starred ? "★" : "☆",
-    ariaLabel: `Favorite ${label} ${name}`, ariaPressed: String(starred),
+    ariaLabel: `Favorite ${label} ${name}`, ariaPressed: String(starred), disabled: keepsEdits(),
     onclick: () => send({ type: "set_favorite", index, starred: !starred }),
   });
   star.dataset.star = index;
@@ -5706,7 +6146,8 @@ function slotTile(preset) {
 /** News comes many times a second, so this leaves the buttons in place. */
 function markPreset() {
   if (!state) return;
-  $("choose-deleted").hidden = $("choose-moved").hidden = state.read_only;
+  $("choose-deleted").hidden = state.read_only;
+  $("choose-moved").hidden = state.read_only || keepsEdits();
   for (const button of $("preset-list").querySelectorAll("[data-index]")) {
     button.ariaCurrent = Number(button.dataset.index) === state.preset ? "true" : null;
     button.disabled = state.read_only || (isDeleting && isNew(presets[button.dataset.index]));
@@ -6424,4 +6865,4 @@ for (const button of document.querySelectorAll("[data-panel]")) {
 
 loadPlaceholder();
 connect();
-write("version", "1.2.2");
+write("version", "1.3.0");

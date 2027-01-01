@@ -43,6 +43,7 @@
         <p id="viewing" class="viewing" hidden>Viewing only. Make changes on the pedal and they show up here.</p>
         <button id="backups-stopped" class="stopped" type="button" hidden></button>
         <button id="live-track" class="note-now" type="button" hidden></button>
+        <button id="record" class="record" type="button" hidden><span id="record-text">Record</span></button>
 
         <section id="damaged" class="unsaved" aria-label="Damaged files" hidden>
           <p id="damaged-text" role="status"></p>
@@ -70,7 +71,8 @@
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
             </button>
             <button id="open-presets" class="current">
-              <span class="slot"><span id="slot"></span><span id="edited" hidden> · Edited</span></span>
+              <span class="slot"><span id="slot"></span><span id="edited" hidden> · Edited</span><span
+                id="edited-here" hidden> · Changed here</span></span>
               <span id="name" class="name"></span>
             </button>
             <button id="next" class="step" aria-label="Next preset">
@@ -120,6 +122,7 @@
             <button id="open-snapshot" aria-haspopup="dialog" aria-label="Rename snapshot, or copy it">Rename
               snapshot…</button>
             <button id="open-paths" aria-haspopup="dialog" hidden></button>
+            <button id="open-put-back" aria-haspopup="dialog" hidden>Back to the backup…</button>
             <button id="add-note" aria-haspopup="dialog">Add a note…</button>
           </div>
         </div>
@@ -261,6 +264,22 @@
         <input id="track-files" type="file" accept="audio/*,.mp3,.m4a,.flac,.wav,.aif,.aiff,.ogg" aria-label="Songs"
           multiple hidden>
       </div>
+    </section>
+
+    <section id="ideas" class="page backups tracks" aria-labelledby="ideas-title" hidden>
+      <h1 id="ideas-title">Ideas</h1>
+      <p id="ideas-note"></p>
+      <p id="ideas-status" role="status"></p>
+      <div id="idea-player" class="player" role="group" aria-labelledby="idea-name" hidden>
+        <h2 id="idea-name"></h2>
+        <div id="idea-place"></div>
+        <div class="play-from">
+          <button id="play-idea" class="go" type="button">Play</button>
+          <button id="restart-idea" type="button">From the start</button>
+        </div>
+        <p id="idea-problem" role="status"></p>
+      </div>
+      <div id="idea-list" class="backup-list"></div>
     </section>
 
     <section id="setlists" class="page backups" aria-labelledby="setlists-title" hidden>
@@ -423,8 +442,9 @@
       <form id="remote-form" class="settings">
         <label>Copy to S3
           <span class="what">The backups, which have all presets, settings, IRs and favorite blocks. Also starred
-            presets, notes, kept blocks, set lists, backing tracks and the Pi's own setup, without keys, passwords
-            or certificates. Nothing is deleted there, except old backups if you chose how many to keep.</span>
+            presets, notes, kept blocks, set lists, backing tracks and the Pi's own setup, without ideas, keys,
+            passwords or certificates. Nothing is deleted there, except old backups if you chose how many to
+            keep.</span>
           <span id="remote-left-out" class="what" hidden></span>
           <select id="remote-enabled" class="search">
             <option value="no">Off</option>
@@ -862,6 +882,7 @@
     <a id="menu-sound" href="#sound">Live</a>
     <a id="menu-presets" href="#presets">Presets</a>
     <a id="menu-tracks" href="#tracks">Tracks</a>
+    <a id="menu-ideas" href="#ideas">Ideas</a>
     <a id="menu-tuner" href="#tuner">Tuner</a>
     <a id="menu-setlists" href="#setlists">Set lists</a>
     <a id="menu-gear" href="#gear" hidden>Gear</a>
@@ -1044,6 +1065,15 @@
     </div>
   </dialog>
 
+  <dialog id="put-back" class="ask" aria-labelledby="put-back-title">
+    <h2 id="put-back-title"></h2>
+    <p id="put-back-text"></p>
+    <div class="pair">
+      <button id="cancel-put-back">Keep changes</button>
+      <button id="confirm-put-back" class="danger">Put back</button>
+    </div>
+  </dialog>
+
   <dialog id="move" class="ask" aria-labelledby="move-title">
     <h2 id="move-title"></h2>
     <p id="move-text"></p>
@@ -1212,6 +1242,32 @@
     <div class="pair">
       <button id="cancel-untrack">Cancel</button>
       <button id="confirm-untrack" class="danger">Delete</button>
+    </div>
+  </dialog>
+
+  <dialog id="idea" class="ask" aria-labelledby="idea-title">
+    <form id="idea-form">
+      <h2 id="idea-title">Idea</h2>
+      <div class="stack">
+        <label>Name <input id="idea-new-name" class="search" maxlength="100" autocomplete="off"
+                           autocorrect="off" spellcheck="false" enterkeyhint="done"></label>
+      </div>
+      <div class="stack">
+        <button id="save-idea" class="go">Save name</button>
+        <button id="download-sound" type="button">Download the sound</button>
+        <button id="download-guitar" type="button">Download the guitar only</button>
+        <button id="delete-idea" type="button">Delete…</button>
+        <button id="close-idea" type="button" autofocus>Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="forget-idea" class="ask" aria-labelledby="forget-idea-title">
+    <h2 id="forget-idea-title"></h2>
+    <p>Both the sound and the guitar are removed from the server. This cannot be undone.</p>
+    <div class="pair">
+      <button id="cancel-forget-idea">Cancel</button>
+      <button id="confirm-forget-idea" class="danger">Delete</button>
     </div>
   </dialog>
 
