@@ -115,6 +115,36 @@ final class OfflineEditsTests: XCTestCase {
         XCTAssertEqual(edits.kept(), last)
     }
 
+    /// It stays a moment for that. What else it asks for then must not reach the app.
+    @MainActor
+    func testAClosedPageOnlyKeepsEdits() async throws {
+        let last = #"{"format":1,"slots":{"9":{}}}"#
+        let (screens, web) = try open("""
+        <script>addEventListener("pagehide", () => {
+          webkit.messageHandlers.firewalker.postMessage({ type: "awake", on: true });
+          webkit.messageHandlers.firewalker.postMessage({ type: "choose" });
+          firewalkerApp.offline.keep(\(last));
+        });</script>
+        """)
+        var chosen = false
+        screens.onChoose = { chosen = true }
+        try await wait { await isLoaded(web) }
+        screens.finish()
+        for _ in 0..<50 where edits.kept() == nil { try await Task.sleep(for: .milliseconds(100)) }
+        XCTAssertEqual(edits.kept(), last)
+        XCTAssertFalse(UIApplication.shared.isIdleTimerDisabled)
+        XCTAssertFalse(chosen)
+        UIApplication.shared.isIdleTimerDisabled = false
+    }
+
+    /// The system ends the app if a link is asked for after the links are done.
+    @MainActor
+    func testNoLinkOpensAfterTheLast() throws {
+        let links = LiveLinks(address: try XCTUnwrap(PiAddress("127.0.0.1:9"))) { _, _ in }
+        links.finish()
+        links.open(1, "/live")
+    }
+
     @MainActor
     func testThePageGetsWhatWasKeptLast() async throws {
         let (screens, web) = try open("")
