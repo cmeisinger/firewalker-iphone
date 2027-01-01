@@ -212,8 +212,8 @@ GitHub runs the same tests for every pull request that changes more than text, a
 
 ## What comes next
 
-**Sync:** send the changes that you made away from the Pi to the pedal, once the Pi is in reach. This is not in the
-app yet. [The plan](docs/handover.md#the-plan) has the details, and what is still open.
+**Sync:** send the changes that you made away from the Pi to the pedal, once the Pi is in reach. This is built
+and tested with a pretend pedal, but switched off until it has been tried on a real one. [The plan](docs/handover.md#the-plan) has the details, and what is still open.
 
 ## License
 

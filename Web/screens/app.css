@@ -2010,6 +2010,54 @@ dialog p.message.good {
   accent-color: var(--signal);
 }
 
+/* What was changed offline, on its way to the pedal */
+.sending-row {
+  display: grid;
+  gap: 8px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.sending-row label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+}
+
+.sending-row label span {
+  display: grid;
+  min-width: 0;
+}
+
+.sending-row input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  accent-color: var(--signal);
+}
+
+.sending-row :is(small, p) {
+  margin: 0;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.sending-answers {
+  display: grid;
+  gap: 8px;
+}
+
+#sending :is(.go, #close-sending):disabled {
+  opacity: 0.45;
+}
+
+/* Above the line at the bottom of an iPhone. */
+#send-edits {
+  margin: 8px 0 calc(16px + env(safe-area-inset-bottom));
+}
+
 /* Backing tracks */
 .tracks h1 {
   margin: 0;
@@ -3210,6 +3258,7 @@ body:has(.menu:not([hidden])) .message {
 }
 
 .ask .go,
+#sending .go,
 #new-responses .go {
   background: var(--signal);
   color: var(--on-signal);

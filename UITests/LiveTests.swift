@@ -161,17 +161,44 @@ final class LiveTests: XCTestCase {
         keepPicture("very-large-text")
     }
 
+    private func ask(_ address: String, _ path: String) async throws -> (Int, [String: Any]) {
+        var request = URLRequest(url: try XCTUnwrap(URL(string: "http://\(address)\(path)")))
+        request.setValue("1", forHTTPHeaderField: "X-Firewalker")
+        let (data, answer) = try await URLSession.shared.data(for: request)
+        let said = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        return ((answer as? HTTPURLResponse)?.statusCode ?? 0, said ?? [:])
+    }
+
+    /// Do something to the pretend pedal from outside. Firewalker's docs/developing.md has what there is.
+    private func play(_ scene: String, _ more: [String: Any] = [:]) async throws {
+        var request = URLRequest(url: try XCTUnwrap(URL(string: "http://\(told("CONTROLS"))/")))
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: more.merging(["do": scene]) { $1 })
+        let (data, answer) = try await URLSession.shared.data(for: request)
+        let status = (answer as? HTTPURLResponse)?.statusCode ?? 0
+        XCTAssert((200..<300).contains(status), "\(scene): \(String(decoding: data, as: UTF8.self))")
+    }
+
+    private struct Slot: Equatable {
+        let name, fingerprint: String
+    }
+
+    /// What the pretend pedal really has.
+    private func slots() async throws -> [Slot] {
+        let all = try await ask(told("CONTROLS"), "/").1["slots"] as? [[String: String]]
+        return try XCTUnwrap(all).map { Slot(name: $0["name"] ?? "", fingerprint: $0["fingerprint"] ?? "") }
+    }
+
     /// Have the server make a backup, as the Pi does by itself each day.
     private func backUp(_ address: String) async throws {
         let link = URLSession.shared.webSocketTask(with: try XCTUnwrap(URL(string: "ws://\(address)/live")))
         link.resume()
         defer { link.cancel() }
         try await link.send(.string(#"{"type": "back_up"}"#))
-        var request = URLRequest(url: try XCTUnwrap(URL(string: "http://\(address)/own-presets")))
-        request.setValue("1", forHTTPHeaderField: "X-Firewalker")
+        let wanted = try await slots().map(\.fingerprint)
         for _ in 0..<60 {
-            let (data, _) = try await URLSession.shared.data(for: request)
-            if data.count > 100 { return }
+            if try await ask(address, "/own-presets").1["fingerprints"] as? [String] == wanted { return }
             try await Task.sleep(for: .milliseconds(500))
         }
         XCTFail("no backup was made")
@@ -195,6 +222,9 @@ final class LiveTests: XCTestCase {
             app.terminate()
         }
         let address = try told("PI_WITH_PRESETS")
+        // An earlier test may have sent something.
+        try await play("reset")
+        for _ in 0..<60 where try await ask(address, "/presets/0").0 != 200 { try await Task.sleep(for: .milliseconds(500)) }
         try await backUp(address)
         let forget = ["FIREWALKER_FORGET_COPY", "FIREWALKER_FORGET_EDITS"]
         for each in forget { app.launchEnvironment[each] = "1" }
@@ -321,5 +351,194 @@ final class LiveTests: XCTestCase {
         openAgain()
         _ = try find(copy)
         XCTAssertFalse(words("CONTAINS 'You changed'").exists)
+    }
+}
+
+/// Sending what was changed offline. The pretend pedal is changed meanwhile, as somebody could do at home.
+extension LiveTests {
+    private var openList: XCUIElement { words("== 'Send changes to the pedal…'") }
+    private var allDone: XCUIElement { words("CONTAINS 'All your changes are on the pedal'") }
+    private var effect: XCUIElement { app.switches["Klon Centaur on"] }
+
+    /// The preset in this slot, at the top of its page.
+    private func shown(_ label: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch
+    }
+
+    /// Start with a new copy, and leave none that a later test would take for the pedal's first presets.
+    @MainActor
+    private func begin() async throws {
+        Self.hasCopy = false
+        addTeardownBlock { Self.hasCopy = false }
+        try await openWithACopy()
+        settled(copy).tap()
+    }
+
+    /// Switch the first effect of the preset that shows, and save that.
+    @MainActor
+    private func change(_ label: String) async throws {
+        _ = try find(shown(label))
+        let was = try find(effect).value as? String
+        settled(effect).tap()
+        for _ in 0..<40 where effect.value as? String == was { try await Task.sleep(for: .milliseconds(250)) }
+        XCTAssertNotEqual(effect.value as? String, was)
+        let save = app.buttons["Save to \(label)"]
+        try tap(find(words("== 'Save…'")), until: save)
+        settled(save).tap()
+        XCTAssert(save.waitForNonExistence(timeout: 20))
+    }
+
+    /// Go where the pedal is, and open the list.
+    @MainActor
+    private func openTheList(until button: String) throws {
+        app.terminate()
+        open(try told("PI_WITH_PRESETS"))
+        try tap(find(openList), until: app.buttons[button], still: Self.onStart)
+    }
+
+    /// Scroll the list as a finger does until this shows. The list moves under its title and the button below it, and the
+    /// tests would tap what covers a row.
+    private func inList(_ element: XCUIElement) throws -> XCUIElement {
+        let bottom = app.buttons.matching(
+            NSPredicate(format: "label == 'Send' OR label CONTAINS ' preset' AND label BEGINSWITH 'Send '")
+        ).firstMatch
+        let top = app.buttons["Close"].frame.maxY + 90 // below the words on top
+        for _ in 0..<10 {
+            let place = settled(try find(element)).frame
+            let isAbove = place.minY < top
+            if !isAbove, place.maxY < bottom.frame.minY { break }
+            let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: isAbove ? 150 : -150)))
+        }
+        return element
+    }
+
+    /// Only these slots are different, and the others are as they were.
+    private func changed(since before: [Slot]) async throws -> [Int] {
+        let now = try await slots()
+        return now.indices.filter { now[$0] != before[$0] }
+    }
+
+    @MainActor
+    func testSendingAndAnswering() async throws {
+        try await begin()
+        for (at, label) in ["01A", "01B", "01C", "01D"].enumerated() {
+            if at > 0 { settled(app.buttons["Next preset"]).tap() }
+            try await change(label)
+        }
+        try await play("change", ["slot": 1])
+        try await play("change", ["slot": 2])
+        let before = try await slots()
+        try openTheList(until: "Send 4 presets")
+        keepPicture("sending-list")
+
+        // What nobody touched goes at once. The others get a question, and nothing is written before the answer.
+        try tap(app.buttons["Send 4 presets"], until: words("CONTAINS '3 presets need an answer from you'"))
+        var now = try await changed(since: before)
+        XCTAssertEqual(now, [3])
+        keepPicture("sending-questions")
+        let notSent = words("CONTAINS 'Not sent. It stays on this phone.'")
+        try tap(inList(app.buttons["Not now"].firstMatch), until: notSent) // the one that plays
+        try tap(inList(words("== 'Send 01A Full Rig'")), until: app.buttons["Send 1 preset"])
+        let sendIt = app.buttons["Send it now"]
+        try tap(app.buttons["Send 1 preset"], until: sendIt)
+        try tap(inList(sendIt), until: words("BEGINSWITH '01A has your changes now'"))
+        try tap(inList(app.buttons["Replace the one on the pedal"].firstMatch), until: words("BEGINSWITH '01B has your changes now'"))
+        try tap(inList(app.buttons["Keep both, put mine in 02A"]), until: allDone)
+        keepPicture("sending-done")
+        now = try await changed(since: before)
+        XCTAssertEqual(now, [0, 1, 3, 4])
+        let after = try await slots()
+        XCTAssertEqual(after[4].name, before[2].name)
+        try tap(find(app.buttons["Close"]), until: app.buttons["Continue"])
+        XCTAssertFalse(openList.exists)
+    }
+
+    /// A copy whose slot has a name by now, and a preset that is deleted here and was changed on the pedal.
+    @MainActor
+    func testSendingACopyAndADeletion() async throws {
+        try await begin()
+        settled(try find(effect)).tap()
+        let name = app.textFields["Name"]
+        try tap(find(words("== 'Save…'")), until: words("== 'Save as new…'"))
+        try tap(words("== 'Save as new…'"), until: name)
+        // It has the old name. At its end, to take that away.
+        settled(name).coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        let old = name.value as? String ?? ""
+        name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count) + "My Copy")
+        try tap(find(app.buttons["Save to 02A"]), until: shown("02A"))
+        for label in ["01D", "01C", "01B"] { try tap(find(app.buttons["Previous preset"]), until: shown(label)) }
+        let confirm = app.buttons["Delete"]
+        try tap(find(words("== 'Delete this preset'")), until: confirm)
+        settled(confirm).tap()
+        XCTAssert(confirm.waitForNonExistence(timeout: 20))
+
+        try await play("change", ["slot": 1])
+        try await play("rename", ["slot": 4, "name": "Taken"])
+        let before = try await slots()
+        // To delete one takes a tick of its own.
+        try openTheList(until: "Send 1 preset")
+        keepPicture("sending-deletion")
+        try tap(inList(words("== 'Send 01B Bypassed'")), until: app.buttons["Send 1 preset, delete 1"])
+        try tap(app.buttons["Send 1 preset, delete 1"], until: words("CONTAINS '2 presets need an answer from you'"))
+        var now = try await changed(since: before)
+        XCTAssertEqual(now, [])
+        keepPicture("sending-deletion-questions")
+        let both = app.buttons["Keep both, put mine in 02B"]
+        try tap(inList(app.buttons["Delete “Bypassed”"]), until: words("CONTAINS '1 preset needs an answer from you'"))
+        try tap(inList(both), until: allDone)
+        now = try await changed(since: before)
+        XCTAssertEqual(now, [1, 5])
+        let after = try await slots()
+        XCTAssertEqual(after[1].name.trimmingCharacters(in: .whitespaces), "New Preset")
+        XCTAssertEqual(after[5].name, "My Copy")
+    }
+
+    /// The pedal is unplugged, and then the connection is lost after the preset was written, but before the answer.
+    @MainActor
+    func testSendingAgainAfterTheConnectionWasLost() async throws {
+        try await begin()
+        try await change("01A")
+        settled(app.buttons["Next preset"]).tap()
+        try await change("01B")
+        settled(app.buttons["Next preset"]).tap()
+        try await change("01C")
+        let before = try await slots()
+        try openTheList(until: "Send 3 presets")
+        try tap(inList(words("== 'Send 01A Full Rig'")), until: app.buttons["Send 2 presets"])
+        try await play("unplug")
+        _ = try find(words("CONTAINS 'The pedal is not connected right now'"))
+        XCTAssertFalse(app.buttons["Send 2 presets"].isEnabled)
+        try await play("plug")
+        for _ in 0..<120 where !app.buttons["Send 2 presets"].isEnabled { try await Task.sleep(for: .milliseconds(500)) }
+
+        try await play("cut_after_writing")
+        settled(app.buttons["Send 2 presets"]).tap()
+        _ = try find(words("CONTAINS 'The server did not answer. Send it again to see whether it arrived.'"))
+        keepPicture("sending-lost")
+        var now = try await changed(since: before)
+        XCTAssertEqual(now, [1])
+        openAgain()
+        _ = try find(words("CONTAINS 'You changed 3 presets on this'"))
+
+        // The one that arrived is known, so there is no question about it, and it is not written twice.
+        try await play("reconnect")
+        let written = try await slots()
+        try openTheList(until: "Send 3 presets")
+        try tap(inList(words("== 'Send 01A Full Rig'")), until: app.buttons["Send 2 presets"])
+        try tap(app.buttons["Send 2 presets"], until: words("BEGINSWITH '01C has your changes now'"))
+        XCTAssert(words("BEGINSWITH '01B has your changes now'").exists)
+        now = try await changed(since: written)
+        XCTAssertEqual(now, [2])
+
+        // Closed right away, before there can be a new copy, Offline still has what was sent.
+        openAgain()
+        _ = try find(words("CONTAINS 'You changed 1 preset on this'"))
+        settled(copy).tap()
+        for (label, value) in [("01A", "0"), ("01B", "1"), ("01C", "0")] {
+            if label != "01A" { settled(app.buttons["Next preset"]).tap() }
+            _ = try find(shown(label))
+            XCTAssertEqual(try find(effect).value as? String, value, label)
+        }
     }
 }
