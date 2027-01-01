@@ -123,6 +123,7 @@ final class PartsTests: XCTestCase {
         let bridge = try String(contentsOf: Bundle.main.bundleURL.appending(path: "Web/bridge.js"), encoding: .utf8)
         for action in PagesModel.Action.allCases { XCTAssert(bridge.contains("\(action.rawValue): \""), action.rawValue) }
         for action in SendingView.Action.allCases { XCTAssert(bridge.contains("\(action.rawValue): () =>"), action.rawValue) }
+        for action in PresetsView.Action.allCases { XCTAssert(bridge.contains("\(action.rawValue): () =>"), action.rawValue) }
         let row = SendingState.Row(id: "1", title: "", what: "", isTicked: true, canTick: true, isSent: false, parts: [])
         let list = SendingState(number: 1, text: "", rows: [row], sendWords: "", canSend: true, canClose: true)
         func asSent(_ value: some Encodable) throws -> [String: Any] {

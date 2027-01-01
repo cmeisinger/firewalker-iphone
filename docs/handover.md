@@ -434,7 +434,7 @@ Done so far, for any release:
   are copies of `PRIVACY.md`, `NOTICE` and `LICENSE` in `App/`, and a unit test compares them.
 - **`PrivacyInfo.xcprivacy`** says that nothing is collected, and why `UserDefaults` is used. Keep it and `PRIVACY.md` true.
 
-Done of the parts below: 3, except that the search and the passcode are still pages of their own, and 4.
+Done of the parts below: 3, except that the search and the passcode are still pages of their own, 4 and 5.
 
 - `ScreensController` lays `PagesView` over the web page while one of the app's own pages is on. `followPages` in `bridge.js`
   reads the web page's elements by their ids, and presses its buttons. Firewalker's session keeps those ids as they are, and
@@ -443,6 +443,9 @@ Done of the parts below: 3, except that the search and the passcode are still pa
   know shows as before.
 - A tap in the sending list goes along with the number of the list that was on screen. If the web page has another one by then,
   nothing happens, so an answer cannot reach another question.
+
+- In the preset list, a tap goes along with the words that were on the button, and the page compares them. Presets cannot be
+  dragged there, as on the page. **Move…** does the same.
 
 Two of Apple's [review guidelines](https://developer.apple.com/app-store/review/guidelines/), as read that day, shape it. 4.2
 wants more than a repackaged website. 2.5.2 forbids to load code that changes what the app does, and today the app loads its

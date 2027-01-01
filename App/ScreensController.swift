@@ -81,6 +81,7 @@ final class ScreensController: UIViewController {
     private func addCover() {
         pages.onAction = { [weak self] in self?.tellPage("firewalkerStart", [$0.rawValue]) }
         pages.onSending = { [weak self] in self?.tellPage("firewalkerSending", [$0, $1.rawValue, $2, $3]) }
+        pages.onPresets = { [weak self] in self?.tellPage("firewalkerPresets", [$0.rawValue, $1, $2]) }
         pages.onChoose = { [weak self] in self?.onChoose() }
         cover = UIHostingController(rootView: PagesView(model: pages))
         addChild(cover)
@@ -96,11 +97,12 @@ final class ScreensController: UIViewController {
     }
 
     /// Show the page that is on now, or get out of the way of one that the app does not draw.
-    private func show(_ start: StartState, _ sending: SendingState?) {
-        let isOther = (pages.sending == nil) != (sending == nil)
+    private func show(_ start: StartState, _ sending: SendingState?, _ presets: PresetsState?) {
+        let isOther = (pages.sending == nil) != (sending == nil) || (pages.presets == nil) != (presets == nil)
         pages.state = start
         pages.sending = sending
-        let isHidden = !start.isShown && sending == nil
+        pages.presets = presets
+        let isHidden = !start.isShown && sending == nil && presets == nil
         guard isOther || cover.view.isHidden != isHidden else { return }
         cover.view.isHidden = isHidden
         // What is covered must not be read aloud.
@@ -198,7 +200,9 @@ final class ScreensController: UIViewController {
         case "close": links.close(id)
         case "awake": UIApplication.shared.isIdleTimerDisabled = message["on"] as? Bool ?? false
         case "choose": onChoose()
-        case "pages": show(.fromPage(message["start"]) ?? StartState(), .fromPage(message["sending"]))
+        case "pages": show(
+            .fromPage(message["start"]) ?? StartState(), .fromPage(message["sending"]), .fromPage(message["presets"])
+        )
         case "leave": onLeave()
         default: break
         }
@@ -268,7 +272,7 @@ extension ScreensController: WKNavigationDelegate, WKUIDelegate {
 
     func webViewWebContentProcessDidTerminate(_ web: WKWebView) {
         links.closeAll()
-        show(StartState(), nil)
+        show(StartState(), nil, nil)
         web.load(URLRequest(url: Screens.start))
     }
 }

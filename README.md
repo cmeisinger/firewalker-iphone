@@ -175,7 +175,7 @@ so they always fit the version that runs there. Everything they ask for goes thr
 | `App/OfflineCopy.swift` | Makes and keeps the copy for when the Pi is not there |
 | `App/OfflineEdits.swift` | Keeps the presets that are changed offline |
 | `App/LiveLinks.swift` | Holds the live links to the Pi, for the pedal and the tuner |
-| `App/StartView.swift`, `App/SendingView.swift` | The start page and the list of offline changes, drawn by the app over the page's own |
+| `App/StartView.swift`, `App/SendingView.swift`, `App/PresetsView.swift` | The start page, the list of offline changes and the list of presets, drawn by the app over the page's own |
 | `App/NoticeView.swift`, `App/AboutView.swift` | What to take care of, before the first connection, and the page with privacy and licenses |
 | `App/Keys.swift` | Keeps the key that the Pi gives for its passcode, in the keychain |
 | `App/Validity.swift` | Reads until when iOS opens this copy of the app |

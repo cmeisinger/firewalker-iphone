@@ -41,11 +41,14 @@ final class PagesModel: ObservableObject {
     @Published var state = StartState()
     /// The list of offline changes, while it is open.
     @Published var sending: SendingState?
+    /// The list of presets, while that page is open.
+    @Published var presets: PresetsState?
     let address: String
     let validity = Validity.inWords(Validity.end)
     var onAction: (Action) -> Void = { _ in }
     /// With the number of the list, and the row and the answer in it.
     var onSending: (Int, SendingView.Action, String, Int) -> Void = { _, _, _, _ in }
+    var onPresets: (PresetsView.Action, Int, String) -> Void = { _, _, _ in }
     var onChoose: () -> Void = {}
 
     init(address: String) { self.address = address }
@@ -57,6 +60,8 @@ struct PagesView: View {
     var body: some View {
         if let sending = model.sending {
             SendingView(state: sending) { model.onSending(sending.number, $0, $1, $2) }
+        } else if let presets = model.presets {
+            PresetsView(state: presets, onAction: model.onPresets)
         } else {
             StartView(model: model)
         }

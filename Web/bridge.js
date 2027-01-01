@@ -170,6 +170,71 @@
     }
   };
 
+  /** The questions that the app asks for the page's list of presets. */
+  const PRESET_QUESTIONS = ["delete", "move"];
+
+  /** The list of presets as it is now. `null` if another page shows, or something lies over it that the app does not draw. */
+  const presetsNow = () => {
+    const get = (id) => document.getElementById(id);
+    if (!get("presets") || get("presets").hidden || get("app").hidden || !get("menu").hidden) return null;
+    const open = [...document.querySelectorAll("dialog[open]")];
+    if (open.some(({ id }) => !PRESET_QUESTIONS.includes(id))) return null;
+    const words = (id) => (get(id).hidden ? "" : get(id).textContent.trim());
+    const isPressed = (button) => button?.ariaPressed === "true";
+    const preset = (tile) => {
+      const [button, star] = [tile.querySelector("[data-index]"), tile.querySelector(".star")];
+      const [label, name] = [button.querySelector(".label").textContent, button.querySelector(".title").textContent];
+      return {
+        id: Number(button.dataset.index), label, name, spoken: button.ariaLabel ?? `${label} ${name}`,
+        canTap: !button.disabled, isPlaying: button.ariaCurrent === "true", isPicked: isPressed(button),
+        isChangedHere: Boolean(button.querySelector(".here")), isStarred: isPressed(star),
+        canStar: Boolean(star && !star.disabled),
+      };
+    };
+    try {
+      const question = open[0] && {
+        title: open[0].querySelector("h2").textContent, text: open[0].querySelector("p").textContent,
+        answers: [...open[0].querySelectorAll("button:not([hidden])")].map((button) => ({
+          words: button.textContent, isDangerous: button.matches(".danger"),
+        })),
+      };
+      return {
+        mode: !get("deleting").hidden ? "delete" : !get("moving-preset").hidden ? "move" : "play",
+        banks: [...get("preset-list").children].map((bank) => [...bank.children].map(preset)),
+        notes: ["moving-preset", "move-status", "deleting"].map(words).filter(Boolean),
+        find: get("search").value, isOnlyFavorites: isPressed(get("show-favorites")),
+        canMove: !get("choose-moved").hidden, canDelete: !get("choose-deleted").hidden,
+        empty: words("no-match"), unused: words("toggle-new"),
+        offline: get("offline").hidden ? "" : get("offline-text").textContent, question,
+      };
+    } catch {
+      return null;
+    }
+  };
+
+  /** The app calls this with what somebody tapped in the list of presets. `seen` is what it said, or what was typed. If it
+   *  says something else by now, nothing happens. */
+  window.firewalkerPresets = (action, at, seen) => {
+    const now = presetsNow();
+    if (!now) return;
+    const get = (id) => document.getElementById(id);
+    const shown = now.banks.flat().find(({ id }) => id === at);
+    const button = shown?.spoken === seen ? get("preset-list").querySelector(`[data-index="${at}"]`) : null;
+    const question = now.question?.title === seen ? document.querySelector("dialog[open]") : null;
+    const targets = {
+      preset: () => button, star: () => button?.parentElement.querySelector(".star"),
+      showAll: () => get("show-all"), showFavorites: () => get("show-favorites"),
+      move: () => get("choose-moved"), delete: () => get("choose-deleted"), unused: () => get("toggle-new"),
+      answer: () => question?.querySelectorAll("button:not([hidden])")[at],
+      toStart: () => get("to-start"), menu: () => get("open-menu"),
+      find: () => {
+        get("search").value = seen;
+        get("search").dispatchEvent(new Event("input"));
+      },
+    };
+    if (Object.hasOwn(targets, action) && (action === "answer" || !now.question)) targets[action]()?.click();
+  };
+
   const followPages = () => {
     const get = (id) => document.getElementById(id);
     const start = get("start");
@@ -183,7 +248,7 @@
     const tellPages = () => {
       const startNow = {
         // A question or a list of the page's own comes before the app's start page, and so does the passcode.
-        isShown: !start.hidden && !get("sign-in") && !dialogs.some((dialog) => dialog.open),
+        isShown: !isOffline && !start.hidden && !get("sign-in") && !dialogs.some((dialog) => dialog.open),
         isPedalThere: start.dataset.usb === "ready",
         usb: words("usb"), switchWords: words("switch-usb"), canSwitch: isReady("switch-usb"),
         canContinue: isReady("proceed"), canGoOffline: isReady("go-offline"), offline: words("offline-shows"),
@@ -194,10 +259,11 @@
       const listNow = JSON.stringify(list);
       if (listNow !== listed) number += 1;
       listed = listNow;
-      const text = JSON.stringify([startNow, listNow]);
+      const presets = presetsNow();
+      const text = JSON.stringify([startNow, listNow, presets]);
       if (text === told) return;
       told = text;
-      tell({ type: "pages", start: startNow, sending: list && { number: number, ...list } });
+      tell({ type: "pages", start: startNow, sending: list && { number: number, ...list }, presets });
     };
 
     /** The app calls this with what somebody tapped in the list, and the number of the list that they saw. If it is another
@@ -217,15 +283,18 @@
 
     const changes = new MutationObserver(tellPages);
     const all = { attributes: true, childList: true, characterData: true, subtree: true };
-    for (const id of ["start", "message", "sending"]) if (get(id)) changes.observe(get(id), all);
-    for (const dialog of dialogs) if (dialog.id !== "sending") changes.observe(dialog, { attributeFilter: ["open"] });
+    for (const id of ["start", "message", "sending", "presets", "offline", ...PRESET_QUESTIONS]) if (get(id)) changes.observe(get(id), all);
+    for (const dialog of dialogs) {
+      if (!["sending", ...PRESET_QUESTIONS].includes(dialog.id)) changes.observe(dialog, { attributeFilter: ["open"] });
+    }
+    for (const id of ["app", "menu"]) if (get(id)) changes.observe(get(id), { attributeFilter: ["hidden"] });
     changes.observe(document.body, { childList: true });
     tellPages();
   };
 
   document.addEventListener("DOMContentLoaded", () => {
     // The page that asks for Line 6's files has none. Offline goes right on to the presets.
-    if (!isOffline && document.getElementById("start")) followPages();
+    if (document.getElementById("start")) followPages();
 
     // Without the passcode there is no start page. Somebody at the wrong Pi, or without the code, has to get out too.
     const letOut = () => {
