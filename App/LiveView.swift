@@ -531,43 +531,70 @@ struct LiveView: View {
         .overlay { if model.open == block.id { RoundedRectangle(cornerRadius: 16).strokeBorder(Look.accent, lineWidth: 2) } }
     }
 
+    @ViewBuilder
     private func cards(_ now: Playing) -> some View {
-        let all = now.wholeBlocks
-        let chosen = openBlock?.id ?? all.first?.id
         let targets = targets(now)
-        return LazyVGrid(columns: [GridItem(.adaptive(minimum: textSize.isAccessibilitySize ? 240 : 148, maximum: textSize.isAccessibilitySize ? 400 : 200), spacing: 12)], alignment: .leading, spacing: 12) {
-            ForEach(all) { block in
+        let atEnd = targets.filter { $0.before == nil && $0.lane == 0 }
+        if now.usedFork != nil {
+            let parts = now.parts
+            if !parts.before.isEmpty { grid(parts.before, targets) }
+            pathOfCards("Path 1", parts.first, targets)
+            pathOfCards("Path 2", parts.second, targets, targets.filter { $0.before == nil && $0.lane > 0 })
+            grid(parts.after, targets, atEnd, isLast: true)
+        } else { grid(now.wholeBlocks, targets, atEnd, isLast: true) }
+    }
+
+    private func pathOfCards(_ name: String, _ blocks: [Playing.Block], _ targets: [Playing.Target], _ atEnd: [Playing.Target] = [])
+        -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(name).font(.footnote.weight(.semibold)).foregroundStyle(Look.muted).accessibilityAddTraits(.isHeader)
+            if blocks.isEmpty { Text("Nothing, the sound goes on as it is").font(.subheadline).foregroundStyle(Look.muted).frame(minHeight: 44) }
+            grid(blocks, targets, atEnd)
+        }
+        .padding(.leading, 12).overlay(alignment: .leading) { Look.line.frame(width: 3) }
+    }
+
+    /// Cards beside each other, in as many lines as they need. Something can be added after the last ones.
+    private func grid(_ blocks: [Playing.Block], _ targets: [Playing.Target], _ atEnd: [Playing.Target] = [], isLast: Bool = false)
+        -> some View {
+        let (least, most): (CGFloat, CGFloat) = textSize.isAccessibilitySize ? (240, 400) : (148, 200)
+        return LazyVGrid(columns: [GridItem(.adaptive(minimum: least, maximum: most), spacing: 12)], alignment: .leading, spacing: 12) {
+            ForEach(blocks) { block in
                 heres(targets.filter { $0.before == block.id })
-                VStack(spacing: 8) {
-                    Button { model.open = block.id } label: {
-                        VStack(spacing: 6) {
-                            PiPicture(link: link, name: block.picture ?? block.drawing, category: block.category).frame(height: 72)
-                            Text(block.title(asLine6: model.asLine6)).font(.subheadline.weight(.semibold)).lineLimit(textSize.isAccessibilitySize ? 3 : 2, reservesSpace: true).minimumScaleFactor(0.8)
-                                .multilineTextAlignment(.center)
-                        }
-                        .frame(maxWidth: .infinity).opacity(block.enabled ? 1 : 0.6).contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("\(block.title(asLine6: model.asLine6)), \(block.enabled ? "on" : "off")")
-                    .contextMenu { ways(block) }
-                    .accessibilityHint("Shows its knobs").accessibilityAddTraits(chosen == block.id ? .isSelected : [])
-                    BlockSwitch(model: model, block: block)
-                }
-                .padding(12).background(Look.raised, in: .rect(cornerRadius: 16))
-                .overlay { if chosen == block.id { RoundedRectangle(cornerRadius: 16).strokeBorder(Look.accent, lineWidth: 2) } }
-                .overlay(alignment: .topLeading) {
-                    if now.usedFork != nil { Text("\(block.lane + 1)").font(.caption.bold()).padding(8).foregroundStyle(Look.muted) }
-                }
+                card(block)
             }
-            heres(targets.filter { $0.before == nil })
-            if model.canEdit, model.moving == nil, !now.spots.isEmpty {
+            heres(atEnd)
+            if isLast, model.canEdit, model.moving == nil, model.now?.spots.isEmpty == false {
                 Button { show(.add(nil)) } label: {
                     Label("Add a block…", systemImage: "plus").frame(maxWidth: .infinity, minHeight: 196)
                         .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(Look.line, style: .init(lineWidth: 2, dash: [6])) }
                         .contentShape(.rect)
                 }
+                .disabled(model.gear.isEmpty)
             }
         }
+    }
+
+    private func card(_ block: Playing.Block) -> some View {
+        let isChosen = (openBlock ?? model.now?.wholeBlocks.first)?.id == block.id
+        let title = block.title(asLine6: model.asLine6)
+        return VStack(spacing: 8) {
+            Button { model.open = block.id } label: {
+                VStack(spacing: 6) {
+                    PiPicture(link: link, name: block.picture ?? block.drawing, category: block.category).frame(height: 72)
+                    Text(title).font(.subheadline.weight(.semibold)).multilineTextAlignment(.center)
+                        .lineLimit(textSize.isAccessibilitySize ? 3 : 2, reservesSpace: true).minimumScaleFactor(0.8)
+                }
+                .frame(maxWidth: .infinity).opacity(block.enabled ? 1 : 0.6).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(title), \(block.enabled ? "on" : "off")")
+            .contextMenu { ways(block) }
+            .accessibilityHint("Shows its knobs").accessibilityAddTraits(isChosen ? .isSelected : [])
+            BlockSwitch(model: model, block: block)
+        }
+        .padding(12).background(Look.raised, in: .rect(cornerRadius: 16))
+        .overlay { if isChosen { RoundedRectangle(cornerRadius: 16).strokeBorder(Look.accent, lineWidth: 2) } }
     }
 
     /// Its place is always there, so that nothing moves with the first change.

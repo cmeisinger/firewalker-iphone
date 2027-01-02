@@ -54,7 +54,9 @@ own. Screenshots and a recording are in the run's artifacts for 7 days. Open the
 
 1. Part 5 of the [plan for sync](#the-plan-for-sync), which is Firewalker's: new presets, and added or changed blocks. The
    owner had sending switched on before that. The app's first release waits for it, and for all
-  the other screens: on January 1, 2027, the owner wanted everything in one big release.
+   the other screens: on January 1, 2027, the owner wanted everything in one big release. Before that, the app, the server,
+   the web page and the tests of both projects are to be made faster and leaner. Measure first, change what the numbers show,
+   and compare afterwards. Firewalker's session does its side.
 2. Try the app on a real iPad.
 3. See on the real iPhone whether it locks itself while it sends for long, and what the list says
    when it is opened again. On a simulator, leaving the app while it sends did no harm.
