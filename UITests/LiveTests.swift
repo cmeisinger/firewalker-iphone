@@ -925,7 +925,14 @@ extension LiveTests {
     private func openFromMore(_ name: String, until next: XCUIElement) throws {
         if !app.navigationBars["More"].exists { try tap(find(app.buttons["More"]), until: app.navigationBars["More"]) }
         let row = app.navigationBars["More"].exists ? app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", name, name + ", ")).firstMatch : app.buttons[name]
-        for _ in 0..<6 where !(row.exists && row.isHittable) { app.swipeUp() }
+        // At the left, where the list is on an iPad too. The bar covers what is at the bottom.
+        let end = app.buttons["More"].frame.minY
+        for up in [true, false] {
+            for _ in 0..<5 where !(row.exists && row.isHittable && row.frame.maxY < end) {
+                let (low, high) = (CGVector(dx: 0.2, dy: 0.75), CGVector(dx: 0.2, dy: 0.35))
+                app.coordinate(withNormalizedOffset: up ? low : high).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: up ? high : low))
+            }
+        }
         try tap(find(row), until: next)
     }
 
@@ -991,7 +998,7 @@ extension LiveTests {
             ("Gear", "Gear", app.textFields.firstMatch.exists ? app.textFields.firstMatch : app.searchFields.firstMatch),
             ("Backups", "Backups", app.buttons["Full system backup"]),
             ("Import and export", "Import and export", app.buttons["Share this preset"]),
-            ("Device settings", "Device settings", words("CONTAINS 'A change counts at once'")),
+            ("Device settings", "Device settings", words("BEGINSWITH 'The pedal did not say how it is set up'")),
             ("Impulse responses", "Impulse responses", words("CONTAINS 'slots are used'")),
             ("Firmware", "Firmware", app.buttons["Check for updates"]),
             ("Wi-Fi", "Wi-Fi", words("CONTAINS 'This only works on a Raspberry Pi'")),
