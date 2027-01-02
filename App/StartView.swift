@@ -27,6 +27,14 @@ extension Decodable {
     }
 }
 
+/// Which of the page's own pages is on, once somebody is past the start page. `insideNow` in `Web/bridge.js` says it.
+struct InsideState: Codable, Equatable {
+    var page: String
+    var isMenuOpen: Bool
+    /// The page plays its own pretend pedal.
+    var isOffline: Bool
+}
+
 /// What the app shows over the page.
 @MainActor
 final class PagesModel: ObservableObject {
@@ -49,7 +57,13 @@ final class PagesModel: ObservableObject {
     @Published var unsent = Sender.Shown()
     /// The list of presets, while that page is open.
     @Published var presets: PresetsState?
+    @Published var inside: InsideState?
+    /// Somebody wants what only the page's own Live page can do.
+    @Published var showsTools = false
+    /// Live or the list of presets stays while the connection is gone, though the page goes back to its start page.
+    @Published var staysAt: Bar.Place?
     let address: String
+    let live: LiveModel?
     /// The app's own connection. `nil` with the offline copy.
     let link: PiLink?
     let validity = Validity.inWords(Validity.end)
@@ -63,28 +77,104 @@ final class PagesModel: ObservableObject {
     var onSignedIn: () -> Void = {}
     var onChoose: () -> Void = {}
 
-    init(address: String, link: PiLink? = nil) { (self.address, self.link) = (address, link) }
+    /// To one of the page's own pages, as `firewalkerOpen` in `Web/bridge.js` calls them.
+    var onOpen: (String) -> Void = { _ in }
+
+    init(address: String, link: PiLink? = nil) {
+        (self.address, self.link) = (address, link)
+        live = link.map { LiveModel(link: $0) }
+    }
+
+    /// What is on screen.
+    enum Shown: Equatable {
+        case sending, passcode, start, live, presets
+        /// The offline copy's list, which has the page's own bar.
+        case offlinePresets
+        /// One of the page's own, with the app's bar below it.
+        case page(Bar.Place)
+        /// The page alone.
+        case nothing
+    }
+
+    var shown: Shown {
+        if unsent.list != nil { return .sending }
+        if state.wantsPasscode { return link == nil ? .nothing : .passcode }
+        if let inside, !inside.isOffline, link != nil {
+            if inside.isMenuOpen { return .page(.more) }
+            switch inside.page {
+            case "sound": return showsTools ? .page(.live) : .live
+            case "presets": return .presets
+            case "tuner": return .page(.tuner)
+            default: return .page(.more)
+            }
+        }
+        if presets != nil { return .offlinePresets }
+        if state.isShown, let staysAt { return staysAt == .live ? .live : .presets }
+        return state.isShown ? .start : .nothing
+    }
+
+    func go(_ place: Bar.Place) {
+        showsTools = false
+        // Without the page behind them, both are still there.
+        if staysAt != nil, inside == nil, place == .live || place == .presets { return staysAt = place }
+        onOpen(place == .live ? "sound" : place == .more ? "menu" : place.rawValue)
+    }
+
+    func toStart() {
+        staysAt = nil
+        showsTools = false
+        onOpen("start")
+    }
 }
 
 struct PagesView: View {
     @ObservedObject var model: PagesModel
 
     var body: some View {
-        if let list = model.unsent.list {
+        let shown = model.shown
+        if shown == .sending, let list = model.unsent.list {
             SendingView(state: list, onAction: model.onSending)
-        } else if let presets = model.presets {
-            if let link = model.link {
-                LivePresetsView(link: link) { model.onPresets($0, $1, $2) }
-            } else {
-                PresetsView(state: presets, onAction: model.onPresets)
-            }
-        } else if let link = model.link {
-            if model.state.wantsPasscode {
-                PasscodeView(link: link, address: model.address, onSignedIn: model.onSignedIn, onChoose: model.onChoose)
-            } else {
-                StartView(model: model, link: link)
+        } else if shown == .offlinePresets, let presets = model.presets {
+            PresetsView(state: presets, onAction: model.onPresets)
+        } else if let link = model.link, let live = model.live {
+            switch shown {
+            case .passcode: PasscodeView(link: link, address: model.address, onSignedIn: model.onSignedIn, onChoose: model.onChoose)
+            case .live: Barred(now: .live, onTap: model.go) { LiveView(model: live, onGo: go) }.page()
+            case .presets:
+                Barred(now: .presets, onTap: model.go) {
+                    LivePresetsView(link: link) { slot in
+                        live.choose(slot)
+                        model.go(.live)
+                    }
+                }.page()
+            case let .page(place): onlyBar(place)
+            default: StartView(model: model, link: link)
             }
         }
+    }
+
+    private func go(_ way: LiveView.Way) {
+        switch way {
+        case .presets: model.go(.presets)
+        case .start: model.toStart()
+        case .tools:
+            model.showsTools = true
+            model.onOpen("tools")
+        }
+    }
+
+    /// The page shows beside it, so there is nothing else here.
+    private func onlyBar(_ place: Bar.Place) -> some View { OnlyBar(now: place, onTap: model.go).page() }
+}
+
+private struct OnlyBar: View {
+    let now: Bar.Place
+    let onTap: (Bar.Place) -> Void
+    @Environment(\.verticalSizeClass) private var height
+
+    var body: some View {
+        Bar(now: now, isUpright: height == .compact, onTap: onTap)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: height == .compact ? .leading : .top)
     }
 }
 

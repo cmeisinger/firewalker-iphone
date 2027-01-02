@@ -1,0 +1,493 @@
+import SwiftUI
+
+/// What plays. Play is for the stage and has nothing that can lose work, and Edit has the blocks with their knobs. The
+/// designer's layout is in `docs/design.md`.
+struct LiveView: View {
+    /// What the app cannot do itself yet, or is somewhere else.
+    enum Way { case presets, tools, start }
+
+    @ObservedObject var model: LiveModel
+    let onGo: (Way) -> Void
+
+    @AppStorage("isEditing") private var isEditing = false
+    @State private var typed: Typed?
+    @State private var words = ""
+    /// Whether the knobs are in a sheet now.
+    @State private var hasSheet = true
+    @State private var detent = PresentationDetent.medium
+    /// The last one, which still shows while the sheet slides away.
+    @State private var inSheet: Playing.Block?
+    @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.verticalSizeClass) private var height
+    @Environment(\.accessibilityReduceMotion) private var isCalm
+
+    /// A name that somebody types.
+    private enum Typed: Equatable {
+        case preset
+        case snapshot(Int)
+
+        var longest: Int { self == .preset ? 16 : 10 }
+    }
+
+    private var link: PiLink { model.link }
+    private var isLow: Bool { height == .compact }
+
+    var body: some View {
+        GeometryReader { space in
+            let isWide = space.size.width >= 700 && !isLow
+            Group {
+                if let now = model.now, model.preset != nil {
+                    VStack(spacing: 0) {
+                        top(now, isWide: isWide).padding(.horizontal, 16)
+                        if isEditing { edit(now, space.size, isWide: isWide) } else { play(now, isWide: isWide) }
+                    }
+                } else {
+                    VStack(spacing: 16) {
+                        Text(PiLink.inWords(link.state, isOnline: link.isOnline)).multilineTextAlignment(.center)
+                        Button("Start page") { onGo(.start) }.buttonStyle(BigButton())
+                    }
+                    .frame(maxWidth: 400).padding(16).frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .notice(
+                link.message.isEmpty ? model.news : link.message, above: buttonsBelow(isWide: isWide), isWarning: !link.message.isEmpty
+            )
+            .onChange(of: isWide || isLow, initial: true) { hasSheet = !$1 }
+            .onChange(of: openBlock, initial: true) { old, new in
+                if old == nil || new == nil { detent = textSize.isAccessibilitySize ? .large : .medium }
+                if let new { inSheet = new }
+            }
+            .sheet(isPresented: showsSheet(isWide: isWide)) {
+                ScrollView {
+                    if let block = openBlock ?? inSheet { KnobPanel(model: model, block: block, onTools: tools).padding(16) }
+                }
+                    .id((openBlock ?? inSheet)?.id) // each block starts at the top
+                    .notice(link.message)
+                    .page()
+                    // It stays as high as it is while somebody goes from block to block.
+                    .presentationDetents(textSize.isAccessibilitySize ? [.large] : [.medium, .large], selection: $detent)
+                    .presentationDragIndicator(.visible)
+                    .presentationBackground(Look.ground)
+                    // The snapshots above it still work, so that somebody can compare.
+                    .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+            }
+        }
+        .page()
+        .sheet(item: Binding(get: { model.asked }, set: { if $0 == nil { model.stay() } })) { SaveSheet(model: model, asked: $0) }
+        .alert(typed == .preset ? "Rename the preset" : "Rename the snapshot", isPresented: Binding(
+            get: { typed != nil }, set: { if !$0 { typed = nil } }
+        )) {
+            TextField("Name", text: $words).autocorrectionDisabled()
+            Button("Cancel", role: .cancel) {}
+            Button("Rename") { rename() }
+        } message: {
+            Text(typed == .preset ? "Only the name changes. Your other edits still have to be saved." : "Up to 10 letters.")
+        }
+        .onChange(of: isEditing) { if !isEditing { model.open = nil } }
+        .sensoryFeedback(.selection, trigger: model.now?.snapshot)
+        .sensoryFeedback(.success, trigger: model.news) { $0 != $1 && !$1.isEmpty }
+    }
+
+    /// How high the buttons at the bottom are, which a message must not cover.
+    private func buttonsBelow(isWide: Bool) -> CGFloat {
+        if model.now == nil || model.isReadOnly { return 0 }
+        if isEditing { return isWide ? 0 : 68 }
+        return isLow ? 0 : isWide ? 112 : 88
+    }
+
+    private func rename() {
+        let name = words.trimmingCharacters(in: .whitespaces)
+        guard let typed, !name.isEmpty else { return }
+        if let problem = PedalName.problem(name, longest: typed.longest) { return link.say(problem) }
+        switch typed {
+        case .preset: model.rename(name)
+        case let .snapshot(at): model.rename(snapshot: at, name)
+        }
+    }
+
+    private func ask(_ what: Typed, _ name: String) { (words, typed) = (name, what) }
+
+    private func tools() {
+        model.open = nil
+        onGo(.tools)
+    }
+
+    /// On an iPad the knobs are on the page, and on an iPhone on its side they are beside the blocks.
+    private func showsSheet(isWide: Bool) -> Binding<Bool> {
+        // The sheet also goes when the phone is turned on its side, and then the knobs show there.
+        Binding(get: { isEditing && !isWide && !isLow && openBlock != nil }, set: { if !$0, hasSheet { model.open = nil } })
+    }
+
+    private var openBlock: Playing.Block? { model.now?.wholeBlocks.first { $0.id == model.open } }
+
+    // MARK: The top
+
+    private func top(_ now: Playing, isWide: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Picker("View", selection: $isEditing) { Text("Play").tag(false); Text("Edit").tag(true) }
+                    .pickerStyle(.segmented).controlSize(.large).frame(width: 140)
+                if isLow { name(now, 24).lineLimit(1) }
+                Spacer(minLength: 0)
+                recording
+                Button { model.tapTempo() } label: {
+                    VStack(spacing: 0) {
+                        Text("\(Int(now.tempo.rounded()))").font(.headline).monospacedDigit()
+                        Text("tap").font(.caption2).foregroundStyle(Look.muted)
+                    }
+                    .frame(minWidth: 52, minHeight: 44)
+                        .background(Look.lifted, in: .rect(cornerRadius: 12))
+                }
+                .buttonStyle(.plain).disabled(!model.canEdit)
+                .accessibilityLabel("Tempo \(Int(now.tempo.rounded())). Tap in time for another.")
+                menu(now)
+            }
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+            if let unsaved = now.unsaved { bringBack(unsaved, now) }
+            if !isLow {
+                HStack(spacing: 16) {
+                    name(now, isWide ? 44 : 34)
+                    Spacer(minLength: 0)
+                    // Across the whole width of an iPad they would be huge, and cost the knobs a row.
+                    if isWide, isEditing, !model.isReadOnly { steps(now).frame(width: 420) }
+                }
+            }
+        }
+        .padding(.top, 8)
+    }
+
+    /// Slot and name. Without a connection, that is where it says so.
+    private func name(_ now: Playing, _ size: CGFloat) -> some View {
+        Button { onGo(.presets) } label: {
+            let layout = isLow ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+            layout {
+                HStack(spacing: 6) {
+                    if !model.isThere { ProgressView().controlSize(.small) }
+                    Text(status(now)).font(.subheadline.weight(.semibold)).foregroundStyle(model.isThere ? Look.accent : Look.text)
+                }
+                Text(model.preset?.name ?? "").font(.system(size: size * scale, weight: .bold))
+                    .lineLimit(isLow ? 1 : 2).minimumScaleFactor(0.6).multilineTextAlignment(.leading)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(status(now)), \(model.preset?.name ?? "")").accessibilityHint("Opens the presets")
+    }
+
+    private var scale: CGFloat { textSize.isAccessibilitySize ? 1.25 : 1 }
+
+    private func status(_ now: Playing) -> String {
+        if !link.isOnline { return "Reconnecting…" }
+        if link.isLate { return "Waiting for your Pi…" }
+        if let problem = link.state?.problem { return problem }
+        return model.label(model.preset) + (now.comparing ? " · Saved version" : now.edited ? " · Edited" : "")
+            + (model.isReadOnly ? " · Viewing only" : "")
+    }
+
+    @ViewBuilder
+    private var recording: some View {
+        if let recorder = link.recorder {
+            Button { model.record() } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: recorder.isOn ? "stop.fill" : "circle.fill").foregroundStyle(recorder.isOn ? Look.text : Color(hex: 0xFF5A4A))
+                    if recorder.isOn { Text(recorder.seconds.map { String(format: "Stop %d:%02d", $0 / 60, $0 % 60) } ?? "Starting…").monospacedDigit() }
+                }
+                .font(.headline).padding(.horizontal, 12).frame(minWidth: 44, minHeight: 44).background(Look.lifted, in: .rect(cornerRadius: 12))
+            }
+            .buttonStyle(.plain).disabled(!model.isThere)
+            .accessibilityLabel(recorder.isOn ? "Stop recording" : "Record an idea")
+            .onChange(of: recorder) { old, new in
+                if old.isOn, !new.isOn { ended(new) }
+            }
+        }
+    }
+
+    private func ended(_ recorder: PiLink.Recorder) {
+        if let problem = recorder.problem { link.say(problem) } else if recorder.isKept == true { model.say("Kept under Ideas, in More.") }
+        else if recorder.isKept == false { link.say("Nothing was heard, so nothing was kept.") }
+    }
+
+    private func menu(_ now: Playing) -> some View {
+        Menu {
+            if model.canEdit {
+                Button("Rename…", systemImage: "pencil") { ask(.preset, model.preset?.name ?? "") }
+                Menu("Snapshots", systemImage: "square.grid.2x2") {
+                    ForEach(now.snapshots.indices, id: \.self) { at in
+                        Button("Rename \(snapshotName(at, now))…") { ask(.snapshot(at), now.snapshots[at]) }
+                    }
+                    Section("Copy \(snapshotName(now.snapshot, now)) over") { copies(now) }
+                }
+                Button("Add and change blocks, notes, tries…", systemImage: "wrench.and.screwdriver", action: tools)
+            }
+            Button("Start page", systemImage: "house") { onGo(.start) }
+        } label: {
+            Image(systemName: "ellipsis").font(.headline).foregroundStyle(Look.text).frame(width: 44, height: 44)
+                .background(Look.lifted, in: .rect(cornerRadius: 12))
+        }
+        .accessibilityLabel("More for this preset")
+    }
+
+    /// Changes from before the pedal was switched off.
+    private func bringBack(_ unsaved: Playing.Unsaved, _ now: Playing) -> some View {
+        let isHere = unsaved.index == now.preset
+        let taken = Date(timeIntervalSince1970: TimeInterval(unsaved.taken)).formatted(date: .abbreviated, time: .shortened)
+        let what = isHere ? "Unsaved changes" : "\(model.label(link.presets.first { $0.index == unsaved.index })) \(unsaved.name) has unsaved changes"
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("\(what) from \(taken)." + (now.edited ? " To bring them back, first \(isHere ? "undo" : "save or undo") what you just changed." : ""))
+            HStack(spacing: 16) {
+                Button("Bring back") { model.bringBack(true) }.disabled(now.edited || !model.isThere).frame(minHeight: 44)
+                Button("Leave them") { model.bringBack(false) }.disabled(!model.isThere).frame(minHeight: 44)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).padding(12).background(Look.raised, in: .rect(cornerRadius: 12))
+        .overlay(alignment: .leading) { Look.accent.frame(width: 3).padding(.vertical, 12) }
+    }
+
+    // MARK: Snapshots
+
+    private func snapshot(_ at: Int, _ now: Playing, _ size: CGFloat, isSmall: Bool, isWide: Bool = false) -> some View {
+        let (own, isOn) = (now.ownName(ofSnapshot: at), at == now.snapshot)
+        // In Play, they are read from as far as a foot is from the eyes.
+        let large = Font.system(size: (isWide ? 48 : 30) * scale, weight: .bold)
+        let number = own.isEmpty ? isSmall ? .title2.weight(.bold) : large
+            : isSmall ? .subheadline.weight(.semibold) : .system(size: (isWide ? 24 : 17) * scale, weight: .semibold)
+        return Button { model.play(snapshot: at) } label: {
+            VStack(spacing: isSmall ? 0 : 4) {
+                Text("S\(at + 1)").font(number)
+                    .opacity(own.isEmpty ? 1 : 0.75)
+                if !own.isEmpty { Text(own).font(isSmall ? .subheadline.weight(.semibold) : large).lineLimit(1).minimumScaleFactor(0.5) }
+            }
+            .padding(4)
+            .dynamicTypeSize(...(isSmall ? DynamicTypeSize.xLarge : .accessibility5)) // its height is fixed
+            .frame(maxWidth: .infinity, minHeight: size, maxHeight: isSmall ? size : .infinity)
+            .foregroundStyle(isOn ? Look.ground : Look.text)
+            .background(isOn ? Look.text : Look.lifted, in: .rect(cornerRadius: isSmall ? 12 : 16))
+        }
+        .buttonStyle(Pressable())
+        .disabled(!model.canEdit)
+        .accessibilityLabel("Snapshot \(at + 1)\(own.isEmpty ? "" : ", \(own)")").accessibilityAddTraits(isOn ? .isSelected : [])
+        .contextMenu {
+            if isEditing, model.canEdit {
+                Button("Rename…", systemImage: "pencil") { ask(.snapshot(at), now.snapshots[at]) }
+                if isOn { Menu("Copy over", systemImage: "doc.on.doc") { copies(now) } }
+            }
+        }
+    }
+
+    private func snapshotName(_ at: Int, _ now: Playing) -> String {
+        "S\(at + 1) \(now.ownName(ofSnapshot: at))".trimmingCharacters(in: .whitespaces)
+    }
+
+    /// Only the one that is on can be copied.
+    private func copies(_ now: Playing) -> some View {
+        ForEach(now.snapshots.indices.filter { $0 != now.snapshot }, id: \.self) { other in
+            Button(snapshotName(other, now)) { model.copy(snapshot: now.snapshot, to: other) }
+        }
+    }
+
+    // MARK: Play
+
+    private func play(_ now: Playing, isWide: Bool) -> some View {
+        VStack(spacing: 12) {
+            if isLow {
+                HStack(spacing: 12) {
+                    neighbor(-1).frame(width: 64)
+                    ForEach(now.snapshots.indices, id: \.self) { snapshot($0, now, 120, isSmall: false) }
+                    neighbor(1).frame(width: 64)
+                }
+            } else {
+                Grid(horizontalSpacing: 12, verticalSpacing: 12) {
+                    ForEach(Array(stride(from: 0, to: now.snapshots.count, by: 2)), id: \.self) { first in
+                        GridRow {
+                            ForEach(first..<min(first + 2, now.snapshots.count), id: \.self) { snapshot($0, now, 96, isSmall: false, isWide: isWide) }
+                        }
+                    }
+                }
+                if !model.isReadOnly { HStack(spacing: 12) { neighbor(-1, isWide: isWide); neighbor(1, isWide: isWide) }.frame(height: isWide ? 96 : 72) }
+            }
+        }
+        .padding(16)
+        .opacity(model.isThere ? 1 : 0.5)
+    }
+
+    @ViewBuilder
+    private func neighbor(_ by: Int, isWide: Bool = false) -> some View {
+        if !model.isReadOnly {
+            let preset = model.neighbor(by)
+            Button { model.step(by) } label: {
+                HStack(spacing: 8) {
+                    if by < 0 { Image(systemName: "chevron.left") }
+                    if !isLow {
+                        VStack(alignment: by < 0 ? .leading : .trailing, spacing: 2) {
+                            Text(model.label(preset)).font(isWide ? .headline : .footnote.weight(.semibold)).foregroundStyle(Look.muted)
+                            Text(preset?.unused == true ? "Empty slot" : preset?.name ?? "")
+                                .foregroundStyle(preset?.unused == true ? Look.muted : Look.text)
+                                .font(isWide ? .title2.weight(.semibold) : .headline).lineLimit(2).minimumScaleFactor(0.7)
+                                .multilineTextAlignment(by < 0 ? .leading : .trailing)
+                        }
+                        .frame(maxWidth: .infinity, alignment: by < 0 ? .leading : .trailing)
+                    }
+                    if by > 0 { Image(systemName: "chevron.right") }
+                }
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge) // their height is fixed
+                .padding(.horizontal, 12).frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Look.raised, in: .rect(cornerRadius: 16)).contentShape(.rect)
+            }
+            .buttonStyle(Pressable())
+            .disabled(!model.isThere || now(\.comparing))
+            .accessibilityLabel("\(by < 0 ? "Previous" : "Next"): \(model.label(preset)) \(preset?.name ?? "")")
+        }
+    }
+
+    private func now(_ what: KeyPath<Playing, Bool>) -> Bool { model.now?[keyPath: what] == true }
+
+    // MARK: Edit
+
+    private func edit(_ now: Playing, _ size: CGSize, isWide: Bool) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) { ForEach(now.snapshots.indices, id: \.self) { snapshot($0, now, isWide ? 88 : isLow ? 44 : 56, isSmall: true) } }
+                .padding(.horizontal, 16).padding(.vertical, 12)
+            if isLow {
+                HStack(spacing: 0) {
+                    ScrollView { blocks(now).padding(.horizontal, 16) }
+                    if let block = openBlock {
+                        ScrollView { KnobPanel(model: model, block: block, onTools: tools).padding(.horizontal, 16) }
+                            .frame(width: size.width * 0.55).background(Look.ground)
+                    }
+                }
+            } else if isWide {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 24) {
+                        cards(now)
+                        if let block = openBlock ?? now.wholeBlocks.first {
+                            KnobPanel(model: model, block: block, columns: size.width >= 900 ? 3 : 2, onTools: tools).card()
+                        }
+                    }
+                    .padding(.horizontal, 16).padding(.bottom, 16)
+                }
+            } else {
+                ScrollViewReader { list in
+                    ScrollView {
+                        // Room for the last ones to go above the sheet.
+                        blocks(now).padding(.horizontal, 16).padding(.bottom, openBlock == nil ? 16 : size.height / 2)
+                    }
+                    .onChange(of: model.open) { _, open in
+                        guard let open else { return }
+                        // After the room below is there.
+                        Task { withAnimation(isCalm ? nil : .default) { list.scrollTo(open, anchor: .top) } }
+                    }
+                }
+            }
+            if !isWide, !model.isReadOnly { steps(now).padding(.horizontal, 16).padding(.vertical, 8) }
+        }
+        .opacity(model.isThere ? 1 : 0.5)
+    }
+
+    private func blocks(_ now: Playing) -> some View {
+        LazyVStack(alignment: .leading, spacing: 8) {
+            let all = now.wholeBlocks
+            ForEach(all) { block in
+                if now.fork != nil, all.first(where: { $0.lane == block.lane }) == block {
+                    Text("Path \(block.lane + 1)").font(.footnote.weight(.semibold)).foregroundStyle(Look.muted).padding(.top, 4)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                row(block)
+            }
+            if all.isEmpty { Text("This preset has no blocks yet.").foregroundStyle(Look.muted).padding(.vertical, 16) }
+            if model.canEdit, !now.spots.isEmpty {
+                Button("Add a block…", systemImage: "plus", action: tools).frame(minHeight: 52)
+            } else if !all.isEmpty, model.canEdit {
+                Text("All places are in use. Remove a block to add another.").font(.subheadline).foregroundStyle(Look.muted)
+            }
+        }
+    }
+
+    private func row(_ block: Playing.Block) -> some View {
+        HStack(spacing: 12) {
+            Button { model.open = model.open == block.id ? nil : block.id } label: {
+                HStack(spacing: 12) {
+                    PiPicture(link: link, name: block.picture ?? block.drawing, category: block.category).frame(width: 48, height: 48)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(block.title(asLine6: model.asLine6)).font(isLow ? .headline : .title3.weight(.semibold))
+                            .lineLimit(textSize.isAccessibilitySize ? 3 : 2).multilineTextAlignment(.leading)
+                        if let cab = model.now?.cab(of: block) {
+                            Text(cab.title(asLine6: model.asLine6)).font(.footnote).foregroundStyle(Look.muted).lineLimit(1)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+                .opacity(block.enabled ? 1 : 0.6)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(block.title(asLine6: model.asLine6)), \(block.enabled ? "on" : "off")").accessibilityHint("Shows its knobs")
+            BlockSwitch(model: model, block: block)
+        }
+        .padding(.horizontal, 12).frame(minHeight: 72).background(Look.raised, in: .rect(cornerRadius: 16))
+        .overlay { if model.open == block.id { RoundedRectangle(cornerRadius: 16).strokeBorder(Look.accent, lineWidth: 2) } }
+    }
+
+    private func cards(_ now: Playing) -> some View {
+        let all = now.wholeBlocks
+        let chosen = openBlock?.id ?? all.first?.id
+        return LazyVGrid(columns: [GridItem(.adaptive(minimum: textSize.isAccessibilitySize ? 240 : 148, maximum: textSize.isAccessibilitySize ? 400 : 200), spacing: 12)], alignment: .leading, spacing: 12) {
+            ForEach(all) { block in
+                VStack(spacing: 8) {
+                    Button { model.open = block.id } label: {
+                        VStack(spacing: 6) {
+                            PiPicture(link: link, name: block.picture ?? block.drawing, category: block.category).frame(height: 72)
+                            Text(block.title(asLine6: model.asLine6)).font(.subheadline.weight(.semibold)).lineLimit(textSize.isAccessibilitySize ? 3 : 2, reservesSpace: true).minimumScaleFactor(0.8)
+                                .multilineTextAlignment(.center)
+                        }
+                        .frame(maxWidth: .infinity).opacity(block.enabled ? 1 : 0.6).contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(block.title(asLine6: model.asLine6)), \(block.enabled ? "on" : "off")")
+                    .accessibilityHint("Shows its knobs").accessibilityAddTraits(chosen == block.id ? .isSelected : [])
+                    BlockSwitch(model: model, block: block)
+                }
+                .padding(12).background(Look.raised, in: .rect(cornerRadius: 16))
+                .overlay { if chosen == block.id { RoundedRectangle(cornerRadius: 16).strokeBorder(Look.accent, lineWidth: 2) } }
+                .overlay(alignment: .topLeading) {
+                    if now.fork != nil { Text("\(block.lane + 1)").font(.caption.bold()).padding(8).foregroundStyle(Look.muted) }
+                }
+            }
+            if model.canEdit, !now.spots.isEmpty {
+                Button(action: tools) {
+                    Label("Add a block…", systemImage: "plus").frame(maxWidth: .infinity, minHeight: 196)
+                        .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(Look.line, style: .init(lineWidth: 2, dash: [6])) }
+                        .contentShape(.rect)
+                }
+            }
+        }
+    }
+
+    /// Its place is always there, so that nothing moves with the first change.
+    @ViewBuilder
+    private func steps(_ now: Playing) -> some View {
+        let canStep = model.isThere && !model.isStepping && !model.isSaving
+        if now.comparing {
+            Button("Back to your changes") { model.compare(false) }.buttonStyle(BigButton(kind: .main)).disabled(!canStep)
+        } else {
+            HStack(spacing: 8) {
+                Button { model.undo() } label: { Image(systemName: "arrow.uturn.backward") }.accessibilityLabel("Undo")
+                    .disabled(!canStep || !now.canUndo).frame(width: 52)
+                Button { model.redo() } label: { Image(systemName: "arrow.uturn.forward") }.accessibilityLabel("Redo")
+                    .disabled(!canStep || !now.canRedo).frame(width: 52)
+                Button("A/B") { model.compare(true) }.accessibilityLabel("Play the saved version").disabled(!canStep || !now.edited).frame(width: 68)
+                Button(model.isSaving ? "Saving…" : "Save…") { model.ask(.save) }.buttonStyle(BigButton(kind: .main))
+                    .disabled(!canStep || !now.edited)
+            }
+            .buttonStyle(BigButton())
+            .dynamicTypeSize(...DynamicTypeSize.xLarge) // all four have to fit beside each other
+        }
+    }
+}
+
+/// Shows at once that it is pressed. It becomes solid once the pedal says so.
+private struct Pressable: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.6 : 1).scaleEffect(configuration.isPressed ? 0.98 : 1)
+    }
+}

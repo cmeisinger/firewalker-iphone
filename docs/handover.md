@@ -515,9 +515,9 @@ move over in this order, and the app works after each step. What has not moved y
 | Step | State |
 |---|---|
 | Start page and passcode | Built. `PiLink.swift` is the connection, with the page's rules for a silent Pi and for trying again |
-| Preset list | Built, with the Pi there. `PresetBook.swift` has the rules and the questions, without a connection, so that unit tests can check them. Playing a preset opens the Live page, so the page does that, with its question about unsaved changes |
+| Preset list | Built, with the Pi there. `PresetBook.swift` has the rules and the questions, without a connection, so that unit tests can check them. Playing a preset goes through `LiveModel`, which asks about unsaved changes first |
 | Sending list, and the question on connecting | Built. `SendingBook.swift` has the rules, `StoredPreset.swift` compares two presets, and `Sender.swift` talks to the Pi |
-| Live page | Next, as in [design.md](design.md#the-live-page-to-come). It has the most rules. A knob may send one value every 40 ms at most, for all knobs together, and always the last one. Never try on a real pedal how much it takes |
+| Live page | Built, with the bar for Live, Presets, Tuner and More: `LiveView.swift`, with the rules in `LiveModel.swift`. Adding, changing and moving blocks, paths, footswitches, notes, tries and earlier versions still open the web page's Live page, above that bar. It has the most rules. A knob may send one value every 40 ms at most, for all knobs together, and always the last one. Never try on a real pedal how much it takes |
 | Offline editing, the offline preset list and all others | Last. Then the web page goes |
 
 - Until then there are two connections to the Pi, the page's and the app's. An error only comes to the one that sent the
@@ -529,6 +529,12 @@ move over in this order, and the app works after each step. What has not moved y
 - Firewalker is to take added, changed, moved and removed blocks later, and says so with `blocks` at `/offline-edits`. The
   app can already answer its question `building`, but still says that such presets cannot be sent: `whyNot` in
   `SendingBook.swift`.
+  What it will need, as Firewalker's session described it on January 1, 2027, before it was merged: API version 3, only if
+  `blocks` is true, 90 seconds of patience, one question about `building` for all presets, `only_check` to say beforehand
+  what cannot be sent, and the `number` of each block kept in `stored`. On the owner's Pi, `blocks` stays false until a trial
+  on the real pedal, which needs the owner's yes.
+  Each `only_check` reads several slots from the pedal, and was not timed on a real one. So ask only for presets with other
+  blocks, one at a time, and stop once the list is closed or Send is tapped.
 - Firewalker's session has built a version number at `/api`, and a `request` number in each command that comes back with
   `accepted` or `error`. It was not merged on January 1, 2027. An older server refuses a command with that number, so ask
   `/api` first, and leave it out after a 404. The app does not use either yet.

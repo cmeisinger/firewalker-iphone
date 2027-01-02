@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import UIKit
 import WebKit
@@ -25,6 +26,8 @@ final class ScreensController: UIViewController {
     /// Somebody tapped Work offline, and the page is on its way there.
     private var isGoingOffline = false
     private var waking: NSObjectProtocol?
+    private var following: AnyCancellable?
+    private var arranged = PagesModel.Shown.nothing
     private var cover: UIHostingController<PagesView>!
     private var watching: NSKeyValueObservation?
     private var downloaded: URL?
@@ -107,8 +110,8 @@ final class ScreensController: UIViewController {
         sender?.onShow = { [weak self] in self?.show($0) }
         sender?.onHold = { [weak self] in await self?.holdEdits() }
         sender?.onRelease = { [weak self] in self?.releaseEdits(isChanged: $0) }
-        let function = copy == nil ? "firewalkerPlay" : "firewalkerPresets"
-        pages.onPresets = { [weak self] in self?.tellPage(function, [$0.rawValue, $1, $2]) }
+        pages.onPresets = { [weak self] in self?.tellPage("firewalkerPresets", [$0.rawValue, $1, $2]) }
+        pages.onOpen = { [weak self] in self?.tellPage("firewalkerOpen", [$0]) }
         // The page has to ask again for all that it was refused.
         pages.onSignedIn = { [weak self] in self?.web.load(URLRequest(url: Screens.start)) }
         pages.onChoose = { [weak self] in self?.onChoose() }
@@ -118,6 +121,10 @@ final class ScreensController: UIViewController {
         fill(with: cover.view)
         cover.didMove(toParent: self)
         cover.view.isHidden = true
+        // Somebody can go to another of the app's own pages without the page having a part in it.
+        following = pages.objectWillChange.receive(on: DispatchQueue.main).sink { [weak self] in
+            MainActor.assumeIsolated { self?.arrange() }
+        }
     }
 
     /// Call one of the bridge's functions.
@@ -127,6 +134,7 @@ final class ScreensController: UIViewController {
     }
 
     private func goingOffline() {
+        pages.staysAt = nil
         isGoingOffline = true
         sender?.askAgain()
         tellSender()
@@ -155,33 +163,59 @@ final class ScreensController: UIViewController {
         tellSender()
     }
 
-    private var shown: [Bool] { [pages.unsent.list != nil, pages.presets != nil, pages.state.wantsPasscode] }
-
     private func show(_ unsent: Sender.Shown) {
-        let before = shown
         pages.unsent = unsent
-        cover(before)
+        arrange()
     }
 
-    private func show(_ start: StartState, _ presets: PresetsState? = nil) {
-        let before = shown
-        (pages.state, pages.presets) = (start, presets)
+    private func show(_ start: StartState, _ presets: PresetsState? = nil, _ inside: InsideState? = nil) {
+        (pages.state, pages.presets, pages.inside) = (start, presets, inside)
+        pages.live?.asLine6 = start.asLine6
         if !start.isShown { isGoingOffline = false }
-        cover(before)
+        if let inside {
+            if inside.page != "sound" || inside.isMenuOpen { pages.showsTools = false }
+            pages.staysAt = inside.isOffline ? nil : pages.shown == .live ? .live : pages.shown == .presets ? .presets : nil
+        }
+        // Somebody has let go of the pedal, or the passcode is another one: that is for the start page.
+        if start.wantsPasscode || link?.state?.released == true && link?.isOnline == true { pages.staysAt = nil }
+        // The page is at its start page, as it does not wait long. Once the pedal is back, it has to be where the app is.
+        if start.isShown, start.canContinue, pages.staysAt != nil, !isGoingOffline {
+            tellPage("firewalkerStart", [PagesModel.Action.goOn.rawValue])
+        }
+        arrange()
         tellSender()
     }
 
     /// Show the page that is on now, or get out of the way of one that the app does not draw.
-    private func cover(_ before: [Bool]) {
-        let now = shown
-        let isOther = before != now
-        let isHidden = !pages.state.isShown && !now.contains(true)
-        guard isOther || cover.view.isHidden != isHidden else { return }
-        cover.view.isHidden = isHidden
+    private func arrange() {
+        let now = pages.shown
+        guard arranged != now else { return }
+        arranged = now
+        let isBar = if case .page = now { true } else { false }
+        cover.view.isHidden = now == .nothing
         // What is covered must not be read aloud.
-        web.accessibilityElementsHidden = !isHidden
+        web.accessibilityElementsHidden = now != .nothing && !isBar
+        tellPage("firewalkerBar", [isBar])
+        layOut()
         setNeedsStatusBarAppearanceUpdate()
         UIAccessibility.post(notification: .screenChanged, argument: nil)
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        layOut()
+    }
+
+    /// The app's own pages are over the page, but its bar is below it, or beside it on an iPhone on its side.
+    private func layOut() {
+        var (page, own) = (view.bounds, view.bounds)
+        if case .page = arranged {
+            let isLow = traitCollection.verticalSizeClass == .compact
+            (own, page) = isLow ? view.bounds.divided(atDistance: Bar.width + view.safeAreaInsets.right, from: .maxXEdge)
+                : view.bounds.divided(atDistance: Bar.height + view.safeAreaInsets.bottom, from: .maxYEdge)
+        }
+        if web.frame != page { web.frame = page }
+        if cover.view.frame != own { cover.view.frame = own }
     }
 
     private static func parsed(_ json: String?) -> String { json.map { "JSON.parse(\(quoted($0)))" } ?? "null" }
@@ -215,7 +249,7 @@ final class ScreensController: UIViewController {
     }
 
     override var preferredStatusBarStyle: UIStatusBarStyle {
-        if cover?.view.isHidden == false { return .lightContent }
+        if web?.accessibilityElementsHidden == true { return .lightContent }
         var brightness: CGFloat = 0
         web?.themeColor?.getWhite(&brightness, alpha: nil)
         return brightness > 0.5 ? .darkContent : .lightContent
@@ -278,7 +312,8 @@ final class ScreensController: UIViewController {
         case "awake": UIApplication.shared.isIdleTimerDisabled = message["on"] as? Bool ?? false
         case "choose": onChoose()
         case "download" where copy == nil: fetch(message["path"] as? String ?? "", message["name"] as? String ?? "")
-        case "pages": show(.fromPage(message["start"]) ?? StartState(), .fromPage(message["presets"]))
+        case "pages":
+            show(.fromPage(message["start"]) ?? StartState(), .fromPage(message["presets"]), .fromPage(message["inside"]))
         case "leave" where copy != nil: onLeave() // a Pi's page has no business with that
         default: break
         }

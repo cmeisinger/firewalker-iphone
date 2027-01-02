@@ -68,16 +68,18 @@ extension View {
             .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Look.line) }
     }
 
-    /// What went wrong, for a few seconds.
-    func notice(_ words: String, above bottom: CGFloat = 0) -> some View {
+    /// What went wrong, or well, for a few seconds.
+    func notice(_ words: String, above bottom: CGFloat = 0, isWarning: Bool = true) -> some View {
         overlay(alignment: .bottom) {
             if !words.isEmpty {
                 Text(words).padding(16).background(Look.lifted, in: .rect(cornerRadius: 12))
                     .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Look.line) }
                     .padding(16).padding(.bottom, bottom)
+                    .allowsHitTesting(false) // what it covers still works
             }
         }
-        .sensoryFeedback(.warning, trigger: words) { $1 != $0 && !$1.isEmpty }
+        .onChange(of: words) { if !words.isEmpty { AccessibilityNotification.Announcement(words).post() } }
+        .sensoryFeedback(.warning, trigger: words) { isWarning && $1 != $0 && !$1.isEmpty }
     }
 }
 

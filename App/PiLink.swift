@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import UIKit
 
@@ -62,6 +63,21 @@ final class PiLink: ObservableObject {
     /// After this long the connection is given up, and made anew.
     nonisolated static let silence: TimeInterval = 10
 
+    /// Whether an idea is being recorded.
+    struct Recorder: Decodable, Equatable {
+        var isOn: Bool
+        /// `nil` until something is heard.
+        var seconds: Int?
+        var isKept: Bool?
+        var problem: String?
+    }
+
+    struct Api: Decodable, Equatable {
+        var version: Int
+        /// The oldest version that still works as it did.
+        var oldest: Int
+    }
+
     enum SignIn: Equatable {
         case right, wrong, busy, silent
 
@@ -76,7 +92,11 @@ final class PiLink: ObservableObject {
     }
 
     @Published private(set) var state: PedalState?
+    /// What plays. Apart from `state`, as it is another one with each turn of a knob.
+    let playing = CurrentValueSubject<Playing?, Never>(nil)
     @Published private(set) var presets: [PresetEntry] = []
+    /// `nil` if the Pi cannot record.
+    @Published private(set) var recorder: Recorder?
     /// The slots with a star.
     @Published private(set) var favorites: Set<Int> = []
     @Published private(set) var isOnline = false
@@ -100,6 +120,11 @@ final class PiLink: ObservableObject {
     /// The preset load whose unsaved changes somebody let go of, and how many the Pi had kept by then.
     private var dropping: (epoch: Int, count: Int)?
     private var isOpen = false
+    /// The commands that have no answer yet.
+    private var requests: [Int: CheckedContinuation<Outcome, Never>] = [:]
+    private var lastRequest = 0
+    /// Which API the Pi has. One without it refuses commands with a number.
+    private(set) var api: Api?
     private var lastHeard = Date.now
     private var tries = 0
     private var again: Task<Void, Never>?
@@ -132,6 +157,7 @@ final class PiLink: ObservableObject {
     /// Let go of the Pi for good.
     func finish() {
         isFinished = true
+        forgetRequests()
         again?.cancel()
         watch?.cancel()
         hush?.cancel()
@@ -170,7 +196,32 @@ final class PiLink: ObservableObject {
 
     func setConnected(_ isConnected: Bool) { send("set_connected", ["connected": isConnected]) }
 
-    private func say(_ words: String) {
+    /// What became of a command.
+    enum Outcome: Equatable {
+        case accepted
+        case refused(String)
+        /// There was no connection, or it was lost before the answer. Then nobody knows, so it is never sent again.
+        case unknown
+    }
+
+    /// Send a command and wait for its answer. A Pi up to 1.3.0 does not number them, and then it counts as accepted: what it
+    /// refuses shows as a message.
+    func run(_ type: String, _ values: [String: Any] = [:]) async -> Outcome {
+        guard api != nil else { return send(type, values) ? .accepted : .unknown }
+        lastRequest += 1
+        let request = lastRequest
+        return await withCheckedContinuation { waiting in
+            requests[request] = waiting
+            if !send(type, values.merging(["request": request]) { $1 }) { answer(request, .unknown) }
+        }
+    }
+
+    private func answer(_ request: Int, _ outcome: Outcome) { requests.removeValue(forKey: request)?.resume(returning: outcome) }
+
+    private func forgetRequests() { for request in Array(requests.keys) { answer(request, .unknown) } }
+
+    /// Show what went wrong, for a few seconds.
+    func say(_ words: String) {
         message = words
         hush?.cancel()
         hush = Task { [weak self] in
@@ -200,6 +251,8 @@ final class PiLink: ObservableObject {
         link += 1
         isOpen = false
         dropping = nil // what was not answered by now never will be
+        forgetRequests()
+        api = nil // it may have been updated
         lastHeard = .now
         links.open(link, "/live")
     }
@@ -217,6 +270,7 @@ final class PiLink: ObservableObject {
         case .closed:
             isOpen = false
             isOnline = false
+            forgetRequests()
             askWhy()
             let wait = Self.wait(afterTries: tries)
             tries += 1
@@ -232,6 +286,7 @@ final class PiLink: ObservableObject {
         struct Kind: Decodable {
             var type: String
             var message: String?
+            var request: Int?
         }
         let (data, reader) = (Data(text.utf8), JSONDecoder())
         let kind = try? reader.decode(Kind.self, from: data)
@@ -239,14 +294,22 @@ final class PiLink: ObservableObject {
         switch kind?.type {
         case "error":
             dropping = nil
-            say(kind?.message ?? "That did not work.")
+            let words = kind?.message ?? "That did not work."
+            // Whoever waits for it says it where it belongs.
+            if let request = kind?.request, requests[request] != nil { answer(request, .refused(words)) } else { say(words) }
+        case "accepted": if let request = kind?.request { answer(request, .accepted) }
         case "presets":
             struct All: Decodable { var presets: [PresetEntry] }
             if let all = try? reader.decode(All.self, from: data).presets, all != presets { presets = all }
         case "favorites":
             struct All: Decodable { var presets: Set<Int> }
             if let all = try? reader.decode(All.self, from: data).presets, all != favorites { favorites = all }
-        case "state": if let now = try? reader.decode(PedalState.self, from: data) { take(now) }
+        case "recorder":
+            reader.keyDecodingStrategy = .convertFromSnakeCase
+            if let now = try? reader.decode(Recorder.self, from: data), now != recorder { recorder = now }
+        case "state":
+            if let now = try? reader.decode(PedalState.self, from: data) { take(now) }
+            if let now = Playing.read(data), now != playing.value { playing.send(now) }
         default: break
         }
     }
@@ -298,6 +361,10 @@ final class PiLink: ObservableObject {
 
     private func lookAround() {
         Task {
+            let asked = link
+            if let (data, response) = await ask("/api"), response.statusCode == 200, asked == link {
+                api = try? JSONDecoder().decode(Api.self, from: data)
+            }
             if let (data, response) = await ask("/build"), response.statusCode == 200 {
                 build = String(decoding: data.prefix(40), as: UTF8.self)
             }

@@ -262,28 +262,9 @@ struct SendingView: View {
     private func changes(_ row: SendingState.Row) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             if row.isOlder { Text("Compared with the version you started from:").foregroundStyle(Look.muted) }
-            ForEach(Array(row.changes.enumerated()), id: \.offset) { _, change in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(change.what).fontWeight(.semibold)
-                    ForEach(Array(change.how.enumerated()), id: \.offset) { how($1) }
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(change.what). \(change.how.map { "\($0.spoken)." }.joined(separator: " "))")
-            }
+            ChangesList(changes: row.changes)
         }
         .font(.subheadline)
-    }
-
-    /// The knob at the left and its values at the right, or below if there is no room.
-    @ViewBuilder
-    private func how(_ how: SendingState.How) -> some View {
-        let values = (Text(how.old.map { "\($0) → " } ?? "").foregroundStyle(Look.muted) + Text(how.new)).monospacedDigit()
-        if how.name.isEmpty { values } else {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline) { Text(how.name); Spacer(minLength: 16); values }.lineLimit(1)
-                VStack(alignment: .leading) { Text(how.name); values }
-            }
-        }
     }
 
     private func answers(_ row: SendingState.Row) -> some View {
@@ -331,5 +312,36 @@ struct SendingView: View {
             .background(Look.raised).clipShape(.rect(cornerRadius: 12))
             .accessibilityElement(children: .ignore).accessibilityLabel(state.bottom.words)
             .accessibilityValue("\(Int(part * 100)) percent")
+    }
+}
+
+/// What is different, one block after the other.
+struct ChangesList: View {
+    let changes: [SendingState.Change]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(Array(changes.enumerated()), id: \.offset) { _, change in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(change.what).fontWeight(.semibold)
+                    ForEach(Array(change.how.enumerated()), id: \.offset) { how($1) }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(change.what). \(change.how.map { "\($0.spoken)." }.joined(separator: " "))")
+            }
+        }
+        .font(.subheadline)
+    }
+
+    /// The knob at the left and its values at the right, or below if there is no room.
+    @ViewBuilder
+    private func how(_ how: SendingState.How) -> some View {
+        let values = (Text(how.old.map { "\($0) → " } ?? "").foregroundStyle(Look.muted) + Text(how.new)).monospacedDigit()
+        if how.name.isEmpty { values } else {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline) { Text(how.name); Spacer(minLength: 16); values }.lineLimit(1)
+                VStack(alignment: .leading) { Text(how.name); values }
+            }
+        }
     }
 }
