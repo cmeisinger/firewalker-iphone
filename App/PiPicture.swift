@@ -28,11 +28,14 @@ struct PiPicture: View {
     private func load() async {
         image = name.flatMap { Self.kept.object(forKey: $0 as NSString) }
         guard image == nil, let name, !name.contains("/"), let (data, response) = await link.ask("/pictures/\(name)"),
-              response.statusCode == 200, let new = await UIImage(data: data)?.byPreparingThumbnail(ofSize: Self.size(data))
+              response.statusCode == 200, data.count <= Self.largest, let new = await UIImage(data: data)?.byPreparingThumbnail(ofSize: Self.size(data))
         else { return }
         Self.kept.setObject(new, forKey: name as NSString)
         if !Task.isCancelled { image = new }
     }
+
+    /// In bytes. Those of the Pi are far smaller.
+    private static let largest = 10_000_000
 
     private static func size(_ data: Data) -> CGSize {
         let size = UIImage(data: data)?.size ?? CGSize(width: 1, height: 1)

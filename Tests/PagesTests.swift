@@ -51,6 +51,13 @@ final class PagesTests: XCTestCase {
         XCTAssertFalse(parts[1].restoring.loses(now), "the settings are no preset")
         XCTAssertFalse(Restoring(title: "", text: "", index: 3).loses(now), "another slot plays")
         XCTAssert(Restoring(title: "", text: "", index: 4).loses(now))
+        // Another phone loads 01D and changes that, while the question about the changes in another slot is open.
+        let asked = all.fixed(now, [])
+        XCTAssert(asked.discards)
+        XCTAssertEqual(asked.fixed(now, []), asked)
+        var later = now
+        (later.epoch, later.preset) = (2, 3)
+        XCTAssertNotEqual(asked.fixed(later, []), asked)
     }
 
     func testWhatImportingLoses() {

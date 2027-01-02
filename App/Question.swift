@@ -12,6 +12,13 @@ struct Question: Codable, Equatable {
     var answers: [Answer]
 }
 
+extension Question {
+    /// One way on that loses something, and the way back.
+    init(title: String, text: String, no: String, yes: String) {
+        self.init(title: title, text: text, answers: [.init(words: no, isDangerous: false), .init(words: yes, isDangerous: true)])
+    }
+}
+
 extension View {
     /// Ask it for as long as the page does. The answer is a place in the list.
     func asking(_ question: Question?, _ onAnswer: @escaping (Int) -> Void) -> some View {
@@ -58,8 +65,8 @@ private struct QuestionSheet: View {
             if let asked = question ?? last {
                 ScrollView {
                     VStack(alignment: .leading, spacing: isLow ? 8 : 16) {
-                        Text(asked.title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                        Text(asked.text)
+                        Text(Self.plain(asked.title)).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                        Text(Self.plain(asked.text))
                     }
                     .foregroundStyle(Look.text).frame(maxWidth: .infinity, alignment: .leading).padding(16)
                 }
@@ -84,6 +91,9 @@ private struct QuestionSheet: View {
         .presentationDetents(textSize.isAccessibilitySize ? [.large] : [.medium, .large])
         .presentationBackground(Look.ground)
     }
+
+    /// Names come from elsewhere. Signs that turn the direction of the words could make a question read like another one.
+    private static func plain(_ words: String) -> String { String(String.UnicodeScalarView(words.unicodeScalars.filter { !$0.properties.isBidiControl })) }
 
     @ViewBuilder
     private func back(_ asked: Question) -> some View {

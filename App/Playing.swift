@@ -174,7 +174,7 @@ struct Knob: Decodable, Equatable, Identifiable {
 
     /// A value as it shows. Only the pedal's side knows how it writes one, so its words come first.
     func inWords(_ value: Double) -> String {
-        if !options.isEmpty { return options.indices.contains(Int(value)) ? options[Int(value)] : "" }
+        if !options.isEmpty { return options.indices.contains(Int(near: value)) ? options[Int(near: value)] : "" }
         if let text, value == self.value { return text }
         let number = String(format: step == step.rounded() ? "%.0f" : "%.1f", value)
         return unit.isEmpty ? number : unit == "%" ? "\(number)%" : "\(number) \(unit)"

@@ -6,8 +6,13 @@ Licensed under the Apache License, Version 2.0. The full text is in LICENSE.
 It works with Firewalker, https://github.com/cmeisinger/firewalker, which has the same license.
 
 Not made, endorsed or supported by Line 6 or Yamaha Guitar Group. Names of products belong to their owners.
+The license gives no right to those names.
+Line 6®, Helix® and HX® are trademarks or registered trademarks of Yamaha Guitar Group, Inc. in the U.S. and/or other
+jurisdictions.
+Raspberry Pi is a trademark of Raspberry Pi Ltd. This project is not connected with them.
 No Line 6 files are in this project, or in the app as it is installed. What the app shows of them comes from your own
 Raspberry Pi. The app's offline copy keeps some of it on your phone: names and settings, but not Line 6's pictures.
+HX Edit's license applies to those, so do not pass them on.
 
 Photos of gear come from your Raspberry Pi too. Each keeps its own license, and the app shows who made it. None is in this
 project.

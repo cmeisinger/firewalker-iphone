@@ -162,6 +162,9 @@ final class TunerModel: ObservableObject {
         }
     }
 
+    /// In the second before it listens, the switch shows what was chosen.
+    var isAboutToMute: Bool { words == Self.starting && wantsMute && pedal.state?.readOnly == false }
+
     /// Whether opening it changes what is heard at once: it mutes the pedal, or a track stops for it.
     private var isHeard: Bool { wantsMute && pedal.state?.readOnly == false || pedal.player?.playing == true }
 
@@ -190,6 +193,7 @@ final class TunerModel: ObservableObject {
     }
 
     func setMute(_ isOn: Bool) {
+        objectWillChange.send() // the switch shows it before the Pi does
         kept.set(isOn, forKey: "mutesWhileTuning")
         askMute(isOn)
     }

@@ -60,7 +60,7 @@ struct LivePresetsView: View {
         (now.presets, now.favorites, now.pedal) = (link.presets, link.favorites, link.state)
         (now.showsUnused, now.which) = (showsUnused, isOnlyChanged ? .changed : isOnlyFavorites ? .favorites : .all)
         if let pedal = (link as? OfflineLink)?.pedal {
-            let changed = pedal.changed
+            let changed = pedal.changed.filter(pedal.presets.indices.contains)
             let questions = changed.compactMap { slot in
                 pedal.question(puttingBack: slot, now.pedal?.isNumbered == true ? PresetBook.numbered(pedal.presets[slot].label) : pedal.presets[slot].label)
                     .map { (slot, $0) }

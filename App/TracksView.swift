@@ -124,7 +124,7 @@ private struct SongKnob: View {
             },
             onHold: { held in
                 isHeld = held
-                if !held, let turning { onKeep(Int(turning)) }
+                if !held, let turning { onKeep(Int(near: turning)) }
             }
         )
         .onChange(of: value) { if !isHeld { turning = nil } }

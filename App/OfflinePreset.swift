@@ -13,9 +13,9 @@ struct OfflinePreset {
     var all: Object
     /// What the positions of two places differ by: 2 in a backup, 1 in the examples.
     var apart = 2
-    /// What a new block can get. Those of the pedal are lower, and those of cabs higher, so nobody takes it for an old one.
+    /// What a new block can get. Those of the pedal are lower, and those of cabs begin at 256, so nobody takes it for an old one.
     /// A preset has far fewer blocks than these.
-    private static let newIds = 100...999
+    private static let newIds = 100...255
     /// Ids that a new block must not get. The Pi would take it for the block that had it before, and was only moved.
     var reserved: Set<Int> = []
 
@@ -35,8 +35,10 @@ struct OfflinePreset {
 
     private static func id(_ block: Object) -> Int { block["id"] as? Int ?? -1 }
     private static func owner(_ block: Object) -> Int? { block["part_of"] as? Int }
-    private static func lane(_ block: Object) -> Int { block["lane"] as? Int ?? 0 }
-    private static func position(_ block: Object) -> Int { block["position"] as? Int ?? 0 }
+    private static func lane(_ block: Object) -> Int { place(block["lane"]) }
+    private static func position(_ block: Object) -> Int { place(block["position"]) }
+    /// A path has a few places. With a number far beyond them, moving a block would take forever, or end the app.
+    private static func place(_ number: Any?) -> Int { (number as? Int).flatMap { (-1000...1000).contains($0) ? $0 : nil } ?? 0 }
     private static func isPart(_ block: Object, of id: Int) -> Bool { Self.id(block) == id || owner(block) == id }
 
     var ids: Set<Int> { Set(blocks.map(Self.id)) }
@@ -84,7 +86,7 @@ struct OfflinePreset {
     /// Where the two paths part and meet again, if there is anything on the second.
     var fork: (split: Int, join: Int)? {
         guard blocks.contains(where: { Self.lane($0) > 0 }), let fork = all["fork"] as? Object,
-              let split = fork["split"] as? Int, let join = fork["join"] as? Int
+              let split = fork["split"] as? Int, let join = fork["join"] as? Int, 0 <= split, split <= join, join <= Self.columns * apart
         else { return nil }
         return (split, join)
     }
@@ -113,8 +115,8 @@ struct OfflinePreset {
                 // A column has room for one block, on either path.
                 !whole.contains { Self.position($0) == at && Self.lane($0) != lane }
             }
-            return Self.middles(places) { at in !whole.contains { Self.position($0) == at && Self.lane($0) == lane } }.map { position in
-                let id = Self.newIds.first { !ids.contains($0) && !ids.contains($0 + Self.itsCab) }!
+            return Self.middles(places) { at in !whole.contains { Self.position($0) == at && Self.lane($0) == lane } }.compactMap { position -> Playing.Spot? in
+                guard let id = Self.newIds.first(where: { !ids.contains($0) && !ids.contains($0 + Self.itsCab) }) else { return nil }
                 ids.insert(id)
                 return Playing.Spot(id: id, lane: lane, position: position)
             }

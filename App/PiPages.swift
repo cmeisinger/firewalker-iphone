@@ -668,8 +668,8 @@ struct Resources: Decodable, Equatable {
     var facts: [(what: String, value: String)] {
         let flow = { (now: Double, all: Double) in "\(Self.bytes(now)) a second, \(Self.bytes(all)) in all" }
         let all: [(String, String?)] = [
-            ("Each core", cores.map(Self.percent).joined(separator: ", ")), ("Speed", clock.map { "\(Int($0.now)) MHz" }),
-            ("Speed limit", clock.map { "\(Int($0.limit)) of \(Int($0.highest)) MHz" }), ("Power", lacksPower.map { $0 ? "Too little" : "Enough" }),
+            ("Each core", cores.map(Self.percent).joined(separator: ", ")), ("Speed", clock.map { "\(Int(near: $0.now)) MHz" }),
+            ("Speed limit", clock.map { "\(Int(near: $0.limit)) of \(Int(near: $0.highest)) MHz" }), ("Power", lacksPower.map { $0 ? "Too little" : "Enough" }),
             ("Memory in use", Self.megabytes(memory.used)), ("Memory to spare", Self.megabytes(memory.spare)), ("Memory free", Self.megabytes(memory.free)),
             ("Swap", memory.swap > 0 ? "\(Self.megabytes(memory.swapUsed)) of \(Self.megabytes(memory.swap))" : nil),
             ("Disk in use", room.map { Self.bytes($0.used) }), ("Disk free", room.map { Self.bytes($0.free) }),
@@ -726,7 +726,7 @@ struct UsagePage: View {
                 isLost = now == nil
                 if let now { (usage, shown) = (now, wanted) }
                 if let now, now.samples == nil { return } // it never will
-                try? await Task.sleep(for: .seconds(now == nil ? 3 : max(3, 61 - ((now?.now?.first ?? nil) ?? 0))))
+                try? await Task.sleep(for: .seconds(now == nil ? 3 : min(max(3, 61 - ((now?.now?.first ?? nil) ?? 0)), 61)))
             }
         }
         .task(id: showsAll) {

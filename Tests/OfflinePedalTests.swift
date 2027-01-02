@@ -65,7 +65,7 @@ final class OfflinePedalTests: XCTestCase {
         XCTAssertFalse(ids.isEmpty)
         XCTAssertEqual(Set(ids).count, ids.count)
         XCTAssertEqual(ids.min(), 103, "100 was there before, 101 is there, and the cab of 102 was there")
-        XCTAssert(ids.allSatisfy { (100...999).contains($0) })
+        XCTAssert(ids.allSatisfy { (100...255).contains($0) })
     }
 
     /// After an edit was sent and before there is a newer backup, the next one begins with what was sent, with the same ids.

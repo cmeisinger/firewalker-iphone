@@ -272,7 +272,8 @@ struct SendingBook {
     }
 
     private static func label(_ slot: Int) -> String {
-        String(format: "%02d", slot / 4 + 1) + ["A", "B", "C", "D"][slot % 4]
+        guard slot >= 0 else { return "another slot" }
+        return String(format: "%02d", slot / 4 + 1) + ["A", "B", "C", "D"][slot % 4]
     }
 
     /// The Pi writes `01A`, and some pedals show `000`.

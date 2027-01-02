@@ -52,6 +52,48 @@ final class SafetyTests: XCTestCase {
         while !isSo(), Date() < end { try await Task.sleep(for: .milliseconds(50)) }
     }
 
+    /// An idea has no backup. If the question said that it can come back from S3, the copy has to be there at the yes too.
+    @MainActor
+    func testAnIdeaStaysIfItsCopyIsGone() async throws {
+        let idea = Idea(id: "a", made: 0, preset: "", name: "Riff", seconds: 1)
+        let whole = IdeaCopies.There(isThere: true, isWhole: true)
+        for (answer, isDeleted) in [
+            (Server.says(#"{"is_there":true,"is_whole":true}"#), true), (Server.says(#"{"is_there":false,"is_whole":false}"#), false),
+            (Server.says(#"{"is_there":true,"is_whole":false}"#), false), (Server.says(#"{"problem":"S3 is away."}"#, "502 Bad Gateway"), false),
+        ] {
+            let server = try await Server { _ in answer }
+            defer { server.stop() }
+            let copies = IdeaCopies(link: PiLink(address: try address(server)))
+            var deleted: [String] = []
+            await copies.deleteHere(.init(idea: idea, there: whole, canLook: true)) { deleted.append($0.id) }
+            XCTAssertEqual(deleted, isDeleted ? ["a"] : [])
+            XCTAssertEqual(server.requests.filter { $0.hasPrefix("GET /remote/ideas/a ") }.count, 1)
+            if !isDeleted { XCTAssert(copies.link.message.contains("nothing was deleted"), copies.link.message) }
+            // Somebody who read that it cannot be undone is not kept waiting.
+            await copies.deleteHere(.init(idea: idea, there: .init(isThere: false, isWhole: false), canLook: true)) { deleted.append($0.id) }
+            XCTAssertEqual(deleted.count, isDeleted ? 2 : 1)
+            XCTAssertEqual(server.requests.count, 1)
+        }
+    }
+
+    /// The other way round: the question said that it stays on the Pi.
+    @MainActor
+    func testACopyStaysIfTheIdeaIsGone() async throws {
+        let copy = CopiedIdea(id: "a", about: nil, hasSound: true, bytes: 1)
+        let (stays, last) = (IdeaCopies.Dropping(idea: copy, staysOnPi: true), IdeaCopies.Dropping(idea: copy, staysOnPi: false))
+        XCTAssertNil(stays.problem(isHere: true, isOnline: true))
+        XCTAssertEqual(stays.problem(isHere: false, isOnline: true)?.contains("nothing was deleted"), true)
+        XCTAssertEqual(stays.problem(isHere: true, isOnline: false)?.contains("nothing was deleted"), true)
+        XCTAssertNil(last.problem(isHere: false, isOnline: true), "the question said that it may be the last")
+        let server = try await Server { _ in Server.says("") }
+        defer { server.stop() }
+        let copies = IdeaCopies(link: PiLink(address: try address(server)))
+        await copies.deleteCopy(stays)
+        XCTAssertEqual(server.requests, [])
+        await copies.deleteCopy(last)
+        XCTAssert(server.requests.first?.hasPrefix("POST /remote/ideas/delete ") == true)
+    }
+
     /// Only the address that somebody chose opens by itself.
     @MainActor
     func testAStrangerIsNotOpenedWithoutAQuestion() async throws {

@@ -1,7 +1,30 @@
 import SwiftUI
 
+extension Int {
+    /// For numbers that come from elsewhere: `Int()` ends the app if one is too large, or none at all.
+    init(near number: Double) { self = number.isNaN ? 0 : Int(Swift.min(Swift.max(number, -1e15), 1e15)) }
+}
+
+/// Every whole number that this app reads from JSON comes through here, as Swift takes these for its own ones. Adding one to
+/// the largest number that there is would end the app, so what holds such a number is refused. The largest that Firewalker
+/// takes, as the id of a set list, is one less than this.
+extension KeyedDecodingContainer {
+    private func small(_ number: Int, _ key: Key) throws -> Int {
+        guard number.magnitude <= 9_007_199_254_740_992 else {
+            throw DecodingError.dataCorruptedError(forKey: key, in: self, debugDescription: "No Pi sends a number this large.")
+        }
+        return number
+    }
+
+    func decode(_: Int.Type, forKey key: Key) throws -> Int { try small(Int(decode(Int64.self, forKey: key)), key) }
+
+    func decodeIfPresent(_: Int.Type, forKey key: Key) throws -> Int? {
+        try decodeIfPresent(Int64.self, forKey: key).map { try small(Int($0), key) }
+    }
+}
+
 /// Seconds as minutes and seconds.
-func clock(_ seconds: Double) -> String { String(format: "%d:%02d", Int(seconds) / 60, Int(seconds) % 60) }
+func clock(_ seconds: Double) -> String { String(format: "%d:%02d", Int(near: seconds) / 60, Int(near: seconds) % 60) }
 
 /// What plays through the pedal, a track or an idea, and where it is. Tracks have more below it.
 struct PlayerCard<More: View>: View {

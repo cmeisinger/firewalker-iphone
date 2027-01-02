@@ -53,6 +53,11 @@ struct Restoring: Equatable, Identifiable {
     var text: String
     var parts = ["presets"]
     var index: Int?
+    /// What is in that slot now, and whether unsaved changes go. Both as they were when it was asked.
+    var now: String?
+    var discards = false
+    /// Whose changes those are. It is another number once another preset was loaded.
+    var epoch: Int?
     var id: String { title + text }
 
     private static let kept = "Ones added since then stay."
@@ -81,6 +86,15 @@ struct Restoring: Equatable, Identifiable {
         guard let first = parts.first else { return nil }
         return parts.count == 1 ? first
             : Restoring(title: "Restore all of it?", text: parts.map(\.text).joined(separator: " "), parts: parts.flatMap(\.parts))
+    }
+
+    /// With what is there now. Asked again at the yes, it has to be the same, as another phone may have changed something.
+    func fixed(_ state: PedalState?, _ presets: [PresetEntry]) -> Restoring {
+        var wanted = self
+        wanted.now = index.flatMap { index in presets.first { $0.index == index }?.name }
+        wanted.discards = loses(state)
+        wanted.epoch = wanted.discards ? state?.epoch : nil
+        return wanted
     }
 
     func loses(_ state: PedalState?) -> Bool {
@@ -145,10 +159,10 @@ struct BackupsPage: View {
         }
         .background(Look.ground).navigationTitle("Backups").navigationBarTitleDisplayMode(.inline)
         .task(id: [backups?.version ?? -1, link.isOnline ? 1 : 0]) { await look() }
-        .alert("Keep only \(fewer?.most ?? 0) backups?", isPresented: Binding(get: { fewer != nil }, set: { if !$0 { fewer = nil } }), presenting: fewer) { wanted in
-            Button("Cancel", role: .cancel) {}
-            Button(wanted.going > 0 ? "Delete \(wanted.going)" : "Keep \(wanted.most)", role: .destructive) { keep(wanted.most) }
-        } message: { Text($0.text) }
+        .asking(fewer.map { .init(title: "Keep only \($0.most) backups?", text: $0.text, no: "Cancel", yes: $0.going > 0 ? "Delete \($0.going)" : "Keep \($0.most)") }) { at in
+            if at == 1, let fewer { keep(fewer.most) }
+            fewer = nil
+        }
     }
 
     private var status: (words: String, isProblem: Bool) {
@@ -297,13 +311,17 @@ struct BackupPage: View {
             stored = await link.read([StoredSlot].self, at: "/backups/\(backup.id)")
             hasFailed = stored == nil
         }
-        .restoring($asked, link) { wanted in
+        .restoring($asked) { wanted in
+            // Another phone, or the pedal itself, may have changed what is there.
+            guard fixed(wanted) == wanted else { return link.say("Something has changed in the meantime, so nothing was restored. Try again.") }
             link.order("restore", [
-                "backup": backup.id, "parts": wanted.parts, "index": wanted.index as Any? ?? NSNull(), "discard": wanted.loses(link.state),
+                "backup": backup.id, "parts": wanted.parts, "index": wanted.index as Any? ?? NSNull(), "discard": wanted.discards,
             ])
             dismiss() // the page before shows how it goes
         }
     }
+
+    private func fixed(_ wanted: Restoring) -> Restoring { wanted.fixed(link.state, link.presets) }
 
     @ViewBuilder
     private func whole(_ stored: [StoredSlot]) -> some View {
@@ -314,14 +332,14 @@ struct BackupPage: View {
         }
         if !isLocked, let all = Restoring.all(parts.map(\.restoring)) {
             Loose {
-                Button(parts.count > 1 || stored.count == 1 ? "Restore all of it…" : "Restore all \(stored.count)…") { asked = all }
+                Button(parts.count > 1 || stored.count == 1 ? "Restore all of it…" : "Restore all \(stored.count)…") { asked = fixed(all) }
                     .buttonStyle(BigButton(kind: .danger)).disabled(!canRestore)
             }
         }
         if parts.contains(where: { $0.restoring.parts != ["presets"] }) {
             Section("What is in it") {
                 ForEach(parts, id: \.name) { part in
-                    row(part.name, part.names.joined(separator: ", ")) { asked = part.restoring }
+                    row(part.name, part.names.joined(separator: ", ")) { asked = fixed(part.restoring) }
                 }
             }
             .rows()
@@ -332,8 +350,8 @@ struct BackupPage: View {
                     let now = link.presets.first { $0.index == slot.index }?.name
                     let (label, name) = (link.asOnPedal(slot.label), slot.file == nil ? "Empty" : slot.name)
                     row("\(label) \(name)", now.map { $0 == slot.name ? "" : "Now: \($0)" } ?? "") {
-                        asked = Restoring(title: "Restore \(label)?", text: slot.file == nil ? "This empties \(label), which now has “\(now ?? "")”."
-                            : "This puts “\(name)” in \(label), in place of “\(now ?? "")”.", index: slot.index)
+                        asked = fixed(Restoring(title: "Restore \(label)?", text: slot.file == nil ? "This empties \(label), which now has “\(now ?? "")”."
+                            : "This puts “\(name)” in \(label), in place of “\(now ?? "")”.", index: slot.index))
                     }
                 }
             } header: { Text("Presets") } footer: {
@@ -363,14 +381,14 @@ struct BackupPage: View {
 
 extension View {
     /// Ask before something is put back.
-    func restoring(_ asked: Binding<Restoring?>, _ link: PiLink, _ onYes: @escaping (Restoring) -> Void) -> some View {
-        alert(asked.wrappedValue?.title ?? "", isPresented: Binding(get: { asked.wrappedValue != nil }, set: { if !$0 { asked.wrappedValue = nil } }),
-              presenting: asked.wrappedValue) { wanted in
-            Button("Cancel", role: .cancel) {}
-            Button("Restore", role: .destructive) { onYes(wanted) }
-        } message: { wanted in
-            Text("\(wanted.text) What is replaced is copied to your Pi first, so you can put it back from here."
-                + (wanted.loses(link.state) ? " Your unsaved changes will only be kept under Earlier versions." : ""))
+    func restoring(_ asked: Binding<Restoring?>, _ onYes: @escaping (Restoring) -> Void) -> some View {
+        asking(asked.wrappedValue.map { wanted in
+            .init(title: wanted.title, text: "\(wanted.text) What is replaced is copied to your Pi first, so you can put it back from here."
+                + (wanted.discards ? " Your unsaved changes will only be kept under Earlier versions." : ""), no: "Cancel", yes: "Restore")
+        }) { at in
+            let wanted = asked.wrappedValue
+            asked.wrappedValue = nil
+            if at == 1, let wanted { onYes(wanted) }
         }
     }
 }

@@ -153,7 +153,7 @@ final class LiveModel: ObservableObject {
     func neighbor(_ by: Int) -> PresetEntry? {
         guard let now, !link.presets.isEmpty else { return nil }
         let count = link.presets.count
-        return link.presets[((steps.to ?? now.preset) + by + count) % count]
+        return link.presets[(((steps.to ?? now.preset) % count + by) % count + count) % count]
     }
 
     // MARK: News
@@ -614,7 +614,12 @@ final class LiveModel: ObservableObject {
         return all.filter { $0.index > at } + all.filter { $0.index < at }
     }
 
-    func note(_ words: String, about preset: PresetEntry) async -> Bool {
+    /// The Pi only knows the slot. So nothing is sent if there is another preset in it by now, or another note.
+    func note(_ words: String, about preset: PresetEntry, insteadOf before: String) async -> Bool {
+        guard link.presets.first(where: { $0.index == preset.index })?.name == preset.name, link.notes[preset.index] ?? "" == before else {
+            link.say("Something has changed in this slot in the meantime, so the note was not kept. Copy it, and open the note again.")
+            return false
+        }
         switch await link.run("set_note", ["index": preset.index, "note": words]) {
         case .accepted: return true
         case let .refused(why): link.say(why)
@@ -639,7 +644,10 @@ final class LiveModel: ObservableObject {
 
     /// The pedal is written to, over what the slot has. `discard` is what somebody was told about their changes.
     func putBack(_ version: EarlierVersion, in preset: PresetEntry, discard: Bool) -> Bool {
-        guard canEdit, now?.preset == preset.index, now?.edited == discard else { return false }
+        guard canEdit, now?.preset == preset.index, self.preset == preset, now?.edited == discard else {
+            link.say("It was changed meanwhile, so nothing was put back.")
+            return false
+        }
         write("restore", ["backup": version.id, "parts": ["presets"], "index": preset.index, "discard": discard],
               done: "\(label(preset)) is as it was on \(version.when).")
         return true
