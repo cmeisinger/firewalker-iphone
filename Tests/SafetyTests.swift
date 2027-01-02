@@ -149,42 +149,51 @@ final class SafetyTests: XCTestCase {
         }
     }
 
-    /// A page in the Pi's place cannot send what it reads to somebody else.
+    /// The key goes along with each request, so the app must not be led to somebody else, also not with a file to keep.
     @MainActor
-    func testAPageOnlyReachesItsPi() async throws {
-        let other = try await Server(Server.likeFirewalker)
-        let script = """
-        const refused = [];
-        addEventListener("securitypolicyviolation", (event) => refused.push(event.effectiveDirective));
-        fetch("http://127.0.0.1:\(other.port)/secret").catch(() => {}).then(async () => {
-          const own = await fetch("/build").then((answer) => answer.text());
-          const tell = (message) => webkit.messageHandlers.firewalker.postMessage(message);
-          if (own === "unknown" && refused.includes("connect-src")) tell({ type: "awake", on: true });
-        });
-        """
+    func testAFileIsOnlyFromItsPi() async throws {
+        let other = try await Server { _ in Server.says("stolen") }
         let pi = try await Server { path in
             switch path {
-            case "/": Server.says("<!DOCTYPE html><script src=\"/app.js\"></script>", """
-                200 OK\r\nContent-Type: text/html\r\nContent-Security-Policy: default-src 'self'; connect-src 'self' ws: wss:
-                """)
-            case "/app.js": Server.says(script, "200 OK\r\nContent-Type: text/javascript")
-            case "/build": Server.says("unknown")
-            default: Server.says("[]")
+            case "/ideas/1/sound": Server.says("", "302 Found\r\nLocation: http://127.0.0.1:\(other.port)/secret")
+            case "/ideas/2/sound": Server.says("a sound")
+            default: Server.says("no", "404 Not Found")
             }
         }
         defer {
             pi.stop()
             other.stop()
         }
+        let files = PiFiles(address: try address(pi))
+        defer { files.finish() }
+        for path in ["/ideas/1/sound", "/ideas/3/sound"] {
+            do {
+                _ = try await files.file(path, name: "Riff.wav")
+                XCTFail("\(path) is no file")
+            } catch {}
+        }
+        XCTAssertEqual(other.requests, [])
+        let place = try await files.file("/ideas/2/sound", name: "Riff.wav")
+        defer { try? FileManager.default.removeItem(at: place.deletingLastPathComponent()) }
+        XCTAssertEqual(try String(contentsOf: place, encoding: .utf8), "a sound")
+        XCTAssertEqual(place.lastPathComponent, "Riff.wav")
+    }
+
+    /// The whole app with one Pi asks only that one. Without the list of gear, it goes back to where that is explained.
+    @MainActor
+    func testTheAppGoesBackWithoutTheListOfGear() async throws {
+        let pi = try await Server { $0 == "/build" ? Server.says("unknown") : Server.says("no", "404 Not Found") }
+        defer { pi.stop() }
         var edits = OfflineEdits()
         edits.folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
-        let screens = ScreensController(address: try address(pi), edits: edits)
-        screens.updateCopy = { false }
-        UIApplication.shared.isIdleTimerDisabled = false
-        screens.loadViewIfNeeded()
-        try await until { UIApplication.shared.isIdleTimerDisabled }
-        XCTAssertTrue(UIApplication.shared.isIdleTimerDisabled, "the page did not run to its end, or was not refused anything")
-        XCTAssertEqual(other.requests, [])
-        screens.finish()
+        let app = PiController(address: try address(pi), edits: edits)
+        app.updateCopy = { false }
+        var isBack = false
+        app.onNeedsFiles = { isBack = true }
+        app.loadViewIfNeeded()
+        try await until { isBack }
+        XCTAssert(isBack)
+        XCTAssertEqual(app.pages.shown, .page(.start))
+        app.finish()
     }
 }

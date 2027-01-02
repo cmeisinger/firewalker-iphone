@@ -47,16 +47,6 @@ struct PiAddress: Hashable {
         return text.hasPrefix("http://") ? String(text.dropFirst("http://".count)) : text
     }
 
-    /// The Pi's address of what a page asks for. Path and question stay exactly as they were written.
-    func of(_ asked: URL) -> URL? {
-        guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              let wanted = URLComponents(url: asked, resolvingAgainstBaseURL: false)
-        else { return nil }
-        parts.percentEncodedPath = wanted.percentEncodedPath
-        parts.percentEncodedQuery = wanted.percentEncodedQuery
-        return parts.url
-    }
-
     /// The Pi's address for a live link.
     func live(_ path: String) -> URL? {
         guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }

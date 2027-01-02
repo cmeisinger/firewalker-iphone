@@ -3,8 +3,7 @@ Copyright 2026 Chris Meisinger
 
 Licensed under the Apache License, Version 2.0. The full text is in LICENSE.
 
-Web/screens/ is copied from Firewalker, https://github.com/cmeisinger/firewalker, under the same license.
-Web/screens/from.json says from which commit.
+It works with Firewalker, https://github.com/cmeisinger/firewalker, which has the same license.
 
 Not made, endorsed or supported by Line 6 or Yamaha Guitar Group. Names of products belong to their owners.
 No Line 6 files are in this project, or in the app as it is installed. What the app shows of them comes from your own

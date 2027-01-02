@@ -4,14 +4,14 @@
 #     tools/test.sh ../firewalker           on an iPhone and an iPad, side by side
 #     tools/test.sh ../firewalker iPad      on one of them
 #
-# It needs Xcode and Rust, and builds the server from the commit that the screens are from, in a folder of its own.
+# It needs Xcode and Rust, and builds the server from the commit in tools/firewalker-commit, in a folder of its own.
 # DEVICE= takes the identifier of a certain simulator, together with iPhone or iPad. TRIES=2 gives a test that fails a
 # second try, and says which ones needed it. That is for GitHub's computers, where a simulator can fail to start an app.
 set -eu
 clone=$(cd "${1:?Say where a clone of Firewalker is.}" && pwd)
 kinds=${2:-iPhone iPad}
 cd "$(dirname "$0")/.."
-commit=$(python3 -c 'import json; print(json.load(open("Web/screens/from.json"))["commit"])')
+commit=$(cat tools/firewalker-commit)
 mkdir -p build
 work=$(pwd)/build
 if [ ! -d "$work/firewalker" ]; then git clone -q "$clone" "$work/firewalker"; fi

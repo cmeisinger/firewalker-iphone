@@ -52,12 +52,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             build/server
-          key: server-${{ runner.os }}-${{ hashFiles('Web/screens/from.json') }}
-      - name: The screens are Firewalker's own, unchanged
-        if: steps.changed.outputs.app == 'true'
-        run: |
-          python3 tools/update-screens.py build/clone "$(python3 -c 'import json; print(json.load(open("Web/screens/from.json"))["commit"])')"
-          git diff --exit-code Web/screens
+          key: server-${{ runner.os }}-${{ hashFiles('tools/firewalker-commit') }}
       - name: Tests
         if: steps.changed.outputs.app == 'true'
         run: tools/test.sh build/clone ${{ matrix.device }}
