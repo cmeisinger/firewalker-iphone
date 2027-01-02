@@ -261,12 +261,14 @@ struct NoteView: View {
     @State private var isSending = false
     @FocusState private var isWriting: Bool
     @Environment(\.dismiss) private var dismiss
-    private let first: String
+    /// The note as it was when the page was opened.
+    @State private var first: String
     private static let longest = 200
 
     init(model: LiveModel, preset: PresetEntry) {
-        (self.model, self.preset, first) = (model, preset, model.link.notes[preset.index] ?? "")
-        _words = State(initialValue: first)
+        (self.model, self.preset) = (model, preset)
+        let first = model.link.notes[preset.index] ?? ""
+        (_first, _words) = (State(initialValue: first), State(initialValue: first))
     }
 
     private var new: String { words.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -303,7 +305,7 @@ struct NoteView: View {
         if new == first { return dismiss() }
         isSending = true
         Task {
-            if await model.note(new, about: preset) { dismiss() }
+            if await model.note(new, about: preset, insteadOf: first) { dismiss() }
             isSending = false
         }
     }

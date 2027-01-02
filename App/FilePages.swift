@@ -133,9 +133,11 @@ private struct ImportPage: View {
     let live: LiveModel
     let found: FoundFile
     /// The place in the file, and the slot. Without them it is all of it.
-    private struct Wanted: Identifiable {
+    private struct Wanted: Equatable {
         var at: Int?
-        var id: Int { at ?? -1 }
+        var slot: Int?
+        var loses: Bool
+        var question: Question
     }
 
     @State private var wanted: Wanted?
@@ -148,7 +150,7 @@ private struct ImportPage: View {
         List {
             Section { Text(found.inWords) }.listRowBackground(Look.raised)
             if found.isSetlist {
-                Loose { Button("Import all \(found.presets.count)…") { wanted = Wanted(at: nil) }.buttonStyle(BigButton(kind: .danger)) }
+                Loose { Button("Import all \(found.presets.count)…") { wanted = ask(nil, slot ?? free) }.buttonStyle(BigButton(kind: .danger)) }
             }
             Section {
                 MenuRow(name: "Goes to", choices: link.presets.map { (Optional($0.index), "\(live.label($0)) \($0.unused ? "(empty)" : $0.name)") },
@@ -164,7 +166,7 @@ private struct ImportPage: View {
                             ForEach([chain.isEmpty ? "No blocks" : chain] + preset.notes, id: \.self) { Text($0).font(.subheadline).foregroundStyle(Look.muted) }
                         }
                         Spacer(minLength: 0)
-                        Button("Import") { wanted = Wanted(at: at) }.buttonStyle(.borderless).frame(minHeight: 44)
+                        Button("Import") { wanted = ask(at, slot ?? free) }.buttonStyle(.borderless).frame(minHeight: 44)
                             .accessibilityLabel("Import \(preset.name)")
                     }
                 }
@@ -172,32 +174,40 @@ private struct ImportPage: View {
             .listRowBackground(Look.raised)
         }
         .plainList().navigationTitle(found.name).disabled(!link.isPedalThere || link.work != nil)
-        .asking(wanted.map { wanted in
-            .init(title: wanted.at.map { "Import \(found.presets[$0].name)?" } ?? "Replace your presets with this setlist?",
-                  text: consequences(wanted.at), no: "Cancel", yes: "Import")
-        }) { at in
+        .asking(wanted?.question) { at in
             let asked = wanted
             wanted = nil
-            if at == 1, let asked { bring(asked.at) }
+            guard at == 1, let asked else { return }
+            // Another phone, or the pedal itself, may have changed what is there.
+            guard ask(asked.at, asked.slot) == asked else { return link.say("Something has changed in the meantime, so nothing was imported. Try again.") }
+            bring(asked)
         }
     }
 
-    private func loses(_ at: Int?) -> Bool {
-        found.loses(at, into: slot ?? free, playing: link.state?.preset ?? 0, isEdited: link.state?.edited == true)
+    /// The question, with all that it is about. The slot stays the one that was shown.
+    private func ask(_ at: Int?, _ slot: Int?) -> Wanted {
+        .init(at: at, slot: slot, loses: loses(at, slot), question: .init(
+            title: at.map { "Import \(found.presets[$0].name)?" } ?? "Replace your presets with this setlist?",
+            text: consequences(at, slot), no: "Cancel", yes: "Import"
+        ))
     }
 
-    private func consequences(_ at: Int?) -> String {
-        let target = link.presets.first { $0.index == slot ?? free }
+    private func loses(_ at: Int?, _ slot: Int?) -> Bool {
+        found.loses(at, into: slot, playing: link.state?.preset ?? 0, isEdited: link.state?.edited == true)
+    }
+
+    private func consequences(_ at: Int?, _ slot: Int?) -> String {
+        let target = link.presets.first { $0.index == slot }
         let last = link.presets.indices.contains(found.presets.count - 1) ? link.presets[found.presets.count - 1] : link.presets.last
         return (at == nil ? "Every slot from \(live.label(link.presets.first)) to \(live.label(last)) becomes as in the file. Slots that are empty there are emptied."
             : target?.unused == true ? "It goes in \(live.label(target)), which is empty." : "This replaces “\(target?.name ?? "")” in \(live.label(target)).")
             + " What is replaced is copied to your Pi first, so you can put it back from Backups."
-            + (loses(at) ? " Your unsaved changes will only be kept under Earlier versions." : "")
+            + (loses(at, slot) ? " Your unsaved changes will only be kept under Earlier versions." : "")
     }
 
-    private func bring(_ at: Int?) {
+    private func bring(_ wanted: Wanted) {
         link.order("import", [
-            "file": found.id, "preset": at as Any? ?? NSNull(), "slot": (at == nil ? nil : slot ?? free) as Any? ?? NSNull(), "discard": loses(at),
+            "file": found.id, "preset": wanted.at as Any? ?? NSNull(), "slot": (wanted.at == nil ? nil : wanted.slot) as Any? ?? NSNull(), "discard": wanted.loses,
         ])
         dismiss() // the page before shows how it goes
     }

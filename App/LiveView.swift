@@ -216,14 +216,14 @@ struct LiveView: View {
                 recording
                 Button { model.tapTempo() } label: {
                     VStack(spacing: 0) {
-                        Text("\(Int(now.tempo.rounded()))").font(.headline).monospacedDigit()
+                        Text("\(Int(near: now.tempo.rounded()))").font(.headline).monospacedDigit()
                         Text("tap").font(.caption2).foregroundStyle(Look.muted)
                     }
                     .frame(minWidth: 52, minHeight: 44)
                         .background(Look.lifted, in: .rect(cornerRadius: 12))
                 }
                 .buttonStyle(.plain).disabled(!model.canEdit)
-                .accessibilityLabel("Tempo \(Int(now.tempo.rounded())). Tap in time for another.")
+                .accessibilityLabel("Tempo \(Int(near: now.tempo.rounded())). Tap in time for another.")
                 menu(now)
             }
             .dynamicTypeSize(...DynamicTypeSize.xxLarge)

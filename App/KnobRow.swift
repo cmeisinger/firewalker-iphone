@@ -136,12 +136,12 @@ struct KnobRow: View {
                         Button { onTurn(Double(choice.at)) } label: {
                             Text(choice.words).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
                                 .frame(maxWidth: .infinity, minHeight: 44)
-                                .foregroundStyle(Int(value) == choice.at ? Look.ground : Look.text)
-                                .background(Int(value) == choice.at ? Look.text : Look.lifted, in: .rect(cornerRadius: 10))
+                                .foregroundStyle(Int(near: value) == choice.at ? Look.ground : Look.text)
+                                .background(Int(near: value) == choice.at ? Look.text : Look.lifted, in: .rect(cornerRadius: 10))
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("\(knob.name) \(choice.words)")
-                        .accessibilityAddTraits(Int(value) == choice.at ? .isSelected : [])
+                        .accessibilityAddTraits(Int(near: value) == choice.at ? .isSelected : [])
                     }
                 }
             } else {
@@ -150,7 +150,7 @@ struct KnobRow: View {
                     mover
                     Spacer(minLength: 8)
                     Menu {
-                        Picker(knob.name, selection: Binding(get: { Int(value) }, set: { onTurn(Double($0)) })) {
+                        Picker(knob.name, selection: Binding(get: { Int(near: value) }, set: { onTurn(Double($0)) })) {
                             ForEach(knob.choices, id: \.at) { Text($0.words).tag($0.at) }
                         }
                     } label: {

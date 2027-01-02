@@ -1,7 +1,12 @@
 import SwiftUI
 
+extension Int {
+    /// For numbers that come from elsewhere: `Int()` ends the app if one is too large, or none at all.
+    init(near number: Double) { self = number.isNaN ? 0 : Int(Swift.min(Swift.max(number, -1e15), 1e15)) }
+}
+
 /// Seconds as minutes and seconds.
-func clock(_ seconds: Double) -> String { String(format: "%d:%02d", Int(seconds) / 60, Int(seconds) % 60) }
+func clock(_ seconds: Double) -> String { String(format: "%d:%02d", Int(near: seconds) / 60, Int(near: seconds) % 60) }
 
 /// What plays through the pedal, a track or an idea, and where it is. Tracks have more below it.
 struct PlayerCard<More: View>: View {

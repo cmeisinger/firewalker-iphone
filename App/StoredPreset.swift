@@ -224,7 +224,7 @@ struct StoredPreset {
 }
 
 private extension StoredPreset.Param {
-    var option: String? { options.indices.contains(Int(value)) && value == value.rounded() ? options[Int(value)] : nil }
+    var option: String? { options.indices.contains(Int(near: value)) && value == value.rounded() ? options[Int(near: value)] : nil }
 
     /// What is left if nobody knows how the pedal writes it.
     var number: String {

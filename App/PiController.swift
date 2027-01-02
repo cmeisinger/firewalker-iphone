@@ -182,7 +182,10 @@ final class PiController: DarkController<PagesView>, Closing {
         link.say("Getting the file from your Pi…")
         fetching = Task { [weak self, files] in
             let file = try? await files.file(path, name: name)
-            guard let self, !self.isFinished else { return }
+            guard let self, !self.isFinished else {
+                if let file { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) } // nobody waits for it any more
+                return
+            }
             self.fetching = nil
             if let file { self.offer(file) } else { self.link.say("The file did not arrive. Try again.") }
         }

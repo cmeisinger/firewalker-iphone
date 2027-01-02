@@ -1584,3 +1584,96 @@ extension LiveTests {
         keepPicture("play")
     }
 }
+
+/// What is replaced or deleted after a question on a page of its own.
+extension LiveTests {
+    @MainActor
+    func testRestoringAPreset() async throws {
+        let address = try told("PI_WITH_PRESETS")
+        try await play("reset")
+        for _ in 0..<60 where try await ask(address, "/presets/0").0 != 200 { try await Task.sleep(for: .milliseconds(500)) }
+        try await backUp(address)
+        let before = try await slots()
+        try await play("change", ["slot": 1])
+        open(address, forgetEdits: true)
+        try tap(find(app.buttons["Play"]), until: app.buttons["More"], still: Self.onStart)
+        try openFromMore("Backups", until: app.navigationBars["Backups"])
+        let changed = try await slots()
+        XCTAssertNotEqual(changed, before)
+        let restore = app.buttons["Restore 01B Bypassed"]
+        try tap(find(app.cells.buttons.matching(NSPredicate(format: "label CONTAINS 'All presets'")).firstMatch), until: restore)
+        let cancel = app.buttons["Cancel"]
+        try tap(restore, until: cancel)
+        keepPicture("restore")
+        settled(cancel).tap()
+        XCTAssert(cancel.waitForNonExistence(timeout: 20))
+        let still = try await slots()
+        XCTAssertEqual(still, changed, "nobody said yes")
+        try tap(restore, until: cancel)
+        settled(app.buttons["Restore"]).tap()
+        for _ in 0..<60 where try await slots() != before { try await Task.sleep(for: .milliseconds(500)) }
+        let after = try await slots()
+        XCTAssertEqual(after, before)
+        _ = try find(app.navigationBars["Backups"])
+        XCTAssert(restore.waitForNonExistence(timeout: 20), "the page before shows how it went")
+    }
+
+    func testDeletingAnIdea() throws {
+        open(try told("PI"), forgetEdits: true)
+        try tap(find(app.buttons["Play"]), until: app.buttons["More"], still: Self.onStart)
+        let (record, stop) = (app.buttons["Record an idea"], app.buttons["Stop recording"])
+        try tap(app.buttons["Ideas"], until: app.navigationBars["Ideas"])
+        try tap(record, until: stop)
+        Thread.sleep(forTimeInterval: 2)
+        stop.tap()
+        _ = try find(record)
+        let all = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More for ' AND NOT label BEGINSWITH 'More for this'"))
+        _ = try find(all.firstMatch)
+        let count = all.count
+        for answer in ["Keep it", "Delete"] {
+            try tap(all.firstMatch, until: app.buttons["Delete…"])
+            try tap(app.buttons["Delete…"], until: app.buttons["Keep it"])
+            keepPicture("idea-delete")
+            settled(app.buttons[answer]).tap()
+            XCTAssert(app.buttons["Keep it"].waitForNonExistence(timeout: 20))
+            if answer == "Keep it" { XCTAssertEqual(all.count, count) }
+        }
+        XCTAssert(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More for ' AND NOT label BEGINSWITH 'More for this'")).element(boundBy: count - 1).waitForNonExistence(timeout: 20))
+    }
+
+    /// Only where the tests may put a file in the simulator's Files.
+    @MainActor
+    func testImportingAPreset() async throws {
+        guard let files = ProcessInfo.processInfo.environment["FILES"] else { throw XCTSkip("no place for a file") }
+        let address = try told("PI_WITH_PRESETS")
+        try await play("reset")
+        for _ in 0..<60 where try await ask(address, "/presets/0").0 != 200 { try await Task.sleep(for: .milliseconds(500)) }
+        var source = URLRequest(url: try XCTUnwrap(URL(string: "http://\(address)/presets/2")))
+        source.setValue("1", forHTTPHeaderField: "x-firewalker")
+        let (data, answer) = try await URLSession.shared.data(for: source)
+        XCTAssertEqual((answer as? HTTPURLResponse)?.statusCode, 200)
+        try data.write(to: URL(fileURLWithPath: files).appending(path: "firewalker-try.hlx"))
+        let before = try await slots()
+        open(address, forgetEdits: true)
+        try tap(find(app.buttons["Play"]), until: app.buttons["More"], still: Self.onStart)
+        try openFromMore("Import and export", until: app.buttons["Share this preset"])
+        try tap(find(app.buttons["Choose a file…"]), until: app.buttons["Browse"])
+        keepPicture("import-files")
+        let file = app.cells.matching(NSPredicate(format: "label CONTAINS 'firewalker-try'")).firstMatch
+        if !file.waitForExistence(timeout: 10) {
+            settled(app.buttons["Browse"].firstMatch).tap()
+            let here = app.cells.matching(NSPredicate(format: "label CONTAINS 'On My iPhone'")).firstMatch
+            if here.waitForExistence(timeout: 10) { here.tap() }
+        }
+        settled(try find(file)).tap()
+        _ = try find(app.buttons["Import More Drive"])
+        let cancel = app.buttons["Cancel"]
+        try tap(app.buttons["Import More Drive"], until: cancel)
+        keepPicture("import-question")
+        settled(app.buttons["Import"]).tap()
+        for _ in 0..<60 where try await slots() == before { try await Task.sleep(for: .milliseconds(500)) }
+        let after = try await slots()
+        XCTAssertEqual(after.indices.filter { after[$0] != before[$0] }.count, 1)
+        _ = try find(app.buttons["Share this preset"])
+    }
+}

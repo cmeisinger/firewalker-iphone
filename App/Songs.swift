@@ -156,8 +156,8 @@ final class SongsModel: ObservableObject {
     nonisolated static func inWords(_ trainer: Track.Trainer, tempo: Int, now: Double?) -> String {
         if trainer.from >= tempo { return "To get faster, the loop has to begin below the tempo above, which is \(tempo)%." }
         guard let now else { return "It goes up to \(tempo)%, the tempo above." }
-        if Int(now) >= tempo { return "Now at \(tempo)%, the tempo above." }
-        return "Now at \(Int(now))%. It goes up to \(tempo)%, the tempo above."
+        if Int(near: now) >= tempo { return "Now at \(tempo)%, the tempo above." }
+        return "Now at \(Int(near: now))%. It goes up to \(tempo)%, the tempo above."
     }
 
     // MARK: Ideas

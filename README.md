@@ -116,13 +116,14 @@ Before the Pi has made its first backup, you see example presets.
 ### Send your changes to the pedal
 
 Back at the Pi, the start page says how many presets you changed. **Review and send** shows each value before and now.
-Nothing is sent before you tap **Send** there. If a preset has changed on the pedal since, the app asks which one to keep.
-What is replaced is copied into a backup on the Pi first.
+Nothing is sent before you tap the button there, such as **Send 2 presets**. If a preset has changed on the pedal since,
+the app asks which one to keep. What is replaced is copied into a backup on the Pi first.
 
-- **It is off until you switch it on at the Pi.** [Firewalker's
+- **It is off until you switch it on at the Pi,** with `--try-offline-edits`. [Firewalker's
   manual](https://github.com/cmeisinger/firewalker/blob/main/docs/manual.md#sending-offline-changes) says how.
-- **New presets, and those with other amps or effects,** are built by the pedal in an empty slot, which can be heard. Turn
-  your amp down, and save what you are playing first.
+- **New presets, and those with blocks that you added, changed for others, moved or removed,** need a second switch there:
+  `--try-offline-blocks`. The pedal builds them in a blank slot, so it needs one. You can hear that, so turn your amp
+  down, and save what you are playing first.
 - **Leave the pedal alone** until the app says that it is done.
 
 ## Every 7 days
@@ -170,13 +171,13 @@ For anything about the pedal, the sound or the Pi, see
 |---|---|
 | Presets, snapshots and blocks, live | Used on an iPhone 16e, with a real Pi and pedal |
 | The tuner, the phone on its side, coming back after a lock | Used on the same iPhone |
-| Saving or deleting presets from the app | Works with the pretend pedal. Not yet tried from the app on a real one |
+| Saving, deleting, importing and restoring presets from the app | Works with the pretend pedal. Not yet tried from the app on a real one |
 | iPad | Tested in a simulator only, and not with the last changes before 1.5.0. Split screen has not been tried |
 | Finding a Pi with another name by itself | Not yet. Type its address once |
 | Your presets away from the Pi | Used on the same iPhone, with a copy from the real Pi |
 | Changing and building presets away from the Pi | Works. Building a preset in airplane mode was tried on a real iPhone |
 | Sending changed values to the pedal | Used on the same iPhone, with a real pedal |
-| Sending new presets, and those with other amps or effects | Firewalker has done it on a real pedal. From the app, it was tried only with the pretend pedal |
+| Sending new presets, and those with blocks that were added, changed for others, moved or removed | Firewalker has done it on a real pedal, with a test program. From the app, it was tried only with the pretend pedal |
 
 The **Work offline** button on the start page opens the same presets, those of the newest backup, while your Pi is there.
 What you change there stays on the phone until you send it. **Leave** at the top leads back.
