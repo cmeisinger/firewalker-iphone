@@ -956,7 +956,7 @@ extension LiveTests {
         try openFromMore("Import and export", until: share)
         settled(share).tap()
         try expectFile("01A Full Rig", "file-preset")
-        settled(try find(app.buttons["Share the whole setlist"])).tap()
+        settled(try find(app.buttons["Share all presets"])).tap()
         try expectFile("HX Stomp XL setlist", "file-setlist")
     }
 
@@ -1003,7 +1003,6 @@ extension LiveTests {
             ("Firmware", "Firmware", app.buttons["Check for updates"]),
             ("Wi-Fi", "Wi-Fi", words("CONTAINS 'This only works on a Raspberry Pi'")),
             ("Copies on S3", "Copies on S3", app.buttons["Copy now"]),
-            ("Updates", "Firewalker on your Pi", words("BEGINSWITH 'Your Pi has version'")),
             ("Processor and memory", "Processor and memory", app.buttons["Month"]),
             ("Look and screen", "Look and screen", app.switches["Keep the screen on"]),
             ("Lower bar", "Lower bar", words("BEGINSWITH 'Choose up to four pages'")),
@@ -1011,10 +1010,17 @@ extension LiveTests {
         ]
         for page in pages {
             try openFromMore(page.name, until: app.navigationBars[page.title])
+            if page.name == "Settings and privacy" { app.swipeUp() } // it is the last one of a long page
             _ = try find(page.shows, 30)
             keepPicture("page \(page.name)")
             leavePage(page.title)
         }
+        // The other pretend pedal comes with all of the server.
+        open(try told("PI"), forgetEdits: true)
+        try tap(find(app.buttons["Play"]), until: app.buttons["More"], still: Self.onStart)
+        try openFromMore("Updates", until: app.navigationBars["Firewalker on your Pi"])
+        _ = try find(words("BEGINSWITH 'Your Pi has version'"), 30)
+        keepPicture("page Updates")
     }
 
     /// Back to the list, where that does not stay.
@@ -1079,9 +1085,11 @@ extension LiveTests {
         try tap(first, until: app.buttons["Next song"])
         try await expect(address, "the first song does not play") { $0["preset"] as? Int == 2 }
         keepPicture("set-list-live")
+        try tap(find(app.buttons["Play"]), until: words("CONTAINS 'Song 1 of 2'"))
+        keepPicture("set-list-play")
         settled(app.buttons["Next song"]).tap()
         try await expect(address, "the second song does not play") { $0["preset"] as? Int == 0 }
-        _ = try find(words("CONTAINS '2 of 2'"))
+        _ = try find(words("CONTAINS 'Song 2 of 2'"))
         XCTAssertFalse(app.buttons["Next song"].isEnabled)
         // Nobody else should find it.
         try tap(app.buttons["More"], until: app.navigationBars[list])
@@ -1098,6 +1106,16 @@ extension LiveTests {
         Thread.sleep(forTimeInterval: 4)
         keepPicture("tuner")
         keepPictureOnItsSide("tuner")
+        // The pretend pedal has no sound, so the app is told what it would hear.
+        for (name, hertz, says) in [("flat", "81.7", "low"), ("right", "82.41", "in tune")] {
+            app.launchEnvironment["FIREWALKER_HZ"] = hertz
+            open(try told("PI"), forgetEdits: true)
+            try tap(find(app.buttons["Play"]), until: app.buttons["More"], still: Self.onStart)
+            app.buttons["Tuner"].tap()
+            _ = try find(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", says)).firstMatch)
+            keepPicture("tuner-\(name)")
+            keepPictureOnItsSide("tuner-\(name)")
+        }
     }
 }
 

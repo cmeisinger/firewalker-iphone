@@ -57,7 +57,7 @@ struct WifiPage: View {
             if let back = WayBack.now {
                 Section("How to get back") { Text(back) }.listRowBackground(Look.raised)
             }
-            StatusLine(words: words)
+            Loose { StatusLine(words: words) }
             if let wifi, let own = wifi.own {
                 let names = ["home": wifi.home ?? "Home network", "own": own]
                 Section {
@@ -298,7 +298,7 @@ struct RemotePage: View {
 
     var body: some View {
         List {
-            if let now = model.now { whole(now) } else { StatusLine(words: "Looking…") }
+            if let now = model.now { whole(now) } else { Loose { StatusLine(words: "Looking…") } }
         }
         .plainList().navigationTitle("Copies on S3")
         .toolbar { if isChanged { ToolbarItem(placement: .confirmationAction) { Button("Save") { save(model.now?.enabled == true) }.disabled(model.isSaving) } } }
@@ -325,10 +325,9 @@ struct RemotePage: View {
 
     @ViewBuilder
     private func whole(_ now: Remote) -> some View {
-        Section {
+        Loose {
             StatusLine(words: now.inWords, isProblem: now.problem != nil)
             Button("Copy now") { tell("/remote/copy") }.buttonStyle(BigButton()).disabled(!now.canCopy || !now.enabled || now.copying || now.restoring || model.isSaving)
-                .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
         }
         Section {
             Toggle("Copy to S3", isOn: Binding(get: { now.enabled }, set: { save($0) })).disabled(!now.canCopy || model.isSaving)
@@ -562,15 +561,15 @@ struct UpdatesPage: View {
         // What was found before the last installation says nothing about these files.
         let check = now?.work?.state == "done" && now?.work?.at ?? 0 > now?.check?.at ?? 0 ? nil : now?.check
         return List {
-            Section {
+            Loose {
                 StatusLine(words: [now.map { "Your Pi has version \($0.version), build \($0.build)." } ?? "", model.inWords].filter { !$0.isEmpty }.joined(separator: " "),
                            isProblem: model.notBegun != nil || now?.work?.state == "failed")
                 if let newest = now?.newest, isNews, now?.canInstall == true {
-                    Button("Install \(newest.version)…") { wanted = newest.version }.buttonStyle(BigButton(kind: .main)).listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+                    Button("Install \(newest.version)…") { wanted = newest.version }.buttonStyle(BigButton(kind: .main))
                 }
                 Button("Check for updates") { model.lookNow() }.buttonStyle(BigButton()).disabled(model.isLooking || !link.isOnline)
-                    .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
-            } footer: { Text("This app itself is updated on its own.").foregroundStyle(Look.muted) }
+                StatusLine(words: "This app itself is updated on its own.")
+            }
             if let newest = now?.newest {
                 Section(isNews ? "New in \(newest.version)" : "About \(newest.version)") {
                     if isNews { Text(PiUpdate.plain(newest.notes)) }
@@ -694,9 +693,8 @@ struct UsagePage: View {
 
     var body: some View {
         List {
-            Section {
+            Loose {
                 Picker("How far back", selection: $span) { ForEach(Usage.Span.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented)
-                    .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
                 StatusLine(words: words, isProblem: isLost)
             }
             if let usage, usage.samples?.isEmpty == false {

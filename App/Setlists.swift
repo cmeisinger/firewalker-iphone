@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 /// Songs in the order somebody plays them, each with its preset. The Pi keeps them.
@@ -30,10 +31,13 @@ final class SetModel: ObservableObject {
     }
     /// The song whose preset the pedal was asked for, until it plays.
     private var next: Now?
+    private var following: AnyCancellable?
 
     init(live: LiveModel) {
         self.live = live
         now = UserDefaults.standard.data(forKey: Self.place).flatMap { try? JSONDecoder().decode(Now.self, from: $0) }
+        // Somebody else can change the list that is on.
+        following = live.link.$setlists.dropFirst().sink { [weak self] _ in MainActor.assumeIsolated { self?.objectWillChange.send() } }
     }
 
     func name(of song: Setlist.Song) -> String {

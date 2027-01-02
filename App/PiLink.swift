@@ -177,7 +177,7 @@ class PiLink: ObservableObject {
     private var tries = 0
     private var again: Task<Void, Never>?
     private var watch: Task<Void, Never>?
-    private var hush: Task<Void, Never>?
+    private var hushing: Task<Void, Never>?
     private var isFinished = false
 
     init(address: PiAddress) {
@@ -208,7 +208,7 @@ class PiLink: ObservableObject {
         forgetRequests()
         again?.cancel()
         watch?.cancel()
-        hush?.cancel()
+        hushing?.cancel()
         links.finish()
         session.invalidateAndCancel()
         patient.invalidateAndCancel()
@@ -283,11 +283,17 @@ class PiLink: ObservableObject {
     /// Show what went wrong, for a few seconds.
     func say(_ words: String) {
         message = words
-        hush?.cancel()
-        hush = Task { [weak self] in
+        hushing?.cancel()
+        hushing = Task { [weak self] in
             try? await Task.sleep(for: .seconds(5))
             if !Task.isCancelled { self?.message = "" }
         }
+    }
+
+    /// What was said is over.
+    func hush() {
+        hushing?.cancel()
+        message = ""
     }
 
     /// Show the Pi its passcode. It gives a key for it, which the app keeps in place of the passcode.

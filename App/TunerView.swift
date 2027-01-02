@@ -12,7 +12,6 @@ struct TunerView: View {
     @StateObject private var model: TunerModel
     @AppStorage("tunerLook") private var look = Style.needle
     @Environment(\.verticalSizeClass) private var height
-    @Environment(\.scenePhase) private var phase
     @Environment(\.dynamicTypeSize) private var textSize
 
     init(pedal: PiLink) { _model = StateObject(wrappedValue: TunerModel(pedal: pedal)) }
@@ -51,7 +50,10 @@ struct TunerView: View {
         }
         .page()
         .sensoryFeedback(.success, trigger: isRight) { !$0 && $1 }
-        .onChange(of: phase, initial: true) { if phase == .active { model.start() } else if phase == .background { model.stop() } }
+        // The app starts without SwiftUI, which therefore never says that it is active.
+        .onAppear { if UIApplication.shared.applicationState != .background { model.start() } }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in model.start() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in model.stop() }
         .onDisappear { model.stop() }
     }
 
@@ -67,7 +69,7 @@ struct TunerView: View {
                 case .pedal: boxes
                 }
             }
-            .frame(maxWidth: 800).frame(height: isLow ? 48 : min(max(space.height * 0.12, 64), 120))
+            .frame(maxWidth: 640).frame(height: isLow ? 48 : min(max(space.height * 0.12, 64), 120))
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(model.pitch.map { "\($0.name) \($0.octave), \(model.words)" } ?? model.words)
@@ -77,8 +79,10 @@ struct TunerView: View {
 
     private func note(_ size: CGFloat) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 0) {
-            Text(model.pitch.map { String($0.name.prefix(1)) } ?? "–").font(.system(size: size, weight: .bold))
+            // A dash as large as a note would look like a picture that did not load.
+            if model.pitch == nil { Image(systemName: "tuningfork").font(.system(size: 64)) }
             if let pitch = model.pitch {
+                Text(String(pitch.name.prefix(1))).font(.system(size: size, weight: .bold))
                 VStack(alignment: .leading, spacing: 0) {
                     Text(pitch.name.count > 1 ? "♭" : " ").font(.system(size: size * 0.45, weight: .semibold))
                     Text("\(pitch.octave)").font(.system(size: size * 0.22, weight: .semibold)).foregroundStyle(Look.muted)

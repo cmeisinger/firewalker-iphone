@@ -24,14 +24,13 @@ struct IdeasView: View {
         WithPlayer(hasPlayer: now != nil) { if let now { PlayerCard(model: model, idea: now) } } list: {
             List {
                 if copies.canLook {
-                    Picker("Where", selection: $isOnS3) { Text("On your Pi").tag(false); Text("On S3").tag(true) }.pickerStyle(.segmented)
-                        .listRowBackground(Color.clear).listRowInsets(EdgeInsets()).listRowSeparator(.hidden)
+                    Loose { Picker("Where", selection: $isOnS3) { Text("On your Pi").tag(false); Text("On S3").tag(true) }.pickerStyle(.segmented) }
                 }
                 if isOnS3, copies.canLook { CopiesList(copies: copies) } else { mine }
             }
             .plainList()
         }
-        .background(Look.ground).navigationTitle("Ideas").navigationBarTitleDisplayMode(.inline)
+        .background(Look.ground).navigationTitle("Ideas")
         .task { await copies.follow() }
         .alert("Name this idea", isPresented: Binding(get: { naming != nil }, set: { if !$0 { naming = nil } }), presenting: naming) { idea in
             TextField(idea.inFull, text: $name)
@@ -59,7 +58,7 @@ struct IdeasView: View {
 
     @ViewBuilder
     private var mine: some View {
-        Section { top.listRowBackground(Color.clear).listRowInsets(EdgeInsets()).listRowSeparator(.hidden) }
+        Loose { top }
         ForEach(SongsModel.days(link.ideas), id: \.day) { day, ideas in
             Section(day.formatted(date: .complete, time: .omitted)) { ForEach(ideas) { row($0) } }
         }
@@ -91,6 +90,7 @@ struct IdeasView: View {
     private var words: String {
         if !mayPlay { return "Your Pi only looks at the pedal now, so it does not play ideas. You can still record and share them." }
         if !link.ideas.isEmpty { return IdeaCopies.inWords(link.ideas.map(\.id), copies.known) }
+        if link.recorder == nil { return "Nothing is recorded yet, and your Pi cannot record now." }
         return "Nothing is recorded yet. Tap Record and play. Your Pi keeps what you hear, and also the guitar only, without any amp or effects."
     }
 
