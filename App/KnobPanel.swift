@@ -9,6 +9,10 @@ struct KnobPanel: View {
     let onTools: () -> Void
     @State private var showsCab = false
     @State private var fine: Int?
+    @State private var isChanging = false
+    @State private var isKeeping = false
+    @State private var name = ""
+    @AppStorage("keepsKnobs") private var keepsKnobs = true
     @AppStorage("showsSeldomKnobs") private var showsSeldom = false
     @Environment(\.dynamicTypeSize) private var textSize
 
@@ -21,6 +25,7 @@ struct KnobPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             header
+            stepper
             if cab != nil {
                 Picker("Part", selection: $showsCab) { Text("Amp").tag(false); Text("Cab").tag(true) }.pickerStyle(.segmented)
             }
@@ -38,18 +43,92 @@ struct KnobPanel: View {
                 }
                 if showsSeldom { knobs(hidden) }
             }
-            Button { onTools() } label: {
-                HStack {
-                    Text("Change, move, footswitches…")
-                    Spacer()
-                    Image(systemName: "chevron.right").foregroundStyle(Look.muted)
-                }
-                .frame(minHeight: 44).contentShape(.rect)
-            }
-            .disabled(!model.canEdit)
+            if !model.isReadOnly { more.disabled(!model.canEdit || model.isBuilding) }
         }
+        .sheet(isPresented: $isChanging) { GearList(model: model, purpose: .change(block)) }
+        .alert("Keep this block?", isPresented: $isKeeping) {
+            TextField("Name", text: $name).autocorrectionDisabled()
+            Button("Cancel", role: .cancel) {}
+            Button("Keep") {
+                let name = name.trimmingCharacters(in: .whitespaces)
+                if !name.isEmpty { model.keep(block, as: String(name.prefix(40))) }
+            }
+        } message: { Text("You can then put it in any preset, with its knobs as they are now.") }
         .onChange(of: block.id) { (showsCab, fine) = (false, nil) }
         .onChange(of: showsCab) { fine = nil }
+    }
+
+    /// What else can be done with the block. On an iPad it is one line.
+    @ViewBuilder
+    private var more: some View {
+        let canChange = !model.others(like: block).isEmpty
+        let canMove = model.now?.targets(for: block.id, asLine6: model.asLine6).isEmpty == false
+        if columns > 1, !textSize.isAccessibilitySize {
+            HStack(spacing: 8) {
+                if canChange { Button("Change") { isChanging = true } }
+                Button("Footswitches") { onTools() }
+                if canChange { Button("Keep") { askToKeep() } }
+                if canMove { Button("Move") { model.moving = block.id } }
+                Button("Remove") { model.remove(block) }.buttonStyle(BigButton(kind: .danger))
+            }
+            .buttonStyle(BigButton())
+        } else {
+            VStack(spacing: 0) {
+                if canChange { way("Change to another") { isChanging = true } }
+                way("Footswitches and pedals") { onTools() }
+                if canChange { way("Keep for other presets…") { askToKeep() } }
+            }
+            HStack(spacing: 8) {
+                if canMove {
+                    Button("Move") {
+                        model.moving = block.id
+                        model.open = nil
+                    }
+                }
+                Button("Remove") { model.remove(block) }.buttonStyle(BigButton(kind: .danger))
+            }
+            .buttonStyle(BigButton())
+        }
+    }
+
+    private func askToKeep() {
+        name = block.title(asLine6: model.asLine6)
+        isKeeping = true
+    }
+
+    private func way(_ words: String, _ onTap: @escaping () -> Void) -> some View {
+        Button(action: onTap) {
+            HStack {
+                Text(words)
+                Spacer()
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Look.muted)
+            }
+            .frame(minHeight: 48).contentShape(.rect)
+        }
+        .foregroundStyle(Look.text)
+        .overlay(alignment: .top) { Look.line.frame(height: 1) }
+    }
+
+    /// To hear one amp after another without opening the list.
+    @ViewBuilder
+    private var stepper: some View {
+        let amps = model.amps(like: block)
+        if amps.count > 1, model.canEdit, let at = amps.firstIndex(where: { $0.name == block.name }) {
+            HStack(spacing: 8) {
+                arrow(-1, "chevron.left", "Previous amp")
+                Button { isChanging = true } label: {
+                    Text(model.isBuilding ? "Changing…" : "Choose an amp…  \(at + 1)/\(amps.count)").monospacedDigit()
+                }
+                .buttonStyle(BigButton())
+                arrow(1, "chevron.right", "Next amp")
+            }
+            .disabled(model.isBuilding)
+        }
+    }
+
+    private func arrow(_ by: Int, _ icon: String, _ words: String) -> some View {
+        Button { model.stepAmp(block, by, keep: keepsKnobs) } label: { Image(systemName: icon) }.buttonStyle(BigButton()).frame(width: 64)
+            .accessibilityLabel("\(words): \(model.amp(after: block, by)?.title(asLine6: model.asLine6) ?? "")")
     }
 
     private var header: some View {

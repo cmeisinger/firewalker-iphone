@@ -105,11 +105,6 @@ struct Playing: Decodable, Equatable {
         return try? reader.decode(Playing.self, from: data)
     }
 
-    /// In the order the sound meets them, without the cabs that share an amp's block.
-    var wholeBlocks: [Block] {
-        blocks.filter { $0.partOf == nil }.sorted { ($0.lane, $0.position) < ($1.lane, $1.position) }
-    }
-
     func cab(of block: Block) -> Block? { blocks.first { $0.partOf == block.id } }
 
     /// What moves this knob, or switches the block if there is none.

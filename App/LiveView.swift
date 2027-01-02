@@ -15,11 +15,21 @@ struct LiveView: View {
     /// Whether the knobs are in a sheet now.
     @State private var hasSheet = true
     @State private var detent = PresentationDetent.medium
+    @State private var page: Page?
+    /// Until it is gone from the screen, the knobs have to wait.
+    @State private var hasPage = false
     /// The last one, which still shows while the sheet slides away.
     @State private var inSheet: Playing.Block?
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.verticalSizeClass) private var height
     @Environment(\.accessibilityReduceMotion) private var isCalm
+
+    private enum Page: Identifiable {
+        case add(Playing.Place?)
+        case paths(Paths, epoch: Int)
+
+        var id: String { if case .add = self { "add" } else { "paths" } }
+    }
 
     /// A name that somebody types.
     private enum Typed: Equatable {
@@ -53,6 +63,7 @@ struct LiveView: View {
             .notice(
                 link.message.isEmpty ? model.news : link.message, above: buttonsBelow(isWide: isWide), isWarning: !link.message.isEmpty
             )
+            .overlay(alignment: .bottom) { if !model.removed.isEmpty { removed.padding(.bottom, buttonsBelow(isWide: isWide)) } }
             .onChange(of: isWide || isLow, initial: true) { hasSheet = !$1 }
             .onChange(of: openBlock, initial: true) { old, new in
                 if old == nil || new == nil { detent = textSize.isAccessibilitySize ? .large : .medium }
@@ -75,6 +86,13 @@ struct LiveView: View {
         }
         .page()
         .sheet(item: Binding(get: { model.asked }, set: { if $0 == nil { model.stay() } })) { SaveSheet(model: model, asked: $0) }
+        .sheet(item: $page, onDismiss: { hasPage = false }) { page in
+            switch page {
+            case let .add(place): GearList(model: model, purpose: .add(place))
+            case let .paths(paths, epoch): PathsView(model: model, paths: paths, epoch: epoch)
+            }
+        }
+        .task(id: link.isOnline) { await model.loadGear() }
         .alert(typed == .preset ? "Rename the preset" : "Rename the snapshot", isPresented: Binding(
             get: { typed != nil }, set: { if !$0 { typed = nil } }
         )) {
@@ -84,9 +102,19 @@ struct LiveView: View {
         } message: {
             Text(typed == .preset ? "Only the name changes. Your other edits still have to be saved." : "Up to 10 letters.")
         }
-        .onChange(of: isEditing) { if !isEditing { model.open = nil } }
+        .onChange(of: isEditing) { if !isEditing { (model.open, model.moving) = (nil, nil) } }
         .sensoryFeedback(.selection, trigger: model.now?.snapshot)
         .sensoryFeedback(.success, trigger: model.news) { $0 != $1 && !$1.isEmpty }
+    }
+
+    private var removed: some View {
+        HStack(spacing: 16) {
+            Text(model.removed)
+            Button("Undo") { model.undoRemoving() }.fontWeight(.semibold).frame(minWidth: 44, minHeight: 44).disabled(model.now?.canUndo != true)
+        }
+        .padding(.horizontal, 16).background(Look.lifted, in: .rect(cornerRadius: 12))
+        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Look.line) }
+        .padding(16)
     }
 
     /// How high the buttons at the bottom are, which a message must not cover.
@@ -113,10 +141,12 @@ struct LiveView: View {
         onGo(.tools)
     }
 
+    private func show(_ page: Page) { (hasPage, self.page) = (true, page) }
+
     /// On an iPad the knobs are on the page, and on an iPhone on its side they are beside the blocks.
     private func showsSheet(isWide: Bool) -> Binding<Bool> {
         // The sheet also goes when the phone is turned on its side, and then the knobs show there.
-        Binding(get: { isEditing && !isWide && !isLow && openBlock != nil }, set: { if !$0, hasSheet { model.open = nil } })
+        Binding(get: { isEditing && !isWide && !isLow && !hasPage && openBlock != nil }, set: { if !$0, hasSheet { model.open = nil } })
     }
 
     private var openBlock: Playing.Block? { model.now?.wholeBlocks.first { $0.id == model.open } }
@@ -218,7 +248,10 @@ struct LiveView: View {
                     }
                     Section("Copy \(snapshotName(now.snapshot, now)) over") { copies(now) }
                 }
-                Button("Add and change blocks, notes, tries…", systemImage: "wrench.and.screwdriver", action: tools)
+                if !now.wholeBlocks.isEmpty {
+                    Button("Two paths…", systemImage: "arrow.triangle.branch") { show(.paths(Paths(now), epoch: now.epoch)) }
+                }
+                Button("Notes, tries, earlier versions…", systemImage: "wrench.and.screwdriver", action: tools)
             }
             Button("Start page", systemImage: "house") { onGo(.start) }
         } label: {
@@ -359,6 +392,7 @@ struct LiveView: View {
             } else if isWide {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 24) {
+                        moving(now)
                         cards(now)
                         if let block = openBlock ?? now.wholeBlocks.first {
                             KnobPanel(model: model, block: block, columns: size.width >= 900 ? 3 : 2, onTools: tools).card()
@@ -387,19 +421,87 @@ struct LiveView: View {
     private func blocks(_ now: Playing) -> some View {
         LazyVStack(alignment: .leading, spacing: 8) {
             let all = now.wholeBlocks
-            ForEach(all) { block in
-                if now.fork != nil, all.first(where: { $0.lane == block.lane }) == block {
-                    Text("Path \(block.lane + 1)").font(.footnote.weight(.semibold)).foregroundStyle(Look.muted).padding(.top, 4)
-                        .accessibilityAddTraits(.isHeader)
+            let targets = targets(now)
+            moving(now)
+            if now.usedFork != nil {
+                let parts = now.parts
+                rows(parts.before, targets)
+                VStack(alignment: .leading, spacing: 8) {
+                    path("Path 1", parts.first, targets)
+                    path("Path 2", parts.second, targets)
+                    heres(targets.filter { $0.before == nil && $0.lane > 0 })
                 }
-                row(block)
-            }
+                rows(parts.after, targets)
+            } else { rows(all, targets) }
+            heres(targets.filter { $0.before == nil && $0.lane == 0 })
             if all.isEmpty { Text("This preset has no blocks yet.").foregroundStyle(Look.muted).padding(.vertical, 16) }
-            if model.canEdit, !now.spots.isEmpty {
-                Button("Add a block…", systemImage: "plus", action: tools).frame(minHeight: 52)
+            if model.moving != nil {} else if model.canEdit, !now.spots.isEmpty {
+                Button("Add a block…", systemImage: "plus") { show(.add(nil)) }.frame(minHeight: 52).disabled(model.gear.isEmpty)
             } else if !all.isEmpty, model.canEdit {
-                Text("All places are in use. Remove a block to add another.").font(.subheadline).foregroundStyle(Look.muted)
+                Text("All 8 places are in use. Remove a block to add another.").font(.subheadline).foregroundStyle(Look.muted)
             }
+        }
+    }
+
+    // MARK: Moving, and the two paths
+
+    private func targets(_ now: Playing) -> [Playing.Target] {
+        model.moving.map { now.targets(for: $0, asLine6: model.asLine6) } ?? []
+    }
+
+    @ViewBuilder
+    private func moving(_ now: Playing) -> some View {
+        if let block = now.wholeBlocks.first(where: { $0.id == model.moving }) {
+            HStack {
+                Text("Tap where \(block.title(asLine6: model.asLine6)) should go")
+                Spacer()
+                Button("Cancel") { model.moving = nil }.frame(minHeight: 44)
+            }
+            .padding(.horizontal, 16).padding(.vertical, 4).background(Look.raised, in: .rect(cornerRadius: 12))
+            .overlay(alignment: .leading) { Look.accent.frame(width: 3).padding(.vertical, 12) }
+        }
+    }
+
+    private func here(_ target: Playing.Target) -> some View {
+        Button { model.move(to: target) } label: {
+            Text("Here").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44, maxHeight: .infinity)
+                .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Look.accent, style: .init(lineWidth: 2, dash: [6])) }
+                .contentShape(.rect)
+        }
+        .accessibilityLabel("Move here: \(target.words)")
+    }
+
+    private func heres(_ targets: [Playing.Target]) -> some View { ForEach(targets, id: \.self) { here($0) } }
+
+    private func rows(_ blocks: [Playing.Block], _ targets: [Playing.Target]) -> some View {
+        ForEach(blocks) { block in
+            heres(targets.filter { $0.before == block.id })
+            row(block)
+        }
+    }
+
+    private func path(_ name: String, _ blocks: [Playing.Block], _ targets: [Playing.Target]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(name).font(.footnote.weight(.semibold)).foregroundStyle(Look.muted).accessibilityAddTraits(.isHeader)
+            rows(blocks, targets)
+            if blocks.isEmpty { Text("Nothing, the sound goes on as it is").font(.subheadline).foregroundStyle(Look.muted).frame(minHeight: 44) }
+        }
+        .padding(.leading, 12).overlay(alignment: .leading) { Look.line.frame(width: 3) }
+    }
+
+    /// What a long press on a block offers. The same is in its knobs, for whoever does not find this.
+    @ViewBuilder
+    private func ways(_ block: Playing.Block) -> some View {
+        if model.canEdit, let now = model.now {
+            let places = now.places(asLine6: model.asLine6)
+            if let at = places.firstIndex(where: { $0.before == block.id }) {
+                Button("Add before…", systemImage: "plus") { show(.add(places[at])) }
+                if places.indices.contains(at + 1) { Button("Add after…", systemImage: "plus") { show(.add(places[at + 1])) } }
+            }
+            if !now.targets(for: block.id, asLine6: model.asLine6).isEmpty {
+                Button("Move…", systemImage: "arrow.up.arrow.down") { (model.moving, model.open) = (block.id, nil) }
+            }
+            Button("Remove", systemImage: "trash", role: .destructive) { model.remove(block) }
         }
     }
 
@@ -422,6 +524,7 @@ struct LiveView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("\(block.title(asLine6: model.asLine6)), \(block.enabled ? "on" : "off")").accessibilityHint("Shows its knobs")
+            .contextMenu { ways(block) }
             BlockSwitch(model: model, block: block)
         }
         .padding(.horizontal, 12).frame(minHeight: 72).background(Look.raised, in: .rect(cornerRadius: 16))
@@ -431,8 +534,10 @@ struct LiveView: View {
     private func cards(_ now: Playing) -> some View {
         let all = now.wholeBlocks
         let chosen = openBlock?.id ?? all.first?.id
+        let targets = targets(now)
         return LazyVGrid(columns: [GridItem(.adaptive(minimum: textSize.isAccessibilitySize ? 240 : 148, maximum: textSize.isAccessibilitySize ? 400 : 200), spacing: 12)], alignment: .leading, spacing: 12) {
             ForEach(all) { block in
+                heres(targets.filter { $0.before == block.id })
                 VStack(spacing: 8) {
                     Button { model.open = block.id } label: {
                         VStack(spacing: 6) {
@@ -444,17 +549,19 @@ struct LiveView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(block.title(asLine6: model.asLine6)), \(block.enabled ? "on" : "off")")
+                    .contextMenu { ways(block) }
                     .accessibilityHint("Shows its knobs").accessibilityAddTraits(chosen == block.id ? .isSelected : [])
                     BlockSwitch(model: model, block: block)
                 }
                 .padding(12).background(Look.raised, in: .rect(cornerRadius: 16))
                 .overlay { if chosen == block.id { RoundedRectangle(cornerRadius: 16).strokeBorder(Look.accent, lineWidth: 2) } }
                 .overlay(alignment: .topLeading) {
-                    if now.fork != nil { Text("\(block.lane + 1)").font(.caption.bold()).padding(8).foregroundStyle(Look.muted) }
+                    if now.usedFork != nil { Text("\(block.lane + 1)").font(.caption.bold()).padding(8).foregroundStyle(Look.muted) }
                 }
             }
-            if model.canEdit, !now.spots.isEmpty {
-                Button(action: tools) {
+            heres(targets.filter { $0.before == nil })
+            if model.canEdit, model.moving == nil, !now.spots.isEmpty {
+                Button { show(.add(nil)) } label: {
                     Label("Add a block…", systemImage: "plus").frame(maxWidth: .infinity, minHeight: 196)
                         .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(Look.line, style: .init(lineWidth: 2, dash: [6])) }
                         .contentShape(.rect)

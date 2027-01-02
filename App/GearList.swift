@@ -1,0 +1,326 @@
+import SwiftUI
+
+/// Choosing an amp or effect, for a free place or instead of a block. The designer's layout is in `docs/design.md`.
+struct GearList: View {
+    enum Purpose: Equatable {
+        /// `nil` begins with the end.
+        case add(Playing.Place?)
+        case change(Playing.Block)
+    }
+
+    @ObservedObject var model: LiveModel
+    let purpose: Purpose
+
+    @State private var find = ""
+    /// The only category that shows, or `kept`.
+    @State private var category: String?
+    /// Guitar or bass, as the pedal divides the amps.
+    @State private var shelf: String?
+    @State private var place: Playing.Place?
+    /// The one that was tapped, and what the Pi said against it.
+    @State private var tapped: String?
+    @State private var problem = ""
+    @State private var toForget: KeptBlock?
+    /// What somebody prefers where there are several ways, such as `Stereo`.
+    @AppStorage("gearWays") private var preferred = "With cab,Stereo"
+    @AppStorage("keepsKnobs") private var keepsKnobs = true
+    @Environment(\.dismiss) private var dismiss
+
+    private static let kept = "Kept"
+    private var block: Playing.Block? { if case let .change(block) = purpose { block } else { nil } }
+    private var offered: [Gear] { block.map(model.others) ?? model.gear.filter { !$0.choices.isEmpty } }
+    private var places: [Playing.Place] { model.now?.places(asLine6: model.asLine6) ?? [] }
+    private var ways: [String] { preferred.components(separatedBy: ",") }
+
+    var body: some View {
+        let onShelf = shelf.map { shelf in offered.filter { $0.subtypes.contains(shelf) } } ?? offered
+        let groups = category == Self.kept ? [] : GearBook.groups(onShelf, category: category, find: find, asLine6: model.asLine6)
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text(block.map { "Change \($0.title(asLine6: model.asLine6))" } ?? "Add a block").font(.title2.bold()).lineLimit(2)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    Button("Cancel") { dismiss() }.frame(minHeight: 44)
+                }
+                HStack {
+                    Image(systemName: "magnifyingglass").foregroundStyle(Look.muted)
+                    TextField("Find by name", text: $find, prompt: Text("Find by name").foregroundStyle(Look.muted)).autocorrectionDisabled()
+                    if !find.isEmpty {
+                        Button { find = "" } label: { Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44) }
+                            .foregroundStyle(Look.muted).accessibilityLabel("Clear")
+                    }
+                }
+                .field()
+            }
+            .padding(.horizontal, 16).padding(.top, 16)
+            chips
+            list(groups)
+            choices(groups.flatMap(\.gear))
+        }
+        .frame(maxWidth: 640)
+        .page()
+        .presentationBackground(Look.ground)
+        .interactiveDismissDisabled(tapped != nil)
+        .onAppear {
+            if let block { shelf = model.gear(of: block)?.subtypes.first { _ in shelves.count > 1 } }
+            if let block, block.isAmp { prefer(model.now?.cab(of: block) == nil ? "Amp only" : "With cab", over: ["With cab", "Amp only"]) }
+            if case let .add(wanted) = purpose { place = wanted ?? places.last }
+        }
+        // Somebody else may have changed the blocks meanwhile, and then this is about other ones.
+        .onChange(of: model.now?.epoch) { if tapped == nil { dismiss() } }
+        .alert("Delete \(toForget?.name ?? "")?", isPresented: Binding(get: { toForget != nil }, set: { if !$0 { toForget = nil } })) {
+            Button("Keep it", role: .cancel) {}
+            Button("Delete", role: .destructive) { if let toForget { model.forget(toForget) } }
+        } message: { Text("It goes from this list only. Presets that have it stay as they are.") }
+    }
+
+    // MARK: Which ones
+
+    private var shelves: [String] {
+        guard block?.isAmp == true else { return [] }
+        return offered.flatMap(\.subtypes).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+    }
+
+    private var fittingKept: [KeptBlock] {
+        guard category == nil || category == Self.kept else { return [] }
+        return model.link.keptBlocks.filter { kept in
+            (block == nil || kept.category == block?.category)
+                && GearBook.has("\(kept.name) \(kept.gear) \(gear(of: kept)?.basedOn ?? "")", find)
+        }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    private func gear(of kept: KeptBlock) -> Gear? { model.gear.first { $0.name == kept.gear && $0.kind == kept.category } }
+
+    @ViewBuilder
+    private var chips: some View {
+        let hasKept = model.link.keptBlocks.contains { block == nil || $0.category == block?.category }
+        let all = block == nil ? GearBook.groups(offered, asLine6: false).map { ($0.category, Look.color(of: $0.gear[0].kind)) } : []
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                if block == nil || hasKept || shelves.count > 1 {
+                    if hasKept { chip(Self.kept, Look.accent, isOn: category == Self.kept) { category = category == Self.kept ? nil : Self.kept } }
+                }
+                ForEach(all, id: \.0) { name, color in
+                    chip(name, color, isOn: category == name) { category = category == name ? nil : name }
+                }
+                if shelves.count > 1 {
+                    ForEach(shelves, id: \.self) { name in
+                        chip(name, Look.color(of: "amp"), isOn: shelf == name && category == nil) { (shelf, category) = (name, nil) }
+                    }
+                }
+            }
+            .padding(.horizontal, 16).padding(.vertical, 12)
+        }
+        .scrollIndicators(.hidden)
+    }
+
+    private func chip(_ name: String, _ color: Color, isOn: Bool, _ onTap: @escaping () -> Void) -> some View {
+        Button(action: onTap) {
+            Text(name).font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(minHeight: 40)
+                .foregroundStyle(isOn ? Look.ground : color).background(isOn ? color : Look.raised, in: .capsule)
+                .overlay { Capsule().strokeBorder(color.opacity(isOn ? 0 : 0.5)) }
+                .padding(.vertical, 2).contentShape(.rect)
+        }
+        .buttonStyle(.plain).accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+
+    private func list(_ groups: [GearBook.Group]) -> some View {
+        ScrollViewReader { list in
+            List {
+                if !fittingKept.isEmpty {
+                    Section { ForEach(fittingKept, id: \.name) { row($0) } } header: { header("Kept blocks") }
+                }
+                ForEach(groups) { group in
+                    Section { ForEach(group.gear) { row($0) } } header: { header("\(group.category) (\(group.gear.count))") }
+                }
+                if groups.isEmpty, fittingKept.isEmpty {
+                    Text(model.gear.isEmpty ? "Getting the list from your Pi…" : "Nothing matches.").foregroundStyle(Look.muted)
+                        .listRowBackground(Look.ground)
+                }
+            }
+            .listStyle(.plain).scrollContentBackground(.hidden).scrollDismissesKeyboard(.immediately)
+            .onAppear {
+                guard let block, let now = model.gear(of: block) else { return }
+                // The list has to be there first.
+                Task { list.scrollTo(now.id, anchor: .center) }
+            }
+        }
+    }
+
+    private func header(_ words: String) -> some View {
+        Text(words).font(.subheadline.weight(.semibold)).foregroundStyle(Look.muted).textCase(nil)
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8).padding(.horizontal, 16)
+            .background(Look.ground).listRowInsets(EdgeInsets())
+    }
+
+    private func row(_ gear: Gear) -> some View {
+        let isNow = block?.name == gear.name
+        // The same one again would only lose its settings, unless there is another version of it.
+        return line(gear.id, gear.title(asLine6: model.asLine6), model.asLine6 || gear.basedOn == nil ? "" : "Helix: \(gear.name)",
+                    gear, isNow: isNow, canChoose: !isNow || gear.choices.count > 1) {
+            if let choice = gear.choice(ways) { choose(gear.id, choice, gear, nil) }
+        }
+    }
+
+    private func row(_ kept: KeptBlock) -> some View {
+        let gear = gear(of: kept)
+        // An amp comes back with its cab or without, as it was.
+        let choice = gear?.isAmp == true ? gear?.choices.first { ($0.cab != nil) == (kept.cab != nil) } ?? gear?.choices.first : gear?.choice(ways)
+        return line("kept \(kept.name)", kept.name, gear?.title(asLine6: model.asLine6) ?? "\(kept.gear) is not on this pedal", gear,
+                    isNow: false, canChoose: choice != nil) {
+            if let gear, let choice { choose("kept \(kept.name)", choice, gear, kept) }
+        }
+        .swipeActions { Button("Delete", role: .destructive) { toForget = kept } }
+        .contextMenu { Button("Delete", systemImage: "trash", role: .destructive) { toForget = kept } }
+    }
+
+    private func line(_ id: String, _ name: String, _ below: String, _ gear: Gear?, isNow: Bool, canChoose: Bool,
+                      _ onTap: @escaping () -> Void) -> some View {
+        Button(action: onTap) {
+            HStack(spacing: 12) {
+                PiPicture(link: model.link, name: gear?.picture ?? gear?.drawing, category: gear?.kind ?? "").frame(width: 56, height: 40)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name).font(.body.weight(.semibold)).multilineTextAlignment(.leading)
+                    if !below.isEmpty { Text(below).font(.footnote).foregroundStyle(Look.muted) }
+                    if isNow { Text("In use now").font(.footnote.weight(.semibold)).foregroundStyle(Look.accent) }
+                    if let only = gear?.choices.first, gear?.choices.count == 1, ["Mono", "Stereo"].contains(only.label) {
+                        Text("\(only.label) only").font(.footnote).foregroundStyle(Look.muted)
+                    }
+                    if tapped == id, !problem.isEmpty { Text(problem).font(.subheadline).foregroundStyle(Look.danger) }
+                }
+                Spacer(minLength: 0)
+                if tapped == id, problem.isEmpty { ProgressView() }
+            }
+            .frame(minHeight: 72).contentShape(.rect)
+        }
+        .buttonStyle(.plain).disabled(!canChoose || tapped != nil && problem.isEmpty || !model.canEdit)
+        .id(id)
+        .listRowBackground(Look.ground).listRowSeparatorTint(Look.line)
+        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+    }
+
+    private func choose(_ id: String, _ choice: Gear.Choice, _ gear: Gear, _ kept: KeptBlock?) {
+        (tapped, problem) = (id, "")
+        Task {
+            let problem = if let block {
+                await model.change(block, to: gear, choice, keep: block.isAmp && keepsKnobs, kept: kept)
+            } else if let place { await model.add(choice, at: place, kept: kept) } else { "There is no free place any more." as String? }
+            if let problem { self.problem = problem } else { dismiss() }
+        }
+    }
+
+    // MARK: How it goes in
+
+    private func prefer(_ way: String, over all: [String]) {
+        preferred = (ways.filter { !all.contains($0) } + [way]).joined(separator: ",")
+    }
+
+    @ViewBuilder
+    private func choices(_ shown: [Gear]) -> some View {
+        let all = GearBook.ways(shown)
+        VStack(spacing: 8) {
+            if block == nil, places.count > 1 {
+                HStack {
+                    Text("Place")
+                    Spacer()
+                    Picker("Place", selection: $place) { ForEach(places, id: \.self) { Text($0.words).tag(Optional($0)) } }
+                }
+                .frame(minHeight: 44)
+            }
+            ForEach(all, id: \.self) { ways in
+                Picker(ways.joined(separator: " or "), selection: Binding(
+                    get: { ways.first { self.ways.contains($0) } ?? ways[0] }, set: { prefer($0, over: ways) }
+                )) { ForEach(ways, id: \.self) { Text($0).tag($0) } }
+                    .pickerStyle(.segmented)
+            }
+            if block?.isAmp == true { Toggle("Keep my knob settings", isOn: $keepsKnobs).frame(minHeight: 44) }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 8)
+        .background(Look.raised, ignoresSafeAreaEdges: .bottom)
+    }
+}
+
+/// Dividing a preset over two paths. Nothing is sent before Done.
+struct PathsView: View {
+    @ObservedObject var model: LiveModel
+    @State var paths: Paths
+    /// What the blocks were numbered for.
+    let epoch: Int
+    @Environment(\.dismiss) private var dismiss
+
+    private func name(_ block: Playing.Block) -> String { block.title(asLine6: model.asLine6) }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Button("Cancel") { dismiss() }
+                Spacer()
+                Text("Two paths").font(.headline).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button("Done") {
+                    model.divide(paths)
+                    dismiss()
+                }
+                .fontWeight(.semibold).disabled(!model.canEdit)
+            }
+            .frame(minHeight: 44).padding(16)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(paths.blocks) { block in
+                        HStack {
+                            Text(name(block)).font(.headline)
+                            Spacer()
+                            HStack(spacing: 4) {
+                                choice(block, 1)
+                                choice(block, 2)
+                            }
+                        }
+                        .padding(.horizontal, 16).frame(minHeight: 56).background(Look.raised, in: .rect(cornerRadius: 12))
+                    }
+                    if !paths.second.isEmpty {
+                        VStack(spacing: 0) {
+                            end("Splits", paths.split, from: 0) { paths.setSplit($0) }
+                            end("Joins", paths.join, from: paths.count(to: paths.split)) { paths.setJoin($0) }
+                        }
+                        .padding(.vertical, 8)
+                    }
+                    Text(inWords).foregroundStyle(Look.muted).padding(.vertical, 8)
+                }
+                .padding(.horizontal, 16).padding(.bottom, 16)
+            }
+        }
+        .frame(maxWidth: 640)
+        .page()
+        .presentationBackground(Look.ground)
+        .onChange(of: model.now?.epoch) { if $1 != epoch { dismiss() } }
+    }
+
+    private func choice(_ block: Playing.Block, _ path: Int) -> some View {
+        let isOn = paths.second.contains(block.id) == (path == 2)
+        return Button { if !isOn { paths.change(block.id) } } label: {
+            Text("\(path)").font(.headline).dynamicTypeSize(...DynamicTypeSize.xxLarge).frame(width: 52, height: 44)
+                .foregroundStyle(isOn ? Look.ground : Look.text).background(isOn ? Look.text : Look.lifted, in: .rect(cornerRadius: 10))
+        }
+        .buttonStyle(.plain).accessibilityLabel("\(name(block)) on path \(path)").accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+
+    private func end(_ words: String, _ now: Int?, from: Int, _ set: @escaping (Int?) -> Void) -> some View {
+        HStack {
+            Text(words)
+            Spacer()
+            Picker(words, selection: Binding(get: { now }, set: set)) {
+                if from == 0 { Text("At the start").tag(Int?.none) }
+                ForEach(paths.first.dropFirst(max(from - 1, 0))) { Text("After \(name($0))").tag(Optional($0.id)) }
+            }
+        }
+        .frame(minHeight: 44)
+    }
+
+    private var inWords: String {
+        if paths.second.isEmpty { return "Everything is on one path." }
+        let beside = paths.beside.map(name).joined(separator: ", ")
+        let others = paths.blocks.filter { paths.second.contains($0.id) }.map(name).joined(separator: ", ")
+        return "Side by side: \(beside.isEmpty ? "Nothing, so the sound goes on as it is" : beside), and on path 2: \(others)."
+    }
+}

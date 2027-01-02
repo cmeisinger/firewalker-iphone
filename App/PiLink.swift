@@ -97,6 +97,8 @@ final class PiLink: ObservableObject {
     @Published private(set) var presets: [PresetEntry] = []
     /// `nil` if the Pi cannot record.
     @Published private(set) var recorder: Recorder?
+    /// What somebody kept with its knobs.
+    @Published private(set) var keptBlocks: [KeptBlock] = []
     /// The slots with a star.
     @Published private(set) var favorites: Set<Int> = []
     @Published private(set) var isOnline = false
@@ -304,6 +306,9 @@ final class PiLink: ObservableObject {
         case "favorites":
             struct All: Decodable { var presets: Set<Int> }
             if let all = try? reader.decode(All.self, from: data).presets, all != favorites { favorites = all }
+        case "kept_blocks":
+            struct All: Decodable { var blocks: [KeptBlock] }
+            if let all = try? reader.decode(All.self, from: data).blocks, all != keptBlocks { keptBlocks = all }
         case "recorder":
             reader.keyDecodingStrategy = .convertFromSnakeCase
             if let now = try? reader.decode(Recorder.self, from: data), now != recorder { recorder = now }

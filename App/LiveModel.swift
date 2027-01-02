@@ -75,6 +75,18 @@ final class LiveModel: ObservableObject {
     /// What went well, for a few seconds.
     @Published private(set) var news = ""
     var asLine6 = false
+    /// Everything that the pedal can have in a block. Empty until the Pi has said it.
+    @Published private(set) var gear: [Gear] = []
+    /// The block that somebody wants somewhere else.
+    @Published var moving: Int?
+    /// What was removed, for a few seconds, as that is undone easily.
+    @Published private(set) var removed = ""
+    /// A block is on its way, so nothing else can be.
+    @Published private(set) var isBuilding = false
+    /// The block that somebody just put in, once the pedal has it.
+    private var awaited: ((Playing) -> Int?)?
+    /// The amp that the pedal had no room for, so that the next tap goes past it.
+    private var passed: (block: Int, name: String)?
 
     private var pace = KnobPace()
     private var pacing: Task<Void, Never>?
@@ -122,8 +134,10 @@ final class LiveModel: ObservableObject {
             pace.forget()
             (turned, held) = ([:], [])
             isStepping = false
+            moving = nil
             follow(before, playing)
         }
+        if let id = awaited?(playing) { (open, awaited) = (id, nil) }
         if let asked, asked.epoch != playing.epoch || !playing.edited { self.asked = nil }
         if let next = steps.hear(playing, at: .now) { load(next) }
         if let next = loadsAfterSaving, !playing.edited || next.epoch != playing.epoch {
@@ -257,6 +271,145 @@ final class LiveModel: ObservableObject {
             }
             self?.pacing = nil
         }
+    }
+
+    // MARK: Other blocks
+
+    /// Ask for the list until the Pi has it.
+    func loadGear() async {
+        while gear.isEmpty, link.isOnline, !Task.isCancelled {
+            if let (data, response) = await link.ask("/models"), response.statusCode == 200, let all = Gear.read(data) { gear = all }
+            if gear.isEmpty { try? await Task.sleep(for: Self.longestStep) }
+        }
+    }
+
+    func gear(of block: Playing.Block) -> Gear? { gear.first { $0.name == block.name && $0.kind == block.category } }
+
+    /// What a block can be changed to: everything of its kind.
+    func others(like block: Playing.Block) -> [Gear] { gear.filter { $0.kind == block.category && !$0.choices.isEmpty } }
+
+    /// Send a change of the blocks, and wait for it. What the Pi refuses comes back in its own words.
+    private func build(_ type: String, _ values: [String: Any], _ find: @escaping (Playing) -> Int?) async -> String? {
+        guard let now, canEdit, !isBuilding else { return "That did not work right now. Try again." }
+        isBuilding = true
+        defer { isBuilding = false }
+        awaited = find
+        switch await link.run(type, values.merging(["epoch": now.epoch]) { $1 }) {
+        case .accepted:
+            Task {
+                try? await Task.sleep(for: Self.longestStep)
+                awaited = nil
+            }
+            return nil
+        case let .refused(words):
+            awaited = nil
+            return words
+        case .unknown:
+            awaited = nil
+            return "The connection was lost. Look whether it is there."
+        }
+    }
+
+    private func values(_ choice: Gear.Choice, _ kept: KeptBlock?) -> [String: Any] {
+        ["model": choice.model, "cab": choice.cab as Any? ?? NSNull(), "knobs": kept?.knobs.map(\.json) ?? [],
+         "paired": kept?.cab as Any? ?? NSNull()]
+    }
+
+    /// Put one in a free place. Says what went wrong.
+    func add(_ choice: Gear.Choice, at place: Playing.Place, kept: KeptBlock? = nil) async -> String? {
+        let before = now?.wholeBlocks ?? []
+        let values = values(choice, kept).merging(["spot": place.spot, "before": place.before as Any? ?? NSNull()]) { $1 }
+        return await build("add_block", values) { [weak self] now in
+            let (id, isThere) = Self.added(at: place, to: before, in: now)
+            if id != nil, !isThere { self?.link.say("It could only be added at the end. Use Move to try again.") }
+            return id
+        }
+    }
+
+    /// The new block, and whether it is where it was wanted. The pedal numbers blocks by their place.
+    nonisolated static func added(at place: Playing.Place, to before: [Playing.Block], in now: Playing) -> (id: Int?, isThere: Bool) {
+        let all = now.wholeBlocks
+        guard all.count > before.count else { return (nil, false) }
+        guard let next = place.before else { return (all.first { $0.id == place.spot }?.id, true) }
+        if let at = before.firstIndex(where: { $0.id == next }), all.indices.contains(at),
+           (all[..<at] + all[(at + 1)...]).map(\.name) == before.map(\.name) { return (all[at].id, true) }
+        return (all.last?.id, false)
+    }
+
+    /// Put another one in the place of a block. With `isStep`, one undo takes back all that were tried in a row.
+    func change(_ block: Playing.Block, to gear: Gear, _ choice: Gear.Choice, keep: Bool, isStep: Bool = false,
+                kept: KeptBlock? = nil) async -> String? {
+        let values = values(choice, kept).merging(["block": block.id, "keep": keep && kept == nil, "step": isStep]) { $1 }
+        return await build("change_block", values) { now in now.blocks.first { $0.id == block.id && $0.name == gear.name }?.id }
+    }
+
+    /// The amps to hear one after another: those for the same instrument, in the order of the list.
+    func amps(like block: Playing.Block) -> [Gear] {
+        guard block.isAmp, let kind = gear(of: block)?.subtypes.first else { return [] }
+        return GearBook.groups(others(like: block).filter { $0.subtypes.contains(kind) }, asLine6: asLine6).flatMap(\.gear)
+    }
+
+    /// The amp that many steps on. One that the pedal had no room for is passed over.
+    func amp(after block: Playing.Block, _ by: Int) -> Gear? {
+        let all = amps(like: block)
+        let from = passed?.block == block.id ? passed?.name : block.name
+        guard all.count > 1, let at = all.firstIndex(where: { $0.name == from }) else { return nil }
+        let next = all[(at + by + all.count) % all.count]
+        return next.name == block.name ? all[(at + 2 * by + 2 * all.count) % all.count] : next
+    }
+
+    func stepAmp(_ block: Playing.Block, _ by: Int, keep: Bool) {
+        guard !isBuilding, let to = amp(after: block, by) else { return }
+        let hasCab = now?.cab(of: block) != nil
+        guard let choice = to.choices.first(where: { ($0.cab != nil) == hasCab }) ?? to.choices.first else { return }
+        Task {
+            let problem = await change(block, to: to, choice, keep: keep, isStep: true)
+            passed = problem == nil ? nil : (block.id, to.name)
+            if let problem { link.say("\(to.title(asLine6: asLine6)) was not put in. \(problem)") }
+        }
+    }
+
+    func move(to target: Playing.Target) {
+        guard let moving else { return }
+        self.moving = nil
+        edit("move_block", ["block": moving, "to": target.to])
+    }
+
+    /// Without a question, as undo brings all of it back.
+    func remove(_ block: Playing.Block) {
+        guard canEdit else { return }
+        let name = block.title(asLine6: asLine6)
+        open = nil
+        Task {
+            guard await run("remove_block", ["block": block.id]) else { return }
+            removed = "\(name) removed"
+            try? await Task.sleep(for: .seconds(6))
+            if removed == "\(name) removed" { removed = "" }
+        }
+    }
+
+    func undoRemoving() {
+        removed = ""
+        undo()
+    }
+
+    func divide(_ paths: Paths) { edit("set_paths", ["paths": paths.json]) }
+
+    func keep(_ block: Playing.Block, as name: String) {
+        // As it is now, as somebody may have turned a knob while the question was open.
+        guard isThere, let block = now?.blocks.first(where: { $0.id == block.id }) else { return }
+        let kept = KeptBlock(name: name, block: block, cab: now?.cab(of: block))
+        Task {
+            switch await link.run("keep_block", ["block": kept.json]) {
+            case .accepted: say("\(name) is kept. You will find it when you add or change a block.")
+            case let .refused(words): link.say(words)
+            case .unknown: break
+            }
+        }
+    }
+
+    func forget(_ kept: KeptBlock) {
+        Task { if case let .refused(words) = await link.run("forget_block", ["name": kept.name]) { link.say(words) } }
     }
 
     // MARK: Going back, and saving

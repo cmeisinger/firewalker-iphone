@@ -890,6 +890,92 @@ extension LiveTests {
         (drive(state)["params"] as? [[String: Any]])?.first { $0["name"] as? String == "Gain" }?["value"] as? Double ?? -1
     }
 
+    private func names(_ state: [String: Any]) -> [String] {
+        let blocks = (state["blocks"] as? [[String: Any]])?.filter { $0["part_of"] as? Int == nil } ?? []
+        let place = { (block: [String: Any]) in (block["lane"] as? Int ?? 0) * 100 + (block["position"] as? Int ?? 0) }
+        return blocks.sorted { place($0) < place($1) }.map { $0["based_on"] as? String ?? $0["name"] as? String ?? "" }
+    }
+
+    /// The button of a block, in the list or among the cards.
+    private func block(_ name: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "\(name), on", "\(name), off")).firstMatch
+    }
+
+    @MainActor
+    func testOtherBlocks() async throws {
+        let address = try told("PI_WITH_PRESETS")
+        try await play("reset")
+        for _ in 0..<60 where try await ask(address, "/presets/0").0 != 200 { try await Task.sleep(for: .milliseconds(500)) }
+        open(address, forgetEdits: true)
+        try tap(find(app.buttons["Play"]), until: app.buttons["More for this preset"], still: Self.onStart)
+        try tap(app.buttons["Edit"], until: block("Klon Centaur"))
+        let before = try await names(state(address))
+        XCTAssertEqual(before.first, "Klon Centaur")
+        let isPhone = UIDevice.current.userInterfaceIdiom == .phone
+
+        // At the end, as nobody said where.
+        let (add, find) = (app.buttons["Add a block…"], app.textFields["Find by name"])
+        for _ in 0..<5 where !(add.exists && add.isHittable) { app.swipeUp() }
+        try tap(add, until: find)
+        keepPicture("gear")
+        keepPictureOnItsSide("gear")
+        settled(find).tap()
+        find.typeText("ts808")
+        let screamer = app.buttons.matching(NSPredicate(format: "label CONTAINS 'TS808'")).firstMatch
+        _ = try self.find(screamer)
+        keepPicture("gear-found")
+        settled(screamer).tap()
+        try await expect(address, "it was not added") { self.names($0).count == before.count + 1 }
+        var now = try await names(state(address))
+        XCTAssertEqual(Array(now.dropLast()), before)
+        let added = try XCTUnwrap(now.last)
+        XCTAssert(added.contains("TS808"), added)
+
+        // Its knobs show. From there to the start.
+        let move = app.buttons["Move"]
+        for _ in 0..<5 where !(move.exists && move.isHittable) { app.swipeUp() }
+        keepPicture("knobs-and-more")
+        let first = app.buttons["Move here: First"]
+        try tap(move, until: app.buttons["Cancel"])
+        for _ in 0..<5 where !(first.exists && first.isHittable) { app.swipeDown() }
+        keepPicture("moving")
+        settled(first).tap()
+        try await expect(address, "it was not moved") { self.names($0) == [added] + before }
+
+        // Gone at once, and back again.
+        if block(added).exists, !isPhone || !move.exists { settled(block(added)).tap() }
+        let remove = app.buttons["Remove"]
+        for _ in 0..<5 where !(remove.exists && remove.isHittable) { app.swipeUp() }
+        settled(remove).tap()
+        try await expect(address, "it was not removed") { self.names($0) == before }
+        keepPicture("removed")
+        settled(app.buttons["Undo"].firstMatch).tap()
+        try await expect(address, "it did not come back") { self.names($0) == [added] + before }
+
+        // The next amp, without the list.
+        for _ in 0..<5 where !(block("Fender Twin Reverb").exists && block("Fender Twin Reverb").isHittable) { app.swipeDown() }
+        settled(block("Fender Twin Reverb")).tap()
+        let next = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Next amp: '")).firstMatch
+        settled(try self.find(next)).tap()
+        try await expect(address, "the amp is the same") { !self.names($0).contains("Fender Twin Reverb") }
+        keepPicture("next-amp")
+        if isPhone { app.swipeDown(velocity: .fast) }
+
+        try tap(app.buttons["More for this preset"], until: app.buttons["Two paths…"])
+        try tap(app.buttons["Two paths…"], until: app.buttons["Done"])
+        settled(app.buttons["BOSS DM-2 on path 2"]).tap()
+        _ = try self.find(words("CONTAINS 'on path 2: BOSS DM-2'"))
+        keepPicture("paths")
+        settled(app.buttons["Done"]).tap()
+        try await expect(address, "there is no second path") { state in
+            (state["blocks"] as? [[String: Any]])?.contains { $0["based_on"] as? String == "BOSS DM-2" && $0["lane"] as? Int == 1 } == true
+        }
+        now = try await names(state(address))
+        XCTAssertEqual(now.count, before.count + 1)
+        _ = try self.find(words("== 'Path 2'"))
+        keepPicture("two-paths")
+    }
+
     /// Nothing that somebody needs may be out of reach, also with the largest text that iOS has.
     func testLiveWithVeryLargeText() throws {
         let usual = app.launchArguments
