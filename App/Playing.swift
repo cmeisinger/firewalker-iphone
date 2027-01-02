@@ -109,6 +109,19 @@ struct Playing: Decodable, Equatable {
         return try? reader.decode(Playing.self, from: data)
     }
 
+    /// Whether nothing is new but where the knobs are.
+    func isSame(butForKnobs other: Playing?) -> Bool {
+        guard let other, blocks.count == other.blocks.count else { return false }
+        var mine = self
+        for at in blocks.indices where blocks[at].params.count == other.blocks[at].params.count {
+            for knob in blocks[at].params.indices {
+                let then = other.blocks[at].params[knob]
+                (mine.blocks[at].params[knob].value, mine.blocks[at].params[knob].text) = (then.value, then.text)
+            }
+        }
+        return mine == other
+    }
+
     func cab(of block: Block) -> Block? { blocks.first { $0.partOf == block.id } }
 
     /// What moves this knob, or switches the block if there is none.

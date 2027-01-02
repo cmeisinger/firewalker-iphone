@@ -57,6 +57,15 @@ struct BigButton: ButtonStyle {
     }
 }
 
+/// Only drawn again when its key is another one. Whatever the content shows or does has to be in the key.
+struct Still<Key: Equatable, Content: View>: View, Equatable {
+    let key: Key
+    @ViewBuilder let content: () -> Content
+
+    var body: some View { content() }
+    nonisolated static func == (one: Self, other: Self) -> Bool { one.key == other.key }
+}
+
 extension View {
     /// What all of the app's pages have in common.
     func page() -> some View {

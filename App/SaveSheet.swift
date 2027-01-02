@@ -3,12 +3,16 @@ import SwiftUI
 /// What is not saved, and what to do with it: before it is saved, and before another preset plays.
 struct SaveSheet: View {
     @ObservedObject var model: LiveModel
+    /// For the list of what changed.
+    @ObservedObject private var knobs: LiveModel.Knobs
     let asked: LiveModel.Asked
     @State private var isNew = false
     @State private var name = ""
     @State private var slot: Int?
     @State private var showsChanges = false
     @FocusState private var isNaming: Bool
+
+    init(model: LiveModel, asked: LiveModel.Asked) { (self.model, knobs, self.asked) = (model, model.knobs, asked) }
 
     private var target: PresetEntry? {
         guard case let .leave(to) = asked.what else { return nil }

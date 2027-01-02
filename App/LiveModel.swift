@@ -56,14 +56,19 @@ final class LiveModel: ObservableObject {
         var id: Int { if case let .leave(to) = what { to } else { -1 } }
     }
 
+    /// Tells when a knob is somewhere else.
+    final class Knobs: ObservableObject {}
+
     private static let longestLook: Duration = .milliseconds(1500)
     /// How long the pedal is waited for after undo and the like.
     private static let longestStep: Duration = .seconds(5)
 
     let link: PiLink
-    @Published private(set) var now: Playing?
+    /// It tells of everything but where the knobs are, as that is new with each step of one. Who shows that follows `knobs`.
+    private(set) var now: Playing?
+    let knobs = Knobs()
     /// Where somebody has turned knobs to, until the pedal says the same.
-    @Published private(set) var turned: [KnobKey: Double] = [:]
+    private(set) var turned: [KnobKey: Double] = [:] { didSet { knobs.objectWillChange.send() } }
     /// The block whose knobs show.
     @Published var open: Int?
     /// The one that was open before the saved version played.
@@ -155,6 +160,8 @@ final class LiveModel: ObservableObject {
 
     private func take(_ playing: Playing?) {
         let before = now
+        if playing?.isSame(butForKnobs: before) != true { objectWillChange.send() }
+        knobs.objectWillChange.send()
         now = playing
         guard let playing else { return }
         if let before, before.epoch != playing.epoch {
@@ -172,7 +179,8 @@ final class LiveModel: ObservableObject {
             after.work()
         }
         if let asked, asked.epoch != playing.epoch || !playing.edited { self.asked = nil }
-        if let next = steps.hear(playing, at: .now) { load(next) }
+        // Asking it counts as a change of it, and would draw the page anew with each step of a knob.
+        if steps.to != nil, let next = steps.hear(playing, at: .now) { load(next) }
         if let next = loadsAfterSaving, !playing.edited || next.epoch != playing.epoch {
             loadsAfterSaving = nil
             if !playing.edited, next.epoch == playing.epoch { load(next.to) }

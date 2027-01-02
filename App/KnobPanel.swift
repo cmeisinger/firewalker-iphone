@@ -3,8 +3,10 @@ import SwiftUI
 /// The knobs of a block, and those of the cab that shares it. In a sheet on an iPhone, and below the blocks on an iPad.
 struct KnobPanel: View {
     @ObservedObject var model: LiveModel
-    let block: Playing.Block
-    var columns = 1
+    @ObservedObject private var knobs: LiveModel.Knobs
+    /// As it was when the page around this was drawn. That is not drawn again with each step of a knob.
+    private let given: Playing.Block
+    private let columns: Int
     @State private var showsCab = false
     @State private var fine: Int?
     @State private var isChanging = false
@@ -14,6 +16,12 @@ struct KnobPanel: View {
     @AppStorage("keepsKnobs") private var keepsKnobs = true
     @AppStorage("showsSeldomKnobs") private var showsSeldom = false
     @Environment(\.dynamicTypeSize) private var textSize
+
+    init(model: LiveModel, block: Playing.Block, columns: Int = 1) {
+        (self.model, knobs, given, self.columns) = (model, model.knobs, block, columns)
+    }
+
+    private var block: Playing.Block { model.now?.blocks.first { $0.id == given.id && $0.name == given.name } ?? given }
 
     /// What an amp has that few people turn. The names are the same in all of them.
     private static let seldom = ["Sag", "Hum", "Ripple", "Bias", "Bias X"]
@@ -152,6 +160,16 @@ struct KnobPanel: View {
         }
     }
 
+    /// All that a row shows or does.
+    private struct RowKey: Equatable {
+        var block: Int
+        var knob: Knob
+        var value: Double
+        var color: Color
+        var movers: [Playing.Controller]
+        var (canEdit, isLocked, isFine): (Bool, Bool, Bool)
+    }
+
     private func knobs(_ knobs: [Knob]) -> some View {
         LazyVGrid(
             columns: Array(repeating: GridItem(.flexible(), spacing: 24, alignment: .top), count: textSize.isAccessibilitySize ? 1 : columns),
@@ -159,11 +177,18 @@ struct KnobPanel: View {
         ) {
             ForEach(knobs) { knob in
                 let id = shown.id
-                KnobRow(
-                    knob: knob, value: model.value(id, knob), color: Look.color(of: shown.category),
-                    movers: model.now?.movers(of: id, knob.id) ?? [], canTurn: model.canEdit && !model.isLocked(id, knob.id), isLocked: model.isLocked(id, knob.id), fine: $fine,
-                    onTurn: { model.turn(id, knob, to: $0) }, onHold: { model.hold(id, knob.id, $0) }
+                let key = RowKey(
+                    block: id, knob: knob, value: model.value(id, knob), color: Look.color(of: shown.category),
+                    movers: model.now?.movers(of: id, knob.id) ?? [], canEdit: model.canEdit, isLocked: model.isLocked(id, knob.id), isFine: fine == knob.id
                 )
+                // While one is turned, the others need not be drawn again.
+                Still(key: key) {
+                    KnobRow(
+                        knob: knob, value: key.value, color: key.color, movers: key.movers, canTurn: key.canEdit && !key.isLocked, isLocked: key.isLocked,
+                        fine: $fine, onTurn: { model.turn(id, knob, to: $0) }, onHold: { model.hold(id, knob.id, $0) }
+                    )
+                }
+                .equatable()
             }
         }
     }
