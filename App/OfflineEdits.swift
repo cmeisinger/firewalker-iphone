@@ -120,12 +120,13 @@ struct OfflineEdits {
     // MARK: Earlier versions
 
     /// The app makes one of the first kind each time it opens a Pi or the copy, and one of the second before a change goes
-    /// away. However often a page brings that about, a version stays for a month: of too many, the new ones are left out.
+    /// away. A version stays for a month. Of too many, the one goes that came soonest after the one before, so that the
+    /// newest is always kept, and something from each time.
     private enum Reason: String {
         case opened, gone
     }
 
-    /// Above the first number, old ones go. Above the second, no new one comes.
+    /// Above the first number, old ones go. Above the second, others make room.
     private static let (enough, most) = (20, 200)
     private static let mostBytes = 200 << 20
     static let month: TimeInterval = 30 * 86400
@@ -141,20 +142,30 @@ struct OfflineEdits {
         file.lastPathComponent.split(separator: "-").first.flatMap { Double($0) }.map { Date(timeIntervalSince1970: $0 / 1000) }
     }
 
-    /// With `always`, there is room for it in any case.
-    private func save(_ data: Data, as reason: Reason, always: Bool = false) throws {
+    private func save(_ data: Data, as reason: Reason) throws {
         var old = versions(reason)
         if let last = old.last, (try? Data(contentsOf: last)) == data { return }
         for file in old.dropLast(Self.enough - 1) where Self.date(of: file).map({ -$0.timeIntervalSinceNow > Self.month }) == true {
             try? FileManager.default.removeItem(at: file)
         }
         old = versions(reason)
-        let size = old.reduce(0) { $0 + ((try? $1.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0) }
-        if !always, old.count >= Self.most || size + data.count > Self.mostBytes { return }
-        try FileManager.default.createDirectory(at: earlier, withIntermediateDirectories: true)
         let time = String(format: "%015.0f", Date().timeIntervalSince1970 * 1000)
         let name = "\(time)-\(UUID().uuidString.prefix(8))-\(reason.rawValue).json"
+        try FileManager.default.createDirectory(at: earlier, withIntermediateDirectories: true)
         try data.write(to: earlier.appending(path: name), options: .atomic)
+        // Only now, so that nothing is lost if it could not be written.
+        makeRoom(versions(reason))
+    }
+
+    private func makeRoom(_ all: [URL]) {
+        var all = all.map { (file: $0, date: Self.date(of: $0) ?? .distantPast, size: (try? $0.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0) }
+        var size = all.reduce(0) { $0 + $1.size }
+        // The oldest and the newest stay.
+        while all.count > 2, all.count > Self.most || size > Self.mostBytes {
+            let at = (1..<all.count - 1).min { all[$0].date.timeIntervalSince(all[$0 - 1].date) < all[$1].date.timeIntervalSince(all[$1 - 1].date) }!
+            try? FileManager.default.removeItem(at: all[at].file)
+            size -= all.remove(at: at).size
+        }
     }
 
     /// Those with changes that are not among the edits now, the newest first.
@@ -181,7 +192,7 @@ struct OfflineEdits {
             let now = try Data(contentsOf: file)
             slots = Self.slots(in: now) ?? [:]
             if !slots.isEmpty {
-                try save(now, as: .gone, always: true)
+                try save(now, as: .gone)
                 // Two formats do not go into one file. What was there is an earlier version now.
                 let format = ((try? JSONSerialization.jsonObject(with: now)) as? [String: Any])?["format"] as? Int
                 if format != all["format"] as? Int { slots = [:] }

@@ -478,8 +478,8 @@ These rules keep that from doing harm. `Tests/SafetyTests.swift` and `Tests/Offl
   `Edits/Parked` until the app is back at theirs.
 - The app also keeps earlier versions in `Edits/Earlier`, one each time it
   opens a Pi or the copy, and one before a change that was not sent goes away. Each stays for at least 30 days. Above 200 of a
-  kind no new one comes, rather than an old one going. **Settings and
-  privacy** on the page that looks for the Pi brings them back.
+  kind, or 200 MB, the one goes that came soonest after the one before. So the newest is always kept, and many within a
+  short time cannot push out what is older. **Settings and privacy** on the page that looks for the Pi brings them back.
 - A file with changes that is damaged is put aside, and the app says so. One that cannot be read right now is left alone.
 - A Pi's key goes to its own address, and to the same name with `https`. An answer that leads elsewhere is not followed.
 - `PiFiles.swift` gets files to share only from the Pi's own address.
