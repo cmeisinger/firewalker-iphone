@@ -53,12 +53,22 @@ own. Screenshots and a recording are in the run's artifacts for 7 days. Open the
 ### What to do next
 
 1. Part 5 of the [plan for sync](#the-plan-for-sync), which is Firewalker's: new presets, and added or changed blocks. The
-   owner had sending switched on before that. The app's first release waits for it.
+   owner had sending switched on before that. The app's first release waits for it, and for all
+   the other screens: on January 1, 2027, the owner wanted everything in one big release. Before that, the app, the server,
+   the web page and the tests of both projects are to be made faster and leaner. Measure first, change what the numbers show,
+   and compare afterwards. Firewalker's session does its side.
 2. Try the app on a real iPad.
 3. See on the real iPhone whether it locks itself while it sends for long, and what the list says
    when it is opened again. On a simulator, leaving the app while it sends did no harm.
 4. The [native screens](#native-screens-for-the-app-store), part by part.
-5. Run `./install.sh` again before the 7 days are over. Installing again earlier did not move the date: Xcode used the
+5. Let people choose what is in the lower bar, as the owner wants it here and on the web page: up to four of Live, Presets,
+   Tracks, Tuner, Ideas, Set lists, Gear and Settings, in that order, on a page "Lower bar" in Settings. The flame and More
+   always stay. The app keeps the choice itself, and hides the web page's own row, `#open-shortcuts`.
+   The page always says: "Choose up to four pages to open with one tap. With four on, switch one off to choose another. All
+   pages stay under More." Below the list: "This is for this phone only." With four on, the other rows are gray, and a tap on
+   one says: "Four are on. Switch one off first." Gear still counts as chosen while it is not there. If somebody then adds a
+   page and there would be more than four, Gear goes.
+6. Run `./install.sh` again before the 7 days are over. Installing again earlier did not move the date: Xcode used the
    provisioning profile that it had. When it makes a new one is not known yet, so look at the date after installing.
 
 ## Decisions
@@ -517,7 +527,7 @@ move over in this order, and the app works after each step. What has not moved y
 | Start page and passcode | Built. `PiLink.swift` is the connection, with the page's rules for a silent Pi and for trying again |
 | Preset list | Built, with the Pi there. `PresetBook.swift` has the rules and the questions, without a connection, so that unit tests can check them. Playing a preset goes through `LiveModel`, which asks about unsaved changes first |
 | Sending list, and the question on connecting | Built. `SendingBook.swift` has the rules, `StoredPreset.swift` compares two presets, and `Sender.swift` talks to the Pi |
-| Live page | Built, with the bar for Live, Presets, Tuner and More: `LiveView.swift`, with the rules in `LiveModel.swift`. Adding, changing and moving blocks, paths, footswitches, notes, tries and earlier versions still open the web page's Live page, above that bar. It has the most rules. A knob may send one value every 40 ms at most, for all knobs together, and always the last one. Never try on a real pedal how much it takes |
+| Live page | Built, with the bar for the start page, Live, Presets, Tuner, Ideas and More: `LiveView.swift`, with the rules in `LiveModel.swift`. So are adding, changing, keeping, moving and removing blocks, and the two paths: `GearList.swift`, with the rules in `Gear.swift`. Footswitches, pedals and MIDI are in `AssignView.swift`, and tries, earlier versions and copies in `Versions.swift`. Nothing opens the web page's Live page any more. It has the most rules. A knob may send one value every 40 ms at most, for all knobs together, and always the last one. Never try on a real pedal how much it takes |
 | Offline editing, the offline preset list and all others | Last. Then the web page goes |
 
 - Until then there are two connections to the Pi, the page's and the app's. An error only comes to the one that sent the
@@ -535,6 +545,9 @@ move over in this order, and the app works after each step. What has not moved y
   on the real pedal, which needs the owner's yes.
   Each `only_check` reads several slots from the pedal, and was not timed on a real one. So ask only for presets with other
   blocks, one at a time, and stop once the list is closed or Send is tapped.
+  If it answers `wait`, that holds for all presets that need building: say it once above the list, and stop checking.
+  The server also refuses changed assignments and footswitches, knobs out of range, and names and tempos that it cannot keep.
+  Firewalker's security review looks at the app once this is in, and before a release: tell that session the commit.
 - Firewalker's session has built a version number at `/api`, and a `request` number in each command that comes back with
   `accepted` or `error`. It was not merged on January 1, 2027. An older server refuses a command with that number, so ask
   `/api` first, and leave it out after a 404. The app does not use either yet.

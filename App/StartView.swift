@@ -58,8 +58,6 @@ final class PagesModel: ObservableObject {
     /// The list of presets, while that page is open.
     @Published var presets: PresetsState?
     @Published var inside: InsideState?
-    /// Somebody wants what only the page's own Live page can do.
-    @Published var showsTools = false
     /// Live or the list of presets stays while the connection is gone, though the page goes back to its start page.
     @Published var staysAt: Bar.Place?
     let address: String
@@ -102,9 +100,10 @@ final class PagesModel: ObservableObject {
         if let inside, !inside.isOffline, link != nil {
             if inside.isMenuOpen { return .page(.more) }
             switch inside.page {
-            case "sound": return showsTools ? .page(.live) : .live
+            case "sound": return .live
             case "presets": return .presets
             case "tuner": return .page(.tuner)
+            case "ideas": return .page(.ideas)
             default: return .page(.more)
             }
         }
@@ -114,7 +113,7 @@ final class PagesModel: ObservableObject {
     }
 
     func go(_ place: Bar.Place) {
-        showsTools = false
+        if place == .start { return toStart() }
         // Without the page behind them, both are still there.
         if staysAt != nil, inside == nil, place == .live || place == .presets { return staysAt = place }
         onOpen(place == .live ? "sound" : place == .more ? "menu" : place.rawValue)
@@ -122,7 +121,6 @@ final class PagesModel: ObservableObject {
 
     func toStart() {
         staysAt = nil
-        showsTools = false
         onOpen("start")
     }
 }
@@ -157,9 +155,6 @@ struct PagesView: View {
         switch way {
         case .presets: model.go(.presets)
         case .start: model.toStart()
-        case .tools:
-            model.showsTools = true
-            model.onOpen("tools")
         }
     }
 

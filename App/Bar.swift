@@ -1,16 +1,18 @@
 import SwiftUI
 
-/// The four places of the app, at the bottom of every page, and at the right of an iPhone on its side.
+/// The places of the app that somebody needs most, between the flame for the start page and the rest. They are at the bottom of every page, and at the right of an iPhone on its side.
 struct Bar: View {
     enum Place: String, CaseIterable {
-        case live, presets, tuner, more
+        case start, live, presets, tuner, ideas, more
 
         var words: String { rawValue.capitalized }
         var icon: String {
             switch self {
+            case .start: "flame" // the app's own picture is there
             case .live: "slider.vertical.3"
             case .presets: "list.bullet"
             case .tuner: "tuningfork"
+            case .ideas: "lightbulb"
             case .more: "ellipsis"
             }
         }
@@ -29,20 +31,25 @@ struct Bar: View {
             ForEach(Place.allCases, id: \.self) { place in
                 Button { onTap(place) } label: {
                     VStack(spacing: 2) {
-                        Image(systemName: place.icon).font(.title3).frame(height: 24)
-                        Text(place.words).font(.caption)
+                        if place == .start {
+                            Image("Flame").resizable().scaledToFit().frame(width: 32, height: 32).clipShape(.rect(cornerRadius: 7))
+                        } else {
+                            Image(systemName: place.icon).font(.title3).frame(height: 24)
+                            Text(place.words).font(.caption).lineLimit(1).minimumScaleFactor(0.8)
+                        }
                     }
                     .foregroundStyle(place == now ? Look.accent : Look.text)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(place == .start ? "Start page" : place.words)
                 .accessibilityAddTraits(place == now ? .isSelected : [])
             }
         }
         // It has to fit, however large the words are elsewhere.
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
-        .frame(maxWidth: isUpright ? nil : 600)
+        .frame(maxWidth: isUpright ? nil : 720)
         .frame(width: isUpright ? Self.width : nil, height: isUpright ? nil : Self.height)
         .frame(maxWidth: isUpright ? nil : .infinity)
         .background(Look.raised, ignoresSafeAreaEdges: isUpright ? [.trailing, .vertical] : [.bottom, .horizontal])

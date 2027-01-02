@@ -104,12 +104,7 @@ struct SaveSheet: View {
     /// On an iPhone on its side, the keyboard leaves room for the name and what is wrong with it, and for nothing else.
     private var isShort: Bool { isNew && height == .compact && !blank.isEmpty }
 
-    /// Nothing is ever replaced. The next one after this is the easiest to find with a foot.
-    private var blank: [PresetEntry] {
-        let at = model.now?.preset ?? 0
-        let all = model.link.presets.filter { $0.unused && $0.index != at }
-        return all.filter { $0.index > at } + all.filter { $0.index < at }
-    }
+    private var blank: [PresetEntry] { model.blank }
 
     private var chosen: PresetEntry? { blank.first { $0.index == slot } ?? blank.first }
     private var newName: String { name.trimmingCharacters(in: .whitespaces) }

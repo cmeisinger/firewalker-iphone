@@ -66,6 +66,8 @@ struct Playing: Decodable, Equatable {
         var kind: String
         var number: Int?
 
+        var json: [String: Any] { number.map { ["kind": kind, "number": $0] } ?? ["kind": kind] }
+
         /// Such as `EXP 1`, for where there is little room.
         var inShort: String {
             let number = number.map(String.init) ?? ""
@@ -90,6 +92,8 @@ struct Playing: Decodable, Equatable {
         var name: String?
         var momentary: Bool
         var color: Int
+
+        var json: [String: Any] { ["number": number, "name": name as Any? ?? NSNull(), "momentary": momentary, "color": color] }
     }
 
     /// Changes from before the pedal was last off.
@@ -103,11 +107,6 @@ struct Playing: Decodable, Equatable {
         let reader = JSONDecoder()
         reader.keyDecodingStrategy = .convertFromSnakeCase
         return try? reader.decode(Playing.self, from: data)
-    }
-
-    /// In the order the sound meets them, without the cabs that share an amp's block.
-    var wholeBlocks: [Block] {
-        blocks.filter { $0.partOf == nil }.sorted { ($0.lane, $0.position) < ($1.lane, $1.position) }
     }
 
     func cab(of block: Block) -> Block? { blocks.first { $0.partOf == block.id } }

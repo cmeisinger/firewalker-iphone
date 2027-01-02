@@ -103,7 +103,7 @@ final class LiveTests: XCTestCase {
         settled(proceed, for: Self.onStart).tap()
 
         let before = try await state(address)
-        try tap(find(app.buttons["More"]), until: app.links["Ideas"])
+        try tap(find(app.buttons["More"]), until: app.links["Tracks"])
         keepPicture("more")
         try tap(app.buttons["Live"], until: snapshot(1))
         let count = try XCTUnwrap(before["snapshots"] as? [String]).count
@@ -213,7 +213,8 @@ final class LiveTests: XCTestCase {
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: more.merging(["do": scene]) { $1 })
-        let (data, answer) = try await URLSession.shared.data(for: request)
+        // A connection from before may just be closed at the other end, and a command is not sent twice by itself.
+        let (data, answer) = try await URLSession(configuration: .ephemeral).data(for: request)
         let status = (answer as? HTTPURLResponse)?.statusCode ?? 0
         XCTAssert((200..<300).contains(status), "\(scene): \(String(decoding: data, as: UTF8.self))")
     }
@@ -848,7 +849,7 @@ extension LiveTests {
         Thread.sleep(forTimeInterval: 2)
         stop.tap()
         _ = try find(record)
-        try openFromMenu("Ideas")
+        settled(app.buttons["Ideas"]).tap()
         let more = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Rename, download or delete'")).firstMatch
         let download = app.buttons["Download the sound"]
         try tap(find(more), until: download)
@@ -888,6 +889,263 @@ extension LiveTests {
 
     private func gain(_ state: [String: Any]) -> Double {
         (drive(state)["params"] as? [[String: Any]])?.first { $0["name"] as? String == "Gain" }?["value"] as? Double ?? -1
+    }
+
+    private func names(_ state: [String: Any]) -> [String] {
+        let blocks = (state["blocks"] as? [[String: Any]])?.filter { $0["part_of"] as? Int == nil } ?? []
+        let place = { (block: [String: Any]) in (block["lane"] as? Int ?? 0) * 100 + (block["position"] as? Int ?? 0) }
+        return blocks.sorted { place($0) < place($1) }.map { $0["based_on"] as? String ?? $0["name"] as? String ?? "" }
+    }
+
+    /// The button of a block, in the list or among the cards.
+    private func block(_ name: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "\(name), on", "\(name), off")).firstMatch
+    }
+
+    @MainActor
+    func testOtherBlocks() async throws {
+        let address = try told("PI_WITH_PRESETS")
+        try await play("reset")
+        for _ in 0..<60 where try await ask(address, "/presets/0").0 != 200 { try await Task.sleep(for: .milliseconds(500)) }
+        open(address, forgetEdits: true)
+        try tap(find(app.buttons["Play"]), until: app.buttons["More for this preset"], still: Self.onStart)
+        try tap(app.buttons["Edit"], until: block("Klon Centaur"))
+        let before = try await names(state(address))
+        XCTAssertEqual(before.first, "Klon Centaur")
+        let isPhone = UIDevice.current.userInterfaceIdiom == .phone
+
+        // At the end, as nobody said where.
+        let (add, find) = (app.buttons["Add a block…"], app.textFields["Find by name"])
+        for _ in 0..<5 where !(add.exists && add.isHittable) { app.swipeUp() }
+        try tap(add, until: find)
+        keepPicture("gear")
+        keepPictureOnItsSide("gear")
+        settled(find).tap()
+        find.typeText("ts808")
+        let screamer = app.buttons.matching(NSPredicate(format: "label CONTAINS 'TS808'")).firstMatch
+        _ = try self.find(screamer)
+        keepPicture("gear-found")
+        settled(screamer).tap()
+        try await expect(address, "it was not added") { self.names($0).count == before.count + 1 }
+        var now = try await names(state(address))
+        XCTAssertEqual(Array(now.dropLast()), before)
+        let added = try XCTUnwrap(now.last)
+        XCTAssert(added.contains("TS808"), added)
+
+        // Its knobs show. From there to the start.
+        let move = app.buttons["Move"]
+        for _ in 0..<5 where !(move.exists && move.isHittable) { app.swipeUp() }
+        keepPicture("knobs-and-more")
+        let first = app.buttons["Move here: First"]
+        if isPhone { try tap(move, until: app.buttons["Cancel"]) } else {
+            // From the menu of a long press, so that another block has its knobs open.
+            for _ in 0..<5 where !(block(added).exists && block(added).isHittable) { app.swipeDown() }
+            settled(block(added)).press(forDuration: 1.2)
+            settled(app.collectionViews.buttons["Move…"]).tap()
+            _ = try self.find(app.buttons["Cancel"])
+        }
+        for _ in 0..<5 where !(first.exists && first.isHittable) { app.swipeDown() }
+        XCTAssert(app.buttons["Cancel"].isHittable, "the way out went away")
+        keepPicture("moving")
+        settled(first).tap()
+        try await expect(address, "it was not moved") { self.names($0) == [added] + before }
+
+        // Gone at once, and back again.
+        if block(added).exists, !isPhone || !move.exists { settled(block(added)).tap() }
+        let remove = app.buttons["Remove"]
+        for _ in 0..<5 where !(remove.exists && remove.isHittable) { app.swipeUp() }
+        settled(remove).tap()
+        try await expect(address, "it was not removed") { self.names($0) == before }
+        keepPicture("removed")
+        settled(app.buttons["Undo"].firstMatch).tap()
+        try await expect(address, "it did not come back") { self.names($0) == [added] + before }
+
+        // The next amp, without the list.
+        for _ in 0..<5 where !(block("Fender Twin Reverb").exists && block("Fender Twin Reverb").isHittable) { app.swipeDown() }
+        settled(block("Fender Twin Reverb")).tap()
+        let next = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Next amp: '")).firstMatch
+        settled(try self.find(next)).tap()
+        try await expect(address, "the amp is the same") { !self.names($0).contains("Fender Twin Reverb") }
+        keepPicture("next-amp")
+        let change = app.buttons[isPhone ? "Change to another" : "Change"]
+        for _ in 0..<5 where !(change.exists && change.isHittable) { app.swipeUp() }
+        try tap(change, until: find)
+        keepPicture("changing")
+        settled(app.buttons["Cancel"]).tap()
+        if isPhone { app.swipeDown(velocity: .fast) }
+
+        try tap(app.buttons["More for this preset"], until: app.buttons["Two paths…"])
+        try tap(app.buttons["Two paths…"], until: app.buttons["Done"])
+        settled(app.buttons["BOSS DM-2 on path 2"]).tap()
+        _ = try self.find(words("CONTAINS 'on path 2: BOSS DM-2'"))
+        keepPicture("paths")
+        settled(app.buttons["Done"]).tap()
+        try await expect(address, "there is no second path") { state in
+            (state["blocks"] as? [[String: Any]])?.contains { $0["based_on"] as? String == "BOSS DM-2" && $0["lane"] as? Int == 1 } == true
+        }
+        now = try await names(state(address))
+        XCTAssertEqual(now.count, before.count + 1)
+        _ = try self.find(words("== 'Path 2'"))
+        keepPicture("two-paths")
+        keepPictureOnItsSide("two-paths")
+    }
+
+    @MainActor
+    func testOtherBlocksWithVeryLargeText() async throws {
+        let usual = app.launchArguments
+        defer { app.launchArguments = usual }
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        try await play("reset")
+        open(try told("PI_WITH_PRESETS"), forgetEdits: true, goesOn: true)
+        try tap(find(app.buttons["Edit"]), until: block("Klon Centaur"))
+        let (add, cancel) = (app.buttons["Add a block…"], app.buttons["Cancel"])
+        for _ in 0..<12 where !(add.exists && add.isHittable) { app.swipeUp() }
+        try tap(add, until: app.textFields["Find by name"])
+        keepPicture("gear-very-large")
+        XCTAssert(settled(cancel).isHittable)
+        cancel.tap()
+        for _ in 0..<12 where !(block("Klon Centaur").exists && block("Klon Centaur").isHittable) { app.swipeDown() }
+        settled(block("Klon Centaur")).press(forDuration: 1.2)
+        let move = app.collectionViews.buttons["Move…"]
+        for _ in 0..<3 where !(move.exists && move.isHittable) { app.swipeUp() }
+        try tap(move, until: cancel)
+        XCTAssert(settled(cancel).isHittable)
+        keepPicture("moving-very-large")
+        cancel.tap()
+        let paths = app.buttons["Two paths…"]
+        try tap(app.buttons["More for this preset"], until: paths)
+        for _ in 0..<3 where !paths.isHittable { app.swipeUp() }
+        try tap(paths, until: app.buttons["Done"])
+        keepPicture("paths-very-large")
+    }
+
+    /// Everything about the whole preset: its note, tries, earlier versions, a copy, a surprise, and deleting it.
+    @MainActor
+    func testWholePreset() async throws {
+        let address = try told("PI_WITH_PRESETS")
+        Self.hasCopy = false // what is saved here is not for the other tests
+        try await play("reset")
+        for _ in 0..<60 where try await ask(address, "/presets/0").0 != 200 { try await Task.sleep(for: .milliseconds(500)) }
+        open(address, forgetEdits: true)
+        let more = app.buttons["More for this preset"]
+        try tap(find(app.buttons["Play"]), until: more, still: Self.onStart)
+        try tap(app.buttons["Edit"], until: block("Klon Centaur"))
+        /// Opens the menu, and taps something in it.
+        func choose(_ words: String, until next: XCUIElement) throws {
+            let button = app.buttons[words]
+            try tap(more, until: button)
+            for _ in 0..<3 where !button.isHittable { app.swipeUp() }
+            try tap(button, until: next)
+        }
+        let before = try await names(state(address))
+
+        let field = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Note' OR placeholderValue BEGINSWITH 'Such as'")).firstMatch
+        try choose(app.buttons["Change the note…"].exists ? "Change the note…" : "Add a note…", until: app.navigationBars["Note for 01A"])
+        settled(try find(field)).tap()
+        field.typeText("For the second song")
+        keepPicture("note")
+        settled(app.navigationBars.buttons["Keep"]).tap()
+        _ = try find(app.buttons["Note: For the second song"])
+
+        // Two tries, and back to the first.
+        try choose("Keep as a try", until: app.buttons["Try 1"])
+        settled(app.switches["Switch Klon Centaur"].firstMatch).tap()
+        try await expect(address, "nothing was changed") { $0["edited"] as? Bool == true }
+        try tap(app.buttons["Keep as a try"], until: app.buttons["Try 2"])
+        keepPicture("tries")
+        settled(app.buttons["Try 1"]).tap()
+        try await expect(address, "the first try does not play") { $0["trying"] as? Int == 1 }
+        try tap(app.buttons["Compare"], until: words("CONTAINS 'Klon Centaur: Switch'"))
+        keepPicture("compare-tries")
+        settled(app.buttons["Done"]).tap()
+
+        // A surprise, which is let go of for an earlier version.
+        try choose("Surprise me", until: words("BEGINSWITH 'Surprise: '"))
+        try await expect(address, "it sounds the same") { self.names($0) != before }
+        keepPicture("surprise")
+        let save = app.buttons["Save…"]
+        let saves = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Save to '")).firstMatch
+        try tap(save, until: saves)
+        settled(saves).tap()
+        try await expect(address, "it was not saved") { $0["edited"] as? Bool == false }
+        let version = app.cells.buttons.firstMatch
+        try choose("Earlier versions…", until: app.navigationBars["Earlier versions of 01A"])
+        _ = try find(words("CONTAINS 'more'"))
+        keepPicture("versions")
+        try tap(version, until: app.buttons["Hear it"])
+        keepPicture("version")
+        settled(app.buttons["Hear it"]).tap()
+        _ = try find(words("CONTAINS 'Save keeps it.'"))
+        try await expect(address, "the version does not play") { self.names($0) == before && $0["edited"] as? Bool == true }
+        keepPicture("hearing-a-version")
+        keepPictureOnItsSide("hearing-a-version")
+        try choose("Earlier versions…", until: app.navigationBars["Earlier versions of 01A"])
+        let old = app.cells.buttons.matching(NSPredicate(format: "NOT label CONTAINS 'Never saved'")).firstMatch
+        try tap(old, until: app.buttons["Put back"])
+        settled(app.buttons["Put back"]).tap()
+        try await expect(address, "it was not put back") { self.names($0) == before && $0["edited"] as? Bool == false }
+        _ = try find(words("CONTAINS 'is as it was on'"))
+        XCTAssert(words("CONTAINS 'Save keeps it.'").waitForNonExistence(timeout: 20), "there is nothing left to save")
+
+        try choose("Copy to another slot…", until: app.buttons["Cancel"])
+        keepPicture("copy")
+        settled(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Copy to ' AND NOT label BEGINSWITH 'Copy to another'")).firstMatch).tap()
+        _ = try find(words("CONTAINS 'now too.'"))
+
+        try choose("Delete…", until: app.buttons["Keep it"])
+        keepPicture("delete")
+        settled(app.alerts.buttons["Delete"]).tap()
+        try await expect(address, "it is still there") { self.names($0).isEmpty }
+    }
+
+    private func movers(_ state: [String: Any]) -> [String] {
+        (state["assignments"] as? [[String: Any]] ?? []).map { assignment in
+            let controller = assignment["controller"] as? [String: Any] ?? [:]
+            let travel = (assignment["travel"] as? [String: Any])?["min"] as? Double
+            return "\(assignment["param"] as? Int ?? -1) \(controller["kind"] ?? "")\(controller["number"] ?? "")"
+                + (travel.map { $0 > 0 ? " from higher" : "" } ?? "")
+        }
+    }
+
+    @MainActor
+    func testFootswitches() async throws {
+        let address = try told("PI_WITH_PRESETS")
+        try await play("reset")
+        for _ in 0..<60 where try await ask(address, "/presets/0").0 != 200 { try await Task.sleep(for: .milliseconds(500)) }
+        open(address, forgetEdits: true)
+        try tap(find(app.buttons["Play"]), until: app.buttons["More for this preset"], still: Self.onStart)
+        try tap(app.buttons["Edit"], until: block("Klon Centaur"))
+        settled(block("Klon Centaur")).tap()
+        let open = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Footswitches'")).firstMatch
+        _ = try find(open)
+        for _ in 0..<5 where !open.isHittable { app.swipeUp() }
+        // On an iPad, the button "Footswitches" is still there behind the sheet.
+        let footswitch = app.buttons
+            .matching(NSPredicate(format: "label BEGINSWITH 'Footswitch' AND NOT label BEGINSWITH 'Footswitches'")).firstMatch
+        try tap(open, until: app.buttons["Done"])
+        let before = try await Set(movers(state(address)))
+        try tap(footswitch, until: app.buttons["Footswitch 4"])
+        settled(app.buttons["Footswitch 4"]).tap()
+        try await expect(address, "the footswitch was not assigned") { self.movers($0).contains("-1 footswitch4") }
+        _ = try find(app.buttons["Works while held"])
+        keepPicture("footswitches")
+        settled(app.buttons["Works while held"]).tap()
+        try await expect(address, "it does not work while held") { state in
+            (state["footswitches"] as? [[String: Any]])?.contains { $0["number"] as? Int == 4 && $0["momentary"] as? Bool == true } == true
+        }
+
+        let gain = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Gain'")).firstMatch
+        for _ in 0..<5 where !(gain.exists && gain.isHittable) { app.swipeUp() }
+        try tap(gain, until: app.buttons["Expression pedal 1"])
+        settled(app.buttons["Expression pedal 1"]).tap()
+        try await expect(address, "the pedal was not assigned") { Set(self.movers($0)).subtracting(before).contains("0 pedal1") }
+        let from = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'knob' AND label BEGINSWITH 'From'")).firstMatch
+        for _ in 0..<5 where !(from.exists && from.isHittable) { app.swipeUp() }
+        keepPicture("expression-pedal")
+        settled(from).coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: from.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
+        try await expect(address, "the travel is the same") { self.movers($0).contains("0 pedal1 from higher") }
+        keepPictureOnItsSide("expression-pedal")
     }
 
     /// Nothing that somebody needs may be out of reach, also with the largest text that iOS has.
