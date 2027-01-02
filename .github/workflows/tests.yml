@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        device: [iPhone, iPad]
+        device: [iPhone] # the owner has the iPad off for now, since January 2, 2027. To have it back, add it here and in tools/test.sh
         part: [1, 2] # together they do all tests
     runs-on: macos-latest
     timeout-minutes: 60

@@ -48,8 +48,8 @@ All of it was in the tests, not in the app:
 - `testThePasscodeIsAskedForOnce` failed when it ran again on the same simulator, as the app still had the key. Each run
   now has servers with a new passcode.
 
-`tools/test.sh` tests on an iPhone and an iPad side by side, and prints why a test failed. On GitHub each has a job of its
-own. Screenshots and a recording are in the run's artifacts for 7 days. Open the `.xcresult` in Xcode.
+**The iPad is not tested for now.** The owner wanted that on January 2, 2027, until further notice. `tools/test.sh` tests on an
+iPhone, and prints why a test failed. With `iPad` it tests on that. GitHub has two jobs, each with half of the tests. Screenshots and a recording are in the run's artifacts for 7 days. Open the `.xcresult` in Xcode.
 
 ### What to do next
 
