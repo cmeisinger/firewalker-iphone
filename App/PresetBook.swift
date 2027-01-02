@@ -215,8 +215,8 @@ struct PresetBook: Equatable {
         )
     }
 
-    private func spoken(_ preset: PresetEntry) -> String {
-        let words = "\(shown(preset.label)) \(preset.name)"
+    private func spoken(_ preset: PresetEntry, _ name: String) -> String {
+        let words = "\(shown(preset.label)) \(name)"
         switch mode {
         case .play: return words
         case .delete: return "Delete \(words)"
@@ -278,7 +278,7 @@ struct PresetBook: Equatable {
             if banks.isEmpty || own != bank { banks.append([]) }
             bank = own
             banks[banks.count - 1].append(PresetsState.Preset(
-                id: entry.index, label: shown(entry.label), name: name(entry), spoken: spoken(entry),
+                id: entry.index, label: shown(entry.label), name: name(entry), spoken: spoken(entry, name(entry)),
                 canTap: canChange && !(mode == .delete && entry.unused), isPlaying: entry.index == pedal?.preset,
                 isPicked: entry == picked, isChangedHere: here?.changed.contains(entry.index) == true,
                 isDeletedHere: isChanged && here?.deleted[entry.index] != nil, isStarred: favorites.contains(entry.index), canStar: canChange && here == nil

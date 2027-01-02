@@ -327,7 +327,7 @@ struct LiveView: View {
                     }
                 }
             }
-            if model.isOffline { Section("More with the pedal connected") { Button("Leave Offline", systemImage: "house") { onGo(.start) } } } else {
+            if model.isOffline { Section { Button("More with the pedal connected") {}.disabled(true) } } else {
                 Button("Start page", systemImage: "house") { onGo(.start) }
             }
         } label: {

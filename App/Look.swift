@@ -13,6 +13,8 @@ enum Look {
     static let onAccent = Color(hex: 0x1D1503)
     static let danger = Color(hex: 0xFF8A7A)
     static let good = Color(hex: 0x5FC9B2)
+    /// A block that is off, whatever kind it is. One that is on has the accent. Firewalker's web page has the same two.
+    static let off = Color(hex: 0xB3261E)
     /// What is only on this phone.
     static let here = Color(hex: 0x7FB2F0)
 

@@ -533,7 +533,7 @@ final class LiveModel: ObservableObject {
         self.asked = nil
         isSaving = true
         Task {
-            if await run("save_as", ["to": slot.index, "name": name]) { say("\(name) is in \(label(slot)) now, and playing.") }
+            if await run("save_as", ["to": slot.index, "name": name]) { say(isOffline ? "\(name) is saved in \(label(slot)), on this \(Look.device)." : "\(name) is in \(label(slot)) now, and playing.") }
             isSaving = false
         }
     }

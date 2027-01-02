@@ -168,7 +168,7 @@ struct KnobPanel: View {
     }
 }
 
-/// On or off, in words. Without the right to change it, only the word.
+/// On or off: gold or red, and in words, as not everybody can tell the two apart. Without the right to change it, only the word.
 struct BlockSwitch: View {
     @ObservedObject var model: LiveModel
     let block: Playing.Block
@@ -178,9 +178,8 @@ struct BlockSwitch: View {
         if model.isReadOnly { Text(words).foregroundStyle(Look.muted).dynamicTypeSize(...DynamicTypeSize.xxLarge).frame(width: 64, height: 48) } else {
             Button { model.turn(on: !block.enabled, block) } label: {
                 Text(words).font(.body.weight(.semibold)).dynamicTypeSize(...DynamicTypeSize.xxLarge).frame(width: 64, height: 48)
-                    .foregroundStyle(block.enabled ? Look.ground : Look.muted)
-                    .background(block.enabled ? Look.color(of: block.category) : Look.raised, in: .rect(cornerRadius: 12))
-                    .overlay { if !block.enabled { RoundedRectangle(cornerRadius: 12).strokeBorder(Look.line, lineWidth: 2) } }
+                    .foregroundStyle(block.enabled ? Look.onAccent : .white)
+                    .background(block.enabled ? Look.accent : Look.off, in: .rect(cornerRadius: 12))
             }
             .buttonStyle(.plain).disabled(!model.canEdit)
             .accessibilityLabel("Switch \(block.title(asLine6: model.asLine6))").accessibilityValue(words)

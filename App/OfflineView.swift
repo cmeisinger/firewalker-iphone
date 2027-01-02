@@ -31,6 +31,10 @@ final class OfflineModel: ObservableObject {
 
     func start() {
         link.start()
+        #if DEBUG
+            // Tests can look at it with the pedal away, though their Pi is there.
+            if ProcessInfo.processInfo.environment["FIREWALKER_ALONE"] != nil { return }
+        #endif
         watch.start()
     }
 
@@ -70,8 +74,7 @@ struct OfflineView: View {
     private func go(_ place: Bar.Place) { if place == .start { onLeave() } else { model.place = place } }
 
     private var words: String {
-        model.isPedalThere ? "Offline · your pedal is here" : model.link.pedal.keeps ? "Offline · changes stay on this \(Look.device)"
-            : model.link.pedal.isOwn ? "Offline · changes are not kept" : "Offline · examples, changes are not kept"
+        model.link.pedal.keeps ? "Offline · only on this \(Look.device)" : model.link.pedal.isOwn ? "Offline · changes are not kept" : "Offline · examples, changes are not kept"
     }
 
     /// It always shows, so that nobody thinks the pedal hears this.
@@ -79,13 +82,21 @@ struct OfflineView: View {
         HStack(spacing: 8) {
             Image(systemName: UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone").foregroundStyle(Look.here).accessibilityHidden(true)
             Text(words).font(.subheadline.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.8).frame(maxWidth: .infinity, alignment: .leading)
-            Button("Leave", action: onLeave).fontWeight(.semibold).frame(minWidth: 44, minHeight: height == .compact ? 32 : 44)
-                .accessibilityLabel("Leave Offline")
+            // It stays as high when the pedal comes, so that nothing below it moves.
+            Button(action: onLeave) {
+                Text(model.isPedalThere ? "Go to pedal" : "Leave").fontWeight(.semibold)
+                    .foregroundStyle(model.isPedalThere ? Look.onAccent : Look.accent)
+                    .padding(.horizontal, model.isPedalThere ? 12 : 0).frame(minWidth: 44, minHeight: 32)
+                    .background(model.isPedalThere ? Look.accent : .clear, in: .capsule)
+                    .frame(minHeight: height == .compact ? 32 : 44).contentShape(.rect)
+            }
+            .buttonStyle(.plain).accessibilityLabel(model.isPedalThere ? "Go to pedal, leaves Offline" : "Leave Offline")
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .padding(.horizontal, 16)
         .background(Look.lifted, ignoresSafeAreaEdges: [.top, .horizontal])
-        .overlay(alignment: .bottom) { Look.here.frame(height: 2) }
+        .overlay(alignment: .bottom) { Look.here.frame(height: 2).ignoresSafeArea(edges: .horizontal) }
+        .onChange(of: model.isPedalThere) { if $1 { AccessibilityNotification.Announcement("Your pedal is here.").post() } }
         .accessibilityElement(children: .contain).accessibilitySortPriority(1)
     }
 
@@ -93,6 +104,9 @@ struct OfflineView: View {
         VStack(spacing: 16) {
             Image(systemName: icon).font(.largeTitle).foregroundStyle(Look.muted).accessibilityHidden(true)
             Text(words).multilineTextAlignment(.center)
+            // Its place stays free, so that the sentence does not move.
+            Button("Go to pedal", action: onLeave).buttonStyle(BigButton()).frame(width: 240).opacity(model.isPedalThere ? 1 : 0).disabled(!model.isPedalThere)
+                .accessibilityHidden(!model.isPedalThere)
         }
         .padding(24).frame(maxWidth: 400).frame(maxWidth: .infinity, maxHeight: .infinity)
     }

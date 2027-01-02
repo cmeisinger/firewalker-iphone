@@ -14,7 +14,7 @@ final class Connecting: ObservableObject {
         "Open its address in a browser on the computer that has HX Edit.", "This goes on by itself after that.",
     ])
     static let silent = {
-        let device = UIDevice.current.model // iPhone or iPad
+        let device = Look.device
         return News(title: "Your Pi does not answer", points: [
             "Is it switched on?", "Is this \(device) on the same Wi-Fi?",
             "Is Local Network on? Look in Settings, under Apps, Firewalker.",
@@ -102,8 +102,8 @@ final class Connecting: ObservableObject {
         guard let copy else { return nil }
         let more = switch changed {
         case 0: ""
-        case 1: " You changed 1 preset on this \(UIDevice.current.model)."
-        default: " You changed \(changed) presets on this \(UIDevice.current.model)."
+        case 1: " You changed 1 preset on this \(Look.device)."
+        default: " You changed \(changed) presets on this \(Look.device)."
         }
         return Self.inWords(copy) + (copy.about.backedUp == nil ? "" : more)
     }

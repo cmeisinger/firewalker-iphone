@@ -310,7 +310,8 @@ final class LiveTests: XCTestCase {
         keepPicture("offline-presets")
         try tap(app.buttons["Tuner"], until: words("== 'The tuner needs the pedal.'"))
         keepPicture("offline-tuner")
-        try tap(app.buttons["Leave Offline"], until: copy)
+        let leave = app.buttons.matching(NSPredicate(format: "label ENDSWITH 'eave Offline' OR label ENDSWITH 'leaves Offline'")).firstMatch
+        try tap(leave, until: copy)
 
         // What is changed stays, also if the app is ended right after it.
         try tap(copy, until: effect)
@@ -337,8 +338,14 @@ final class LiveTests: XCTestCase {
     @MainActor
     func testBuildingAPresetWithoutThePi() async throws {
         try await openWithACopy()
+        app.launchEnvironment["FIREWALKER_ALONE"] = "1"
+        defer { app.launchEnvironment["FIREWALKER_ALONE"] = nil }
+        openAgain()
         let (first, second) = (app.switches["Switch Klon Centaur"].firstMatch, app.switches["Switch Ibanez TS808 Tube Screamer"].firstMatch)
         try tap(copy, until: atTop("01A"))
+        _ = try find(words("BEGINSWITH 'Offline · only on this '"))
+        keepPicture("offline-live-alone")
+        keepPictureOnItsSide("offline-live-alone")
         let unused = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Show ' AND label ENDSWITH ' unused slots'")).firstMatch
         try tap(app.buttons["Presets"], until: unused)
         for _ in 0..<5 where !unused.isHittable { app.swipeUp() }
