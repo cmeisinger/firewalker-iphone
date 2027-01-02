@@ -207,23 +207,24 @@ Each step ends with something that can be used on the phone.
 
 ### Step 2, the offline copy
 
-Firewalker's screens have an offline mode already, which shows the presets of the newest backup. It asks for all it needs
-while the Pi is there, and works for as long as the page stays open. The app keeps the answers, so that the page can be
-opened later.
+The app keeps the presets of the newest backup, and opens them without the Pi.
 
-- `OfflineCopy.swift` keeps the screens, `/placeholder`, `/own-presets`, `/models` with the details of each, `/photos`,
-  `/settings` and the pictures, in `Application Support/Offline`. It stays out of the phone's backups.
+- `OfflineCopy.swift` keeps `/placeholder`, `/own-presets`, `/new-blocks`, `/models` with the details of each, `/photos` and the
+  pictures, in `Application Support/Offline`. It stays out of the phone's backups. Since `format` 3, Firewalker's own pages are
+  not in it any more.
 - It is made 3 seconds after each live link opens. First it asks for `/build`, `/own-presets`, `/models` and
   `/new-blocks`, and stops if they are as before. A new copy replaces the old one only when it is whole, and from one build of Firewalker.
 - **The presets are those of the newest backup,** not of the pedal as it is now. The owner agreed to that. Reading a backup
   does not touch the pedal. The Pi makes one each day, when the pedal was left alone for a while.
 - **Firewalker 1.2.2 has no `/own-presets`.** With it, the copy has only placeholder presets. 1.3.0 has it.
-- The search for the Pi shows **Open offline copy**, with the day of the backup. `Screens` then answers from the copy only,
-  and no live link is opened. `bridge.js` taps the page's own **Offline** button as soon as the page has all for it.
-  **Start page** leads back to the search, which goes on to the Pi if it is there.
+- The search for the Pi shows **Open offline copy**, with the day of the backup, and the start page has **Work offline**. Both
+  open `OfflineView.swift`: the app's own Live and list of presets, without any web page. **Leave** leads back to the search,
+  which goes on to the Pi if it is there. A strip at the top says when the pedal is there again. Nothing goes to it by itself.
+- **`OfflineLink` is a `PiLink` that asks nobody.** It has `OfflinePedal` carry out the commands, and shows what comes of it as
+  the Pi would. So Live and the list hardly know the difference: `isOffline` hides what needs the pedal.
+- Favorites and notes are not in the copy. The app keeps them beside it in `marks.json`, and they show as long as the slot still
+  has the preset of that name. They can only be changed with the Pi.
 - `testCopyOpensWithoutThePi` does all of that with Firewalker's `pretend_xl`, which has presets and can back them up.
-- Stars and notes are not in the copy, as they come over the live link. Showing them probably needs a change in Firewalker.
-- Changes that are made there stay on the phone since step 3.
 
 ### Step 3, offline editing
 
@@ -237,22 +238,20 @@ changes in Firewalker:
 2. **Add blocks.** Firewalker's gear list gives ranges and starting values as numbers, and its offline mode can add and
    change blocks.
 
-- **The hook.** `bridge.js` sets `firewalkerApp.offline`, with the `edits` that were kept last, and `keep(edits)`, which takes
-  all of them each time and is fulfilled once they are on disk. `OfflineEdits.swift` stores the text as it is in
-  `Application Support/Edits`, and puts aside what it cannot read. Firewalker's `web/app/offline.js` decides what is in it.
+- **`OfflinePedal.swift` has the rules,** as Firewalker's `web/app/offline.js`, `edits.js` and `building.js` had them on January 1,
+  2027. About 7,900 random commands went through both, with the same results. Each takes 2 ms. `OfflineEdits.swift` stores what
+  it gives in `Application Support/Edits`, and puts aside what it cannot read. So if Firewalker changes the format, this has to
+  change too. What a newer version kept shows a message, and is left alone.
 - **Format 1,** as agreed with Firewalker's session: `{format: 1, slots: {index: {taken, fingerprint?, base, stored, playing?, snapshot?}}}`.
   `base` is the preset as the backup of `taken` had it, and stays untouched, as sync compares with it.
-- **Each page has to begin with the newest edits.** One that began with older ones would keep those. So the scripts are made
-  anew before each load, also when the page loads itself again. `testThePageGetsWhatWasKeptLast` checks that.
+- **What was sent stays with `sent`** until the copy has it: until then, Offline would show the old preset. `forgetSent` takes it
+  away after each new copy, and before Offline opens.
 - **For sync:** the `id` of a block that was added offline is unique within its preset only, and `lane` and `position` say
   where it is. `text`, `min_text` and `max_text` are null after an offline change. Damaged presets cannot be changed.
 - **New blocks** come from `GET /new-blocks`, which Firewalker has since `9bb9208`: for each number in the `choices` of
   `/models` a whole block with its starting values. The app copies it if it is there.
-- **The last change before leaving.** Firewalker's page waits up to half a second with a knob that is being turned, and hands
-  the rest over when it is left or gets `pagehide`. So the bridge lets the page's own **Start page** run first, and the app
-  sends `pagehide` before it closes a page, as iOS does not.
-- There is one set of edits, whichever Pi they are from, as there is one copy. Somebody with two pedals would mix them up.
-- The first part is useful without the second, so it is built and released first.
+- **Each change is kept at once,** and a knob, a pedal's range or the tempo within half a second. Leaving, and the app going to
+  the back, keep the rest.
 - Presets cannot be moved to other slots offline. Knobs that snapshots control are locked there, as `/own-presets` has only
   one value for them.
 - The phone cannot tell whether a preset is too much for the pedal.
@@ -420,7 +419,7 @@ real driver code runs against it, with import and export, sample presets that ar
 - **Time on GitHub.** In seven of eight runs on December 31, 2026, 8 to 10 minutes went by before the first test, mostly
   for the simulator's first start. So `tools/test.sh` starts it before it builds, and prints how long each part took.
   Pull requests that change only text skip the simulators. The two offline tests share one copy, so their names keep them
-  next to each other.
+  next to each other. They wait for **Work offline**, which can be tapped once there is a copy.
 - `tools/test.sh` builds the server from the commit in `Web/screens/from.json`. That is `b2c1e9b` now, version 1.4.0, which
   has the test server, and the tests of the offline copy use it.
 - C can share much of `src/pedal/restoring.rs`. Its stricter check needs new work: `elsewhere` in `src/edits.rs` compares
@@ -437,7 +436,7 @@ questions about a release.** Nothing is submitted without the owner's yes.
 Done so far, for any release:
 
 - **Line 6's pictures stay on the Pi.** They are the files that the server names as `drawing`. The offline copy leaves them
-  out, also where one stands in as the `picture` of gear without a photo, and `App/no-picture.svg` shows there. Photos are
+  out, also where one stands in as the `picture` of gear without a photo, and a sign for its kind shows there. Photos are
   only kept if `/photos` came along, which has their credits. `OfflineCopy.format` went up, so that copies with those pictures
   are made anew with the next connection. The live screens hold pictures in memory only.
 - **A notice before the first connection,** in `NoticeView.swift`. `NoticeView.version` goes up if everybody has to read it
@@ -499,9 +498,9 @@ These rules keep that from doing harm. `Tests/SafetyTests.swift` and `Tests/Offl
   same name without `https`, if it had that before.
 - Changes made offline belong to one Pi. At another address the app asks whether it is the same pedal. If not, they wait in
   `Edits/Parked` until the app is back at theirs.
-- The page can replace the changes, but not lose them: the app keeps earlier versions in `Edits/Earlier`, one each time it
+- The web page cannot reach the changes. The app also keeps earlier versions in `Edits/Earlier`, one each time it
   opens a Pi or the copy, and one before a change that was not sent goes away. Each stays for at least 30 days. Above 200 of a
-  kind no new one comes, rather than an old one going, so a page cannot push them out. **Settings and
+  kind no new one comes, rather than an old one going. **Settings and
   privacy** on the page that looks for the Pi brings them back.
 - A file with changes that is damaged is put aside, and the app says so. One that cannot be read right now is left alone.
 - The page may only load from its Pi. Firewalker's own rule for that has `ws:`, which allows `http:` to any address too, so
@@ -527,15 +526,15 @@ move over in this order, and the app works after each step. What has not moved y
 | Start page and passcode | Built. `PiLink.swift` is the connection, with the page's rules for a silent Pi and for trying again |
 | Preset list | Built, with the Pi there. `PresetBook.swift` has the rules and the questions, without a connection, so that unit tests can check them. Playing a preset goes through `LiveModel`, which asks about unsaved changes first |
 | Sending list, and the question on connecting | Built. `SendingBook.swift` has the rules, `StoredPreset.swift` compares two presets, and `Sender.swift` talks to the Pi |
-| Live page | Built, with the bar for the start page, Live, Presets, Tuner, Ideas and More: `LiveView.swift`, with the rules in `LiveModel.swift`. So are adding, changing, keeping, moving and removing blocks, and the two paths: `GearList.swift`, with the rules in `Gear.swift`. Footswitches, pedals and MIDI are in `AssignView.swift`, and tries, earlier versions and copies in `Versions.swift`. Nothing opens the web page's Live page any more. It has the most rules. A knob may send one value every 40 ms at most, for all knobs together, and always the last one. Never try on a real pedal how much it takes |
-| Offline editing, the offline preset list and all others | Last. Then the web page goes |
+| Live page | Built, with the bar for the start page, Live, Presets, Tuner, Ideas and More: `LiveView.swift`, with the rules in `LiveModel.swift`. So are adding, changing, keeping, moving and removing blocks, and the two paths: `GearList.swift`, with the rules in `Gear.swift`. Footswitches are in `AssignView.swift`, and notes, tries, earlier versions, copying and deleting in `Versions.swift`. It has the most rules. A knob may send one value every 40 ms at most, for all knobs together, and always the last one. Never try on a real pedal how much it takes |
+| Offline | Built. See [the offline copy](#step-2-the-offline-copy) and [offline editing](#step-3-offline-editing) |
+| All others | Last. Then the web page goes |
 
 - Until then there are two connections to the Pi, the page's and the app's. An error only comes to the one that sent the
   command.
 - A command that cannot be sent is refused and not kept for later. After a lost connection nothing is sent again by itself.
-- The page reads the offline edits once, and replaces all of them each time it keeps some. So only one of the two may hold
-  them. Before the list opens, the page hands over its last change, and from then on the app keeps nothing that the page sends.
-  After the list closes, the page begins anew if something was sent.
+- The web page does not hear of the offline edits any more. Offline is closed while the sending list is there, so only one
+  ever holds them.
 - Firewalker is to take added, changed, moved and removed blocks later, and says so with `blocks` at `/offline-edits`. The
   app can already answer its question `building`, but still says that such presets cannot be sent: `whyNot` in
   `SendingBook.swift`.
@@ -551,7 +550,7 @@ move over in this order, and the app works after each step. What has not moved y
 - Firewalker's session has built a version number at `/api`, and a `request` number in each command that comes back with
   `accepted` or `error`. It was not merged on January 1, 2027. An older server refuses a command with that number, so ask
   `/api` first, and leave it out after a 404. The app does not use either yet.
-- Not moved with the start page: whether Continue and Offline can be tapped, and the version.
+- Not moved with the start page: whether Play can be tapped, and the version.
 
 ## Open points
 

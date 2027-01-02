@@ -78,7 +78,7 @@ struct StoredPreset {
     /// of the assignments. The snapshots say whether a block is on, so the block itself does not.
     func isSame(as other: StoredPreset) -> Bool { Self.isSame(all, other.all) }
 
-    private static func isSame(_ one: Any?, _ other: Any?) -> Bool {
+    static func isSame(_ one: Any?, _ other: Any?) -> Bool {
         let both = [one, other].map { plain($0 ?? NSNull()) as? NSObject }
         return both[0] == both[1]
     }

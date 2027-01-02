@@ -30,6 +30,12 @@ struct KnobPanel: View {
             }
             let hidden = shown.isAmp ? shown.params.filter { Self.seldom.contains($0.name) } : []
             let isShort = hidden.count >= 2
+            let locked = shown.params.filter { model.isLocked(shown.id, $0.id) }.count
+            if locked > 0 {
+                Label(locked == 1 ? "Snapshots change one of these knobs, so that one needs the pedal."
+                    : "Snapshots change \(locked) of these knobs, so those need the pedal.", systemImage: "lock.fill")
+                    .font(.subheadline).foregroundStyle(Look.muted)
+            }
             knobs(shown.params.filter { knob in !isShort || !hidden.contains { $0.id == knob.id } })
             if isShort {
                 Button { showsSeldom.toggle() } label: {
@@ -67,7 +73,7 @@ struct KnobPanel: View {
             HStack(spacing: 8) {
                 if canChange { Button("Change") { isChanging = true } }
                 Button("Footswitches") { isAssigning = true }
-                if canChange { Button("Keep") { askToKeep() } }
+                if canChange, !model.isOffline { Button("Keep") { askToKeep() } }
                 if canMove { Button("Move") { model.moving = block.id } }
                 Button("Remove") { model.remove(block) }.buttonStyle(BigButton(kind: .danger))
             }
@@ -76,7 +82,7 @@ struct KnobPanel: View {
             VStack(spacing: 0) {
                 if canChange { way("Change to another") { isChanging = true } }
                 way("Footswitches and pedals") { isAssigning = true }
-                if canChange { way("Keep for other presets…") { askToKeep() } }
+                if canChange, !model.isOffline { way("Keep for other presets…") { askToKeep() } }
             }
             HStack(spacing: 8) {
                 if canMove {
@@ -154,7 +160,7 @@ struct KnobPanel: View {
                 let id = shown.id
                 KnobRow(
                     knob: knob, value: model.value(id, knob), color: Look.color(of: shown.category),
-                    movers: model.now?.movers(of: id, knob.id) ?? [], canTurn: model.canEdit, fine: $fine,
+                    movers: model.now?.movers(of: id, knob.id) ?? [], canTurn: model.canEdit && !model.isLocked(id, knob.id), isLocked: model.isLocked(id, knob.id), fine: $fine,
                     onTurn: { model.turn(id, knob, to: $0) }, onHold: { model.hold(id, knob.id, $0) }
                 )
             }
@@ -162,7 +168,7 @@ struct KnobPanel: View {
     }
 }
 
-/// On or off, in words. Without the right to change it, only the word.
+/// On or off: gold or red, and in words, as not everybody can tell the two apart. Without the right to change it, only the word.
 struct BlockSwitch: View {
     @ObservedObject var model: LiveModel
     let block: Playing.Block
@@ -172,9 +178,8 @@ struct BlockSwitch: View {
         if model.isReadOnly { Text(words).foregroundStyle(Look.muted).dynamicTypeSize(...DynamicTypeSize.xxLarge).frame(width: 64, height: 48) } else {
             Button { model.turn(on: !block.enabled, block) } label: {
                 Text(words).font(.body.weight(.semibold)).dynamicTypeSize(...DynamicTypeSize.xxLarge).frame(width: 64, height: 48)
-                    .foregroundStyle(block.enabled ? Look.ground : Look.muted)
-                    .background(block.enabled ? Look.color(of: block.category) : Look.raised, in: .rect(cornerRadius: 12))
-                    .overlay { if !block.enabled { RoundedRectangle(cornerRadius: 12).strokeBorder(Look.line, lineWidth: 2) } }
+                    .foregroundStyle(block.enabled ? Look.onAccent : .white)
+                    .background(block.enabled ? Look.accent : Look.off, in: .rect(cornerRadius: 12))
             }
             .buttonStyle(.plain).disabled(!model.canEdit)
             .accessibilityLabel("Switch \(block.title(asLine6: model.asLine6))").accessibilityValue(words)

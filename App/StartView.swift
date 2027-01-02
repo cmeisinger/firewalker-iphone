@@ -8,8 +8,6 @@ struct StartState: Codable, Equatable {
     /// What the page says without the Pi. After a change of the Wi-Fi, that is how to get back.
     var usb = ""
     var canContinue = false
-    var canGoOffline = false
-    var offline = ""
     var version = ""
     /// What the page says for a few seconds.
     var message = ""
@@ -31,8 +29,6 @@ extension Decodable {
 struct InsideState: Codable, Equatable {
     var page: String
     var isMenuOpen: Bool
-    /// The page plays its own pretend pedal.
-    var isOffline: Bool
 }
 
 /// What the app shows over the page.
@@ -55,22 +51,21 @@ final class PagesModel: ObservableObject {
     @Published var state = StartState()
     /// What was changed offline, and the list of it while that is open.
     @Published var unsent = Sender.Shown()
-    /// The list of presets, while that page is open.
-    @Published var presets: PresetsState?
+    /// The copy on this phone, if there is one yet.
+    @Published var copy: OfflineCopy.About?
     @Published var inside: InsideState?
     /// Live or the list of presets stays while the connection is gone, though the page goes back to its start page.
     @Published var staysAt: Bar.Place?
     let address: String
-    let live: LiveModel?
-    /// The app's own connection. `nil` with the offline copy.
-    let link: PiLink?
+    let live: LiveModel
+    /// The app's own connection.
+    let link: PiLink
     let validity = Validity.inWords(Validity.end)
     var onAction: (Action) -> Void = { _ in }
     /// The answer to the question on the start page.
     var onAnswer: (Int) -> Void = { _ in }
     var onOpenSending: () -> Void = {}
     var onSending: (SendingView.Action) -> Void = { _ in }
-    var onPresets: (PresetsView.Action, Int, String) -> Void = { _, _, _ in }
     /// Somebody gave the right passcode.
     var onSignedIn: () -> Void = {}
     var onChoose: () -> Void = {}
@@ -78,16 +73,14 @@ final class PagesModel: ObservableObject {
     /// To one of the page's own pages, as `firewalkerOpen` in `Web/bridge.js` calls them.
     var onOpen: (String) -> Void = { _ in }
 
-    init(address: String, link: PiLink? = nil) {
+    init(address: String, link: PiLink) {
         (self.address, self.link) = (address, link)
-        live = link.map { LiveModel(link: $0) }
+        live = LiveModel(link: link)
     }
 
     /// What is on screen.
     enum Shown: Equatable {
         case sending, passcode, start, live, presets
-        /// The offline copy's list, which has the page's own bar.
-        case offlinePresets
         /// One of the page's own, with the app's bar below it.
         case page(Bar.Place)
         /// The page alone.
@@ -96,8 +89,8 @@ final class PagesModel: ObservableObject {
 
     var shown: Shown {
         if unsent.list != nil { return .sending }
-        if state.wantsPasscode { return link == nil ? .nothing : .passcode }
-        if let inside, !inside.isOffline, link != nil {
+        if state.wantsPasscode { return .passcode }
+        if let inside {
             if inside.isMenuOpen { return .page(.more) }
             switch inside.page {
             case "sound": return .live
@@ -107,7 +100,6 @@ final class PagesModel: ObservableObject {
             default: return .page(.more)
             }
         }
-        if presets != nil { return .offlinePresets }
         if state.isShown, let staysAt { return staysAt == .live ? .live : .presets }
         return state.isShown ? .start : .nothing
     }
@@ -132,9 +124,8 @@ struct PagesView: View {
         let shown = model.shown
         if shown == .sending, let list = model.unsent.list {
             SendingView(state: list, onAction: model.onSending)
-        } else if shown == .offlinePresets, let presets = model.presets {
-            PresetsView(state: presets, onAction: model.onPresets)
-        } else if let link = model.link, let live = model.live {
+        } else {
+            let (link, live) = (model.link, model.live)
             switch shown {
             case .passcode: PasscodeView(link: link, address: model.address, onSignedIn: model.onSignedIn, onChoose: model.onChoose)
             case .live: Barred(now: .live, onTap: model.go) { LiveView(model: live, onGo: go) }.page()
@@ -194,8 +185,8 @@ struct StartView: View {
             if model.unsent.count > 0 { unsent }
             pedal
             Button("Play") { act(.goOn) }.buttonStyle(BigButton(kind: .main)).disabled(!state.canContinue || !link.isPedalThere)
-            Button("Work offline") { act(.goOffline) }.buttonStyle(BigButton()).disabled(!state.canGoOffline)
-            small(state.offline)
+            Button("Work offline") { act(.goOffline) }.buttonStyle(BigButton()).disabled(model.copy == nil)
+            small(copyInWords)
             footer
         }
         .notice(link.message.isEmpty ? state.message : link.message) // first what somebody tapped here
@@ -205,6 +196,12 @@ struct StartView: View {
         .onChange(of: canGoOn, initial: true) { _, canGoOn in
             if canGoOn, PagesModel.goesOnByItself { act(.goOn) }
         }
+    }
+
+    private var copyInWords: String {
+        guard let copy = model.copy else { return "Your presets are being copied to this \(Look.device)." }
+        guard let day = copy.backedUp else { return "Offline has example presets, to look around without the pedal." }
+        return "Offline has your presets from \(day.formatted(date: .abbreviated, time: .omitted))."
     }
 
     /// Somebody who did something here wants to stay, or to come back here. So Live opens by itself only before that.

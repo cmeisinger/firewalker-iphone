@@ -35,7 +35,7 @@ final class OfflineCopyTests: XCTestCase {
 
     private func pi() -> Pi {
         Pi([
-            "/": "page", "/app.js": "script", "/app.css": "style", "/build": "abc1234", "/placeholder": #"{"stored": []}"#,
+            "/": "page", "/build": "abc1234", "/placeholder": #"{"stored": []}"#,
             "/own-presets": #"{"taken": 1798760000, "stored": [{"blocks": [{"picture": "a b.jpg", "drawing": null}]}]}"#,
             "/models": #"[{"id": "57 Dynamic", "picture": "mic.svg", "drawing": "mic.png"}, {"id": "Amp/1", "drawing": "amp.png"}]"#,
             "/models/57%20Dynamic": "about 57", "/models/Amp%2F1": #"{"picture": "amp.png", "cabs": [{"picture": "cab.jpg"}]}"#,
@@ -57,7 +57,7 @@ final class OfflineCopyTests: XCTestCase {
         let copy = try XCTUnwrap(OfflineCopy(in: folder))
         XCTAssertEqual(copy.about.address, address.url)
         XCTAssertEqual(copy.about.backedUp, Date(timeIntervalSince1970: 1_798_760_000))
-        XCTAssertEqual(text("/"), "page")
+        XCTAssertNil(text("/"), "the app has pages of its own")
         XCTAssertEqual(text("/models/57%20Dynamic"), "about 57")
         for (path, was) in ["/pictures/a%20b.jpg": "photo", "/pictures/mic.svg": "drawn", "/pictures/cab.jpg": "cab"] {
             XCTAssertEqual(text(path), was)
@@ -147,15 +147,15 @@ final class OfflineCopyTests: XCTestCase {
         for pi in [lost, closed, updated, broken] { pi.set("/build", 200, "def5678") }
         lost.onAsk = { if $0.hasPrefix("/pictures") { throw URLError(.networkConnectionLost) } }
         closed.set("/models", 401)
-        updated.onAsk = { [unowned updated] in if $0 == "/app.js" { updated.set("/build", 200, "0123456") } }
-        broken.set("/app.js", 404)
+        updated.onAsk = { [unowned updated] in if $0 == "/placeholder" { updated.set("/build", 200, "0123456") } }
+        broken.set("/placeholder", 404)
         for (pi, name) in [(lost, "lost"), (closed, "closed"), (updated, "updated"), (broken, "broken")] {
             do {
                 try await copier(pi).update()
                 XCTFail("\(name) made a copy")
             } catch {}
             XCTAssertEqual(OfflineCopy(in: folder)?.about, before, name)
-            XCTAssertEqual(text("/"), "page", name)
+            XCTAssertEqual(text("/placeholder"), #"{"stored": []}"#, name)
             XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.deletingLastPathComponent().path), ["Offline"])
         }
     }
@@ -180,11 +180,6 @@ final class OfflineCopyTests: XCTestCase {
         guard let there = ProcessInfo.processInfo.environment["PI"] else { throw XCTSkip("tools/test.sh says where it is") }
         try await Copier(try XCTUnwrap(PiAddress(there)), to: folder).update()
         let copy = try XCTUnwrap(OfflineCopy(in: folder))
-        XCTAssertEqual(copy.file("/")?.type, "text/html; charset=utf-8")
-        let page = try XCTUnwrap(text("/"))
-        for match in page.matches(of: /(?:src|href)="(\/[^"]+)"/) {
-            XCTAssertNotNil(copy.file(String(match.1)), String(match.1))
-        }
         let gear = Copier.gear(in: try XCTUnwrap(copy.file("/models")).data)
         XCTAssertFalse(gear.isEmpty)
         for id in gear { XCTAssertNotNil(copy.file("/models/\(Copier.escaped(id))"), id) }

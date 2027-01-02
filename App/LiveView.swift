@@ -9,9 +9,10 @@ struct LiveView: View {
     @ObservedObject var model: LiveModel
     let onGo: (Way) -> Void
 
-    @AppStorage("isEditing") private var isEditing = false
+    @AppStorage("isEditing") private var wantsToEdit = false
     @State private var typed: Typed?
     @State private var deleting: Deleting?
+    @State private var isPuttingBack = false
     @State private var words = ""
     /// Whether the knobs are in a sheet now.
     @State private var hasSheet = true
@@ -62,6 +63,8 @@ struct LiveView: View {
     }
 
     private var link: PiLink { model.link }
+    /// Without the pedal nothing sounds, so there is no Play.
+    private var isEditing: Bool { wantsToEdit || model.isOffline }
     private var isLow: Bool { height == .compact }
 
     var body: some View {
@@ -137,9 +140,14 @@ struct LiveView: View {
             Button("Delete", role: .destructive) { model.delete(asked.preset, discard: asked.loses) }
         } message: { asked in
             let hasBackups = link.state?.backups != nil
-            Text((hasBackups ? "This empties the slot on the pedal. A copy is kept on your Pi first, so you can put it back from Backups."
+            Text((model.isOffline ? "The slot will be empty on this \(Look.device). Your pedal keeps its preset until you send your changes."
+                : hasBackups ? "This empties the slot on the pedal. A copy is kept on your Pi first, so you can put it back from Backups."
                 : "The pretend pedal has it again when your Pi restarts.")
                 + (!asked.loses ? "" : hasBackups ? " Your unsaved changes will only be kept under Earlier versions." : " Your unsaved changes will be lost."))
+        }
+        .asking(isPuttingBack ? model.aboutPuttingBack : nil) { at in
+            isPuttingBack = false
+            if at == 1 { model.putBack() }
         }
         .onChange(of: isEditing) { if !isEditing { (model.open, model.moving) = (nil, nil) } }
         .sensoryFeedback(.selection, trigger: model.now?.snapshot)
@@ -189,8 +197,9 @@ struct LiveView: View {
 
     private func top(_ now: Playing, isWide: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
+            if model.isOffline { HStack(alignment: .top, spacing: 8) { name(now, isWide ? 44 : isLow ? 24 : 34); Spacer(minLength: 0); menu(now) } } else {
             HStack(spacing: 8) {
-                Picker("View", selection: $isEditing) { Text("Play").tag(false); Text("Edit").tag(true) }
+                Picker("View", selection: $wantsToEdit) { Text("Play").tag(false); Text("Edit").tag(true) }
                     .pickerStyle(.segmented).controlSize(.large).frame(width: 140)
                 if isLow { name(now, 24).lineLimit(1) }
                 Spacer(minLength: 0)
@@ -208,6 +217,7 @@ struct LiveView: View {
                 menu(now)
             }
             .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+            }
             if let unsaved = now.unsaved { bringBack(unsaved, now) }
             if let heard = model.heard, heard.id == now.version, now.edited {
                 HStack(spacing: 16) {
@@ -219,7 +229,7 @@ struct LiveView: View {
             }
             if !isLow {
                 HStack(spacing: 16) {
-                    name(now, isWide ? 44 : 34)
+                    if !model.isOffline { name(now, isWide ? 44 : 34) }
                     Spacer(minLength: 0)
                     // Across the whole width of an iPad they would be huge, and cost the knobs a row.
                     if isWide, isEditing, !model.isReadOnly { steps(now).frame(width: 420) }
@@ -229,7 +239,7 @@ struct LiveView: View {
                         Text(note).font(.subheadline).foregroundStyle(Look.muted).lineLimit(2).multilineTextAlignment(.leading)
                             .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading).contentShape(.rect)
                     }
-                    .buttonStyle(.plain).disabled(model.isReadOnly).accessibilityLabel("Note: \(note)").accessibilityHint("Changes it")
+                    .buttonStyle(.plain).disabled(model.isReadOnly || model.isOffline).accessibilityLabel("Note: \(note)").accessibilityHint("Changes it")
                 }
             }
         }
@@ -243,7 +253,8 @@ struct LiveView: View {
             layout {
                 HStack(spacing: 6) {
                     if !model.isThere { ProgressView().controlSize(.small) }
-                    Text(status(now)).font(.subheadline.weight(.semibold)).foregroundStyle(model.isThere ? Look.accent : Look.text)
+                    Text(status(now)).font(.subheadline.weight(.semibold))
+                        .foregroundStyle(!model.isThere ? Look.text : model.isChangedHere && !now.edited ? Look.here : Look.accent)
                 }
                 Text(model.preset?.name ?? "").font(.system(size: size * scale, weight: .bold))
                     .lineLimit(isLow ? 1 : 2).minimumScaleFactor(0.6).multilineTextAlignment(.leading)
@@ -260,7 +271,7 @@ struct LiveView: View {
         if !link.isOnline { return "Reconnecting…" }
         if link.isLate { return "Waiting for your Pi…" }
         if let problem = link.state?.problem { return problem }
-        return model.label(model.preset) + (now.comparing ? " · Saved version" : now.edited ? " · Edited" : "")
+        return model.label(model.preset) + (now.comparing ? " · Saved version" : now.edited ? " · Edited" : model.isChangedHere ? " · Changed here" : "")
             + (model.isReadOnly ? " · Viewing only" : "")
     }
 
@@ -297,17 +308,18 @@ struct LiveView: View {
                     }
                     Section("Copy \(snapshotName(now.snapshot, now)) over") { copies(now) }
                 }
-                if !now.wholeBlocks.isEmpty {
+                if !now.wholeBlocks.isEmpty, !model.isOffline {
                     Button("Two paths…", systemImage: "arrow.triangle.branch") { show(.paths(Paths(now), epoch: now.epoch)) }
                 }
-                if now.tries.isEmpty { Button("Keep as a try", systemImage: "plus.square.on.square") { model.keepTry() }.disabled(!model.canKeepTry) }
-                if !model.gear.isEmpty { Button("Surprise me", systemImage: "dice") { model.surpriseMe() }.disabled(model.isStepping) }
+                if now.tries.isEmpty, !model.isOffline { Button("Keep as a try", systemImage: "plus.square.on.square") { model.keepTry() }.disabled(!model.canKeepTry) }
+                if !model.gear.isEmpty, !model.isOffline { Button("Surprise me", systemImage: "dice") { model.surpriseMe() }.disabled(model.isStepping) }
                 if let preset = model.preset {
                     Section {
-                        Button(link.notes[preset.index] == nil ? "Add a note…" : "Change the note…", systemImage: "note.text") { show(.note(preset)) }
+                        if !model.isOffline { Button(link.notes[preset.index] == nil ? "Add a note…" : "Change the note…", systemImage: "note.text") { show(.note(preset)) } }
                         if link.state?.backups != nil {
                             Button("Earlier versions…", systemImage: "clock.arrow.circlepath") { show(.versions(preset)) }
                         }
+                        if model.isChangedHere { Button("Put back…", systemImage: "arrow.uturn.backward.circle") { isPuttingBack = true } }
                         Button("Copy to another slot…", systemImage: "doc.on.doc") { show(.copy(preset)) }
                         if !preset.unused {
                             Button("Delete…", systemImage: "trash", role: .destructive) { deleting = Deleting(preset: preset, loses: now.edited) }
@@ -315,7 +327,9 @@ struct LiveView: View {
                     }
                 }
             }
-            Button("Start page", systemImage: "house") { onGo(.start) }
+            if model.isOffline { Section { Button("More with the pedal connected") {}.disabled(true) } } else {
+                Button("Start page", systemImage: "house") { onGo(.start) }
+            }
         } label: {
             Image(systemName: "ellipsis").font(.headline).foregroundStyle(Look.text).frame(width: 44, height: 44)
                 .background(Look.lifted, in: .rect(cornerRadius: 12))
@@ -460,6 +474,7 @@ struct LiveView: View {
                         if let block = openBlock ?? now.wholeBlocks.first, model.moving == nil {
                             KnobPanel(model: model, block: block, columns: size.width >= 900 ? 3 : 2).card()
                         }
+                        if model.moving == nil, !link.isDamaged { TempoRow(model: model, tempo: now.tempo).card() }
                     }
                     .padding(.horizontal, 16).padding(.bottom, 16)
                 }
@@ -535,12 +550,14 @@ struct LiveView: View {
                 rows(parts.after, targets)
             } else { rows(all, targets) }
             heres(targets.filter { $0.before == nil && $0.lane == 0 })
-            if all.isEmpty { Text("This preset has no blocks yet.").foregroundStyle(Look.muted).padding(.vertical, 16) }
+            if all.isEmpty { Text(link.isDamaged ? "The copy of this preset in the backup cannot be read, so it cannot be changed here. Your pedal may still have it."
+                : "This preset has no blocks yet.").foregroundStyle(Look.muted).padding(.vertical, 16) }
             if model.moving != nil {} else if model.canEdit, !now.spots.isEmpty {
                 Button("Add a block…", systemImage: "plus") { show(.add(nil)) }.frame(minHeight: 52).disabled(model.gear.isEmpty)
             } else if !all.isEmpty, model.canEdit {
                 Text("All 8 places are in use. Remove a block to add another.").font(.subheadline).foregroundStyle(Look.muted)
             }
+            if model.moving == nil, !link.isDamaged { TempoRow(model: model, tempo: now.tempo) }
         }
     }
 
@@ -633,7 +650,8 @@ struct LiveView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("\(block.title(asLine6: model.asLine6)), \(block.enabled ? "on" : "off")").accessibilityHint("Shows its knobs")
             .contextMenu { ways(block) }
-            BlockSwitch(model: model, block: block)
+            // While one is moved, the others cannot be switched, and faded gold would look like a place for it.
+            BlockSwitch(model: model, block: block).opacity(model.moving == nil || model.moving == block.id ? 1 : 0)
         }
         .padding(.horizontal, 12).frame(minHeight: 72).background(Look.raised, in: .rect(cornerRadius: 16))
         .marked(isMarked(block, isWide: isWide), isMoving: model.moving != nil)
@@ -731,7 +749,7 @@ struct LiveView: View {
             .accessibilityLabel("\(title), \(block.enabled ? "on" : "off")")
             .contextMenu { ways(block) }
             .accessibilityHint("Shows its knobs").accessibilityAddTraits(isChosen ? .isSelected : [])
-            BlockSwitch(model: model, block: block)
+            BlockSwitch(model: model, block: block).opacity(model.moving == nil || model.moving == block.id ? 1 : 0)
         }
         .padding(12).background(Look.raised, in: .rect(cornerRadius: 16))
         .marked(isChosen, isMoving: model.moving != nil)
@@ -750,12 +768,37 @@ struct LiveView: View {
                 Button { model.redo() } label: { Image(systemName: "arrow.uturn.forward") }.accessibilityLabel("Redo")
                     .disabled(!canStep || !now.canRedo).frame(width: 52)
                 Button("A/B") { model.compare(true) }.accessibilityLabel("Play the saved version").disabled(!canStep || !now.edited).frame(width: 68)
-                Button(model.isSaving ? "Saving…" : "Save…") { model.ask(.save) }.buttonStyle(BigButton(kind: .main))
+                Button(model.isSaving ? "Saving…" : model.isOffline ? "Save here…" : "Save…") { model.ask(.save) }.buttonStyle(BigButton(kind: .main))
                     .disabled(!canStep || !now.edited)
             }
             .buttonStyle(BigButton())
             .dynamicTypeSize(...DynamicTypeSize.xLarge) // all four have to fit beside each other
         }
+    }
+}
+
+/// The tempo of the preset, for whoever does not tap it. It goes out once the finger is off.
+private struct TempoRow: View {
+    @ObservedObject var model: LiveModel
+    let tempo: Double
+    @State private var turning: Double?
+    @State private var isHeld = false
+    @State private var fine: Int?
+
+    var body: some View {
+        let knob = Knob(id: 0, name: "Tempo", value: tempo, min: 40, max: 240, step: 1, unit: "", options: [], text: nil)
+        KnobRow(
+            knob: knob, value: turning ?? tempo, color: Look.muted, canTurn: model.canEdit, fine: $fine,
+            onTurn: { new in
+                turning = new
+                if !isHeld { model.set(tempo: new) }
+            },
+            onHold: { held in
+                isHeld = held
+                if !held, let turning { model.set(tempo: turning) }
+            }
+        )
+        .onChange(of: tempo) { if !isHeld { turning = nil } }
     }
 }
 

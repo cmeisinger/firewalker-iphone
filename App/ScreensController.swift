@@ -3,11 +3,10 @@ import SwiftUI
 import UIKit
 import WebKit
 
-/// Shows Firewalker's screens, for one Pi, or for the copy of it.
+/// Shows Firewalker's screens, for one Pi.
 @MainActor
-final class ScreensController: UIViewController {
+final class ScreensController: UIViewController, Closing {
     private let address: PiAddress
-    private let copy: OfflineCopy?
     private let edits: OfflineEdits
     private var isFinished = false
     /// Whether something changed while the copy was made.
@@ -17,16 +16,13 @@ final class ScreensController: UIViewController {
     private let screens: Screens
     private var links: LiveLinks!
     private var web: WKWebView!
-    /// The start page and the list of offline changes, over the page's own.
+    /// The app's own pages, over the page's.
     private let pages: PagesModel
-    private let link: PiLink?
-    private let sender: Sender?
-    /// While the app sends the edits, the page must not keep any.
-    private var isHeld = false
-    /// Somebody tapped Work offline, and the page is on its way there.
-    private var isGoingOffline = false
+    private let link: PiLink
+    private let sender: Sender
+    private let copied: () -> OfflineCopy?
     private var waking: NSObjectProtocol?
-    private var following: AnyCancellable?
+    private var following: [AnyCancellable] = []
     private var arranged = PagesModel.Shown.nothing
     private var cover: UIHostingController<PagesView>!
     private var watching: NSKeyValueObservation?
@@ -36,16 +32,14 @@ final class ScreensController: UIViewController {
     /// Somebody wants another Pi.
     var onChoose: () -> Void = {}
     var onNeedsFiles: () -> Void = {}
-    /// Somebody is done with the copy.
-    var onLeave: () -> Void = {}
+    /// Somebody wants to go on with the copy.
+    var onOffline: () -> Void = {}
 
-    init(address: PiAddress, copy: OfflineCopy? = nil, edits: OfflineEdits = OfflineEdits()) {
-        self.address = address
-        self.copy = copy
-        self.edits = edits
-        screens = Screens(address: address, copy: copy)
-        link = copy == nil ? PiLink(address: address) : nil
-        sender = link.map { Sender(link: $0, edits: edits) }
+    init(address: PiAddress, edits: OfflineEdits = OfflineEdits(), copied: @escaping () -> OfflineCopy? = { OfflineCopy() }) {
+        (self.address, self.edits, self.copied) = (address, edits, copied)
+        screens = Screens(address: address)
+        link = PiLink(address: address)
+        sender = Sender(link: link, edits: edits)
         pages = PagesModel(address: address.shown, link: link)
         updateCopy = { (try? await Copier(address).update()) != nil }
         super.init(nibName: nil, bundle: nil)
@@ -60,12 +54,6 @@ final class ScreensController: UIViewController {
         let settings = WKWebViewConfiguration()
         settings.setURLSchemeHandler(screens, forURLScheme: Screens.scheme)
         settings.userContentController.add(Listener(self), name: "firewalker")
-        // Edits go away once they are on the pedal. Then the copy has to have what was stored there.
-        let keeper = Keeper(edits, isHeld: { [weak self] in self?.isHeld == true }) { [weak self] in
-            self?.sender?.readAgain()
-            self?.copyForLater(in: .milliseconds(500))
-        }
-        settings.userContentController.addScriptMessageHandler(keeper, contentWorld: .page, name: "firewalkerEdits")
         web = WKWebView(frame: .zero, configuration: settings)
         prepare()
         web.navigationDelegate = self
@@ -86,11 +74,11 @@ final class ScreensController: UIViewController {
             Task { @MainActor in self?.setNeedsStatusBarAppearanceUpdate() }
         }
         web.load(URLRequest(url: Screens.start))
-        link?.onNeedsFiles = { [weak self] in self?.onNeedsFiles() }
-        link?.start()
+        link.onNeedsFiles = { [weak self] in self?.onNeedsFiles() }
+        link.start()
         waking = NotificationCenter.default.addObserver(
             forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
-        ) { [weak self] _ in MainActor.assumeIsolated { self?.link?.wakeUp() } }
+        ) { [weak self] _ in MainActor.assumeIsolated { self?.link.wakeUp() } }
     }
 
     private func fill(with page: UIView) {
@@ -101,16 +89,13 @@ final class ScreensController: UIViewController {
 
     private func addCover() {
         pages.onAction = { [weak self] in
-            if $0 == .goOffline { self?.goingOffline() }
-            self?.tellPage("firewalkerStart", [$0.rawValue])
+            if $0 == .goOffline { self?.onOffline() } else { self?.tellPage("firewalkerStart", [$0.rawValue]) }
         }
-        pages.onAnswer = { [weak self] in self?.sender?.answer($0) }
-        pages.onOpenSending = { [weak self] in self?.sender?.open() }
-        pages.onSending = { [weak self] in self?.sender?.act($0) }
-        sender?.onShow = { [weak self] in self?.show($0) }
-        sender?.onHold = { [weak self] in await self?.holdEdits() }
-        sender?.onRelease = { [weak self] in self?.releaseEdits(isChanged: $0) }
-        pages.onPresets = { [weak self] in self?.tellPage("firewalkerPresets", [$0.rawValue, $1, $2]) }
+        pages.onAnswer = { [weak self] in self?.sender.answer($0) }
+        pages.onOpenSending = { [weak self] in self?.sender.open() }
+        pages.onSending = { [weak self] in self?.sender.act($0) }
+        sender.onShow = { [weak self] in self?.show($0) }
+        sender.onClose = { [weak self] in self?.copyForLater(in: .milliseconds(500)) }
         pages.onOpen = { [weak self] in self?.tellPage("firewalkerOpen", [$0]) }
         // The page has to ask again for all that it was refused.
         pages.onSignedIn = { [weak self] in self?.web.load(URLRequest(url: Screens.start)) }
@@ -122,9 +107,17 @@ final class ScreensController: UIViewController {
         cover.didMove(toParent: self)
         cover.view.isHidden = true
         // Somebody can go to another of the app's own pages without the page having a part in it.
-        following = pages.objectWillChange.receive(on: DispatchQueue.main).sink { [weak self] in
-            MainActor.assumeIsolated { self?.arrange() }
-        }
+        following = [
+            pages.objectWillChange.receive(on: DispatchQueue.main).sink { [weak self] in MainActor.assumeIsolated { self?.arrange() } },
+            // The copy is from the newest backup.
+            link.$state.map { $0?.backups?.latest }.removeDuplicates().dropFirst(2).receive(on: DispatchQueue.main).sink { [weak self] _ in
+                MainActor.assumeIsolated { self?.copyForLater(in: .milliseconds(500)) }
+            },
+            link.$favorites.combineLatest(link.$notes, link.$presets).debounce(for: .seconds(1), scheduler: DispatchQueue.main).sink { [weak self] _ in
+                MainActor.assumeIsolated { self?.keepMarks() }
+            },
+        ]
+        pages.copy = ownCopy?.about
     }
 
     /// Call one of the bridge's functions.
@@ -133,34 +126,30 @@ final class ScreensController: UIViewController {
         web.evaluateJavaScript("\(function)?.(...\(String(decoding: data, as: UTF8.self))); null")
     }
 
-    private func goingOffline() {
-        pages.staysAt = nil
-        isGoingOffline = true
-        sender?.askAgain()
-        tellSender()
-    }
-
     private func tellSender() {
-        sender?.asLine6 = pages.state.asLine6
-        sender?.isStartShown = pages.state.isShown && !isGoingOffline && !isHeld
+        sender.asLine6 = pages.state.asLine6
+        sender.isStartShown = pages.state.isShown
     }
 
-    /// Take the edits from the page, with the last change that somebody made there. If it does not answer, it has none.
-    private func holdEdits() async {
-        _ = try? await web.callAsyncJavaScript("await firewalkerLetGo?.()", contentWorld: .page)
-        isHeld = true
+    /// What somebody sees of the presets without the Pi, as far as the copy does not have it.
+    private func keepMarks() {
+        guard !isFinished, !link.presets.isEmpty else { return }
+        Marks(
+            address: address.url, favorites: link.favorites, notes: link.notes,
+            names: Dictionary(link.presets.map { ($0.index, $0.name) }) { first, _ in first },
+            isNumbered: link.state?.isNumbered == true, asLine6: pages.state.asLine6
+        ).keep()
     }
 
-    /// The page begins anew with what is kept now, as it still has those from before.
-    private func releaseEdits(isChanged: Bool) {
-        isHeld = false
-        if isChanged {
-            pages.state.canContinue = false // until it is there again
-            pages.state.canGoOffline = false
-            web.load(URLRequest(url: Screens.start))
-            copyForLater(in: .milliseconds(500))
-        }
-        tellSender()
+    /// Until there is one of this Pi, the copy on the phone can be of another.
+    private var ownCopy: OfflineCopy? { copied().flatMap { $0.about.address == address.url ? $0 : nil } }
+
+    /// There is a new copy. What was sent before it was made is in there.
+    private func useCopy() {
+        guard let copy = ownCopy else { return }
+        pages.copy = copy.about
+        edits.forgetSent(in: copy)
+        sender.readAgain()
     }
 
     private func show(_ unsent: Sender.Shown) {
@@ -168,17 +157,19 @@ final class ScreensController: UIViewController {
         arrange()
     }
 
-    private func show(_ start: StartState, _ presets: PresetsState? = nil, _ inside: InsideState? = nil) {
-        (pages.state, pages.presets, pages.inside) = (start, presets, inside)
-        pages.live?.asLine6 = start.asLine6
-        if !start.isShown { isGoingOffline = false }
-        if let inside {
-            pages.staysAt = inside.isOffline ? nil : pages.shown == .live ? .live : pages.shown == .presets ? .presets : nil
+    private func show(_ start: StartState, _ inside: InsideState? = nil) {
+        (pages.state, pages.inside) = (start, inside)
+        if pages.live.asLine6 != start.asLine6 {
+            pages.live.asLine6 = start.asLine6
+            keepMarks()
+        }
+        if inside != nil {
+            pages.staysAt = pages.shown == .live ? .live : pages.shown == .presets ? .presets : nil
         }
         // Somebody has let go of the pedal, or the passcode is another one: that is for the start page.
-        if start.wantsPasscode || link?.state?.released == true && link?.isOnline == true { pages.staysAt = nil }
+        if start.wantsPasscode || link.state?.released == true && link.isOnline { pages.staysAt = nil }
         // The page is at its start page, as it does not wait long. Once the pedal is back, it has to be where the app is.
-        if start.isShown, start.canContinue, pages.staysAt != nil, !isGoingOffline {
+        if start.isShown, start.canContinue, pages.staysAt != nil {
             tellPage("firewalkerStart", [PagesModel.Action.goOn.rawValue])
         }
         arrange()
@@ -217,15 +208,11 @@ final class ScreensController: UIViewController {
         if cover.view.frame != own { cover.view.frame = own }
     }
 
-    private static func parsed(_ json: String?) -> String { json.map { "JSON.parse(\(quoted($0)))" } ?? "null" }
-
-    /// What runs before the page does. Each page has to begin with the edits that were kept last: one that began with
-    /// older ones would keep those, and the newer ones would be lost.
+    /// What runs before the page does.
     private func prepare() {
         let content = web.configuration.userContentController
         content.removeAllUserScripts()
-        let (kept, sent) = (Self.parsed(edits.kept()), Self.parsed(edits.sent()))
-        for source in [about(), "window.firewalkerApp.edits = \(kept); window.firewalkerApp.sent = \(sent);", bridge()] {
+        for source in [about(), bridge()] {
             content.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
     }
@@ -236,15 +223,11 @@ final class ScreensController: UIViewController {
         copying?.cancel()
         fetching?.cancel()
         links.finish()
-        sender?.finish()
-        link?.finish()
+        sender.finish()
+        link.finish()
         if let waking { NotificationCenter.default.removeObserver(waking) }
         UIApplication.shared.isIdleTimerDisabled = false
-        // The page may still have a change to hand over, and does not hear that it is closed. It stays until that is done.
-        let content = web.configuration.userContentController
-        web.evaluateJavaScript("dispatchEvent(new Event('pagehide')); null") { [web] _, _ in
-            withExtendedLifetime(web) { content.removeAllScriptMessageHandlers() }
-        }
+        web.configuration.userContentController.removeAllScriptMessageHandlers()
     }
 
     override var preferredStatusBarStyle: UIStatusBarStyle {
@@ -256,8 +239,7 @@ final class ScreensController: UIViewController {
 
     /// What the bridge has to know.
     private func about() -> String {
-        let about: [String: Any] = ["address": address.shown, "isOffline": copy != nil]
-        let json = try! JSONSerialization.data(withJSONObject: about)
+        let json = try! JSONSerialization.data(withJSONObject: ["address": address.shown])
         return "window.firewalkerApp = \(String(decoding: json, as: UTF8.self));"
     }
 
@@ -265,18 +247,16 @@ final class ScreensController: UIViewController {
         try! String(contentsOf: Bundle.main.bundleURL.appending(path: "Web/bridge.js"), encoding: .utf8)
     }
 
-    /// Bring the copy for later up to date, if this is not the copy. The page itself comes first, so this waits a moment.
+    /// Bring the copy for later up to date. What somebody looks at comes first, so this waits a moment.
     private func copyForLater(in moment: Duration) {
-        guard copy == nil, !isFinished else { return }
+        guard !isFinished else { return }
         guard copying == nil else { return isCopyOld = true }
         copying = Task { [weak self] in
             repeat {
                 try? await Task.sleep(for: moment)
                 if Task.isCancelled { return }
                 self?.isCopyOld = false
-                let isNew = await self?.updateCopy() == true
-                // If something was kept meanwhile, this copy may be too old for it.
-                if isNew, self?.isCopyOld == false { self?.edits.forgetSent() }
+                if await self?.updateCopy() == true { self?.useCopy() }
             } while self?.isCopyOld == true
             self?.copying = nil
         }
@@ -299,21 +279,18 @@ final class ScreensController: UIViewController {
     }
 
     fileprivate func hear(_ message: [String: Any]) {
-        // Until the page has handed over its last change, it is still there, and may ask for a link or to keep the screen on.
         guard !isFinished else { return }
         let id = message["id"] as? Int ?? 0
         switch message["type"] as? String {
         case "start": links.closeAll()
-        case "open" where copy != nil: break // there is nobody to talk to
         case "open": links.open(id, message["path"] as? String ?? "/live")
         case "send": links.send(id, message["data"] as? String ?? "")
         case "close": links.close(id)
         case "awake": UIApplication.shared.isIdleTimerDisabled = message["on"] as? Bool ?? false
         case "choose": onChoose()
-        case "download" where copy == nil: fetch(message["path"] as? String ?? "", message["name"] as? String ?? "")
+        case "download": fetch(message["path"] as? String ?? "", message["name"] as? String ?? "")
         case "pages":
-            show(.fromPage(message["start"]) ?? StartState(), .fromPage(message["presets"]), .fromPage(message["inside"]))
-        case "leave" where copy != nil: onLeave() // a Pi's page has no business with that
+            show(.fromPage(message["start"]) ?? StartState(), .fromPage(message["inside"]))
         default: break
         }
     }
@@ -328,33 +305,6 @@ private final class Listener: NSObject, WKScriptMessageHandler {
     func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, let body = message.body as? [String: Any] else { return }
         controller?.hear(body)
-    }
-}
-
-/// Keeps the page's offline edits. The page hears whether that worked.
-private final class Keeper: NSObject, WKScriptMessageHandlerWithReply {
-    private let edits: OfflineEdits
-    private let isHeld: () -> Bool
-    private let onKept: () -> Void
-
-    init(_ edits: OfflineEdits, isHeld: @escaping () -> Bool, onKept: @escaping () -> Void) {
-        self.edits = edits
-        self.isHeld = isHeld
-        self.onKept = onKept
-    }
-
-    func userContentController(
-        _: WKUserContentController, didReceive message: WKScriptMessage, replyHandler: @escaping (Any?, String?) -> Void
-    ) {
-        guard message.frameInfo.isMainFrame, let json = message.body as? String else { return replyHandler(nil, "not edits") }
-        if isHeld() { return replyHandler(nil, "the app has them") }
-        do {
-            try edits.keep(json)
-            replyHandler(true, nil)
-            onKept()
-        } catch {
-            replyHandler(nil, error.localizedDescription)
-        }
     }
 }
 

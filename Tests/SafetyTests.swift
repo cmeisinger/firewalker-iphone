@@ -149,7 +149,7 @@ final class SafetyTests: XCTestCase {
         }
     }
 
-    /// A page in the Pi's place cannot send what it reads to somebody else, nor make the app look for a Pi again.
+    /// A page in the Pi's place cannot send what it reads to somebody else.
     @MainActor
     func testAPageOnlyReachesItsPi() async throws {
         let other = try await Server(Server.likeFirewalker)
@@ -159,7 +159,6 @@ final class SafetyTests: XCTestCase {
         fetch("http://127.0.0.1:\(other.port)/secret").catch(() => {}).then(async () => {
           const own = await fetch("/build").then((answer) => answer.text());
           const tell = (message) => webkit.messageHandlers.firewalker.postMessage(message);
-          for (let turn = 0; turn < 5; turn += 1) tell({ type: "leave" });
           if (own === "unknown" && refused.includes("connect-src")) tell({ type: "awake", on: true });
         });
         """
@@ -181,14 +180,11 @@ final class SafetyTests: XCTestCase {
         edits.folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         let screens = ScreensController(address: try address(pi), edits: edits)
         screens.updateCopy = { false }
-        var left = 0
-        screens.onLeave = { left += 1 }
         UIApplication.shared.isIdleTimerDisabled = false
         screens.loadViewIfNeeded()
         try await until { UIApplication.shared.isIdleTimerDisabled }
         XCTAssertTrue(UIApplication.shared.isIdleTimerDisabled, "the page did not run to its end, or was not refused anything")
         XCTAssertEqual(other.requests, [])
-        XCTAssertEqual(left, 0, "only the offline copy can be left")
         screens.finish()
     }
 }

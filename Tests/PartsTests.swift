@@ -118,14 +118,12 @@ final class PartsTests: XCTestCase {
             XCTAssertEqual(text.words, try String(contentsOf: project.appending(path: file), encoding: .utf8), file)
         }
         XCTAssertNotNil(Bundle.main.url(forResource: "PrivacyInfo", withExtension: "xcprivacy"))
-        XCTAssertNotNil(Bundle.main.url(forResource: "no-picture", withExtension: "svg"))
     }
 
     /// The names of the actions, and of what the page says, are in both files.
     func testThePagesAndTheBridgeKnowEachOther() throws {
         let bridge = try String(contentsOf: Bundle.main.bundleURL.appending(path: "Web/bridge.js"), encoding: .utf8)
-        for action in PagesModel.Action.allCases { XCTAssert(bridge.contains("\(action.rawValue): \""), action.rawValue) }
-        for action in PresetsView.Action.allCases { XCTAssert(bridge.contains("\(action.rawValue): () =>"), action.rawValue) }
+        for action in PagesModel.Action.allCases where action != .goOffline { XCTAssert(bridge.contains("\(action.rawValue): \""), action.rawValue) }
         func asSent(_ value: some Encodable) throws -> [String: Any] {
             try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(value)) as? [String: Any])
         }
@@ -136,7 +134,7 @@ final class PartsTests: XCTestCase {
         XCTAssertEqual(StartState.fromPage(startSent), StartState())
         XCTAssertNil(StartState.fromPage(["isShown": true]))
         XCTAssertNil(StartState.fromPage(NSNull()))
-        for name in ["firewalkerLetGo", "askToSend"] { XCTAssert(bridge.contains("window.\(name) = "), name) }
+        for name in ["askToSend"] { XCTAssert(bridge.contains("window.\(name) = "), name) }
     }
 
     /// The page says what a file is called.

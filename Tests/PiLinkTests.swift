@@ -41,7 +41,7 @@ final class PiLinkTests: XCTestCase {
 
     /// As the page does it, so that the Pi is not asked more often than before.
     func testHowLongItWaits() {
-        XCTAssertEqual([0, 1, 2, 3, 4, 50].map(PiLink.wait), [0.5, 1, 2, 4, 5, 5])
+        XCTAssertEqual([0, 1, 2, 3, 4, 50].map { PiLink.wait(afterTries: $0) }, [0.5, 1, 2, 4, 5, 5])
         XCTAssertEqual([204, 401, 429, 500, 400].map(PiLink.SignIn.init(status:)), [.right, .wrong, .busy, .silent, .silent])
         XCTAssertEqual([59, 60, 7260, 90_000, 172_800].map(PiLink.lengthInWords),
                        ["less than a minute", "1 minute", "2 hours, 1 minute", "1 day, 1 hour", "2 days"])

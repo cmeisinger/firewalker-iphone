@@ -51,9 +51,11 @@ struct SaveSheet: View {
     @ViewBuilder
     private var saving: some View {
         title("Save your changes?")
-        Text("Saving to \(label) replaces the stored “\(model.preset?.name ?? "")”."
+        Text(model.isOffline ? "They stay on this \(Look.device), in \(label), until you send them to the pedal."
+            : "Saving to \(label) replaces the stored “\(model.preset?.name ?? "")”."
             + (model.link.state?.simulated == true ? "" : " The old version is copied to your Pi first."))
             .foregroundStyle(Look.muted)
+        if !model.link.powerInWords.isEmpty { Text(model.link.powerInWords).foregroundStyle(Look.muted) }
         list
     }
 
@@ -70,7 +72,7 @@ struct SaveSheet: View {
 
     @ViewBuilder
     private var saveButtons: some View {
-        Button("Save to \(label)") { model.save() }.buttonStyle(BigButton(kind: .main)).disabled(!model.canEdit)
+        Button(model.isOffline ? "Save on this \(Look.device)" : "Save to \(label)") { model.save() }.buttonStyle(BigButton(kind: .main)).disabled(!model.canEdit)
         Button("Save as new…") {
             let old = model.preset?.name.trimmingCharacters(in: .whitespaces) ?? ""
             (isNew, name, slot) = (true, old == "New Preset" ? "" : old, blank.first?.index)
