@@ -346,14 +346,8 @@ final class LiveTests: XCTestCase {
         _ = try find(words("BEGINSWITH 'Offline · only on this '"))
         keepPicture("offline-live-alone")
         keepPictureOnItsSide("offline-live-alone")
-        let unused = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Show ' AND label ENDSWITH ' unused slots'")).firstMatch
-        try tap(app.buttons["Presets"], until: unused)
-        for _ in 0..<5 where !unused.isHittable { app.swipeUp() }
         // One that nobody uses.
-        let empty = app.buttons["02A New Preset"]
-        try tap(unused, until: empty)
-        for _ in 0..<5 where !empty.isHittable { app.swipeDown() }
-        try tap(empty, until: words("== 'This preset has no blocks yet.'"))
+        try openAnEmptyOne()
         func add(_ name: String, until next: XCUIElement) throws {
             let find = app.textFields["Find by name"]
             for _ in 0..<5 where !(app.buttons["Add a block…"].exists && app.buttons["Add a block…"].isHittable) { app.swipeUp() }
@@ -465,6 +459,20 @@ extension LiveTests {
         addTeardownBlock { Self.hasCopy = false }
         try await openWithACopy()
         try tap(copy, until: effect)
+    }
+
+    /// Open a slot that nobody uses. The app remembers whether the list shows those.
+    fileprivate func openAnEmptyOne() throws {
+        try tap(app.buttons["Presets"], until: app.textFields["Find a preset"])
+        let (empty, unused) = (app.buttons["02A New Preset"], app.buttons.matching(
+            NSPredicate(format: "label BEGINSWITH 'Show ' AND label ENDSWITH ' unused slots'")
+        ).firstMatch)
+        if !empty.waitForExistence(timeout: 2) {
+            for _ in 0..<5 where !(unused.exists && unused.isHittable) { app.swipeUp() }
+            try tap(find(unused), until: empty)
+        }
+        for _ in 0..<5 where !empty.isHittable { app.swipeDown() }
+        try tap(empty, until: words("== 'This preset has no blocks yet.'"))
     }
 
     /// Switch the first effect of the preset that shows, and save that.
@@ -955,13 +963,14 @@ extension LiveTests {
         open(try told("PI"), forgetEdits: true)
         try tap(find(app.buttons["Play"]), until: app.buttons["More"], still: Self.onStart)
         let (record, stop) = (app.buttons["Record an idea"], app.buttons["Stop recording"])
-        try tap(app.buttons["Ideas"], until: record)
+        // The Live page has such a button too.
+        try tap(app.buttons["Ideas"], until: app.navigationBars["Ideas"])
         try tap(record, until: stop)
         Thread.sleep(forTimeInterval: 2)
         keepPicture("recording")
         stop.tap()
         _ = try find(record)
-        let more = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More for '")).firstMatch
+        let more = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More for ' AND NOT label BEGINSWITH 'More for this'")).firstMatch
         let download = app.buttons["Share the sound"]
         try tap(find(more), until: download)
         keepPicture("idea")
