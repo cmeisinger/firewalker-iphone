@@ -35,6 +35,13 @@ struct SavedVersion: Decodable {
         return try? reader.decode(SavedVersion.self, from: data)
     }
 
+    /// As if it was playing, to compare it with another one.
+    var playing: Playing {
+        Playing(epoch: 0, preset: 0, edited: false, comparing: false, canUndo: false, canRedo: false, tries: [], tempo: tempo,
+                snapshot: snapshot, snapshots: snapshots, blocks: blocks, spots: [], fork: fork, assignments: assignments,
+                footswitches: footswitches)
+    }
+
     private typealias Pair = (old: Playing.Block?, new: Playing.Block?)
 
     /// The saved blocks with what they are now. One of both is missing if it was added or removed.

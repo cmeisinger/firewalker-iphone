@@ -173,7 +173,6 @@ final class ScreensController: UIViewController {
         pages.live?.asLine6 = start.asLine6
         if !start.isShown { isGoingOffline = false }
         if let inside {
-            if inside.page != "sound" || inside.isMenuOpen { pages.showsTools = false }
             pages.staysAt = inside.isOffline ? nil : pages.shown == .live ? .live : pages.shown == .presets ? .presets : nil
         }
         // Somebody has let go of the pedal, or the passcode is another one: that is for the start page.

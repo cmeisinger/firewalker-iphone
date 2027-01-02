@@ -26,7 +26,12 @@ struct GearList: View {
     @AppStorage("keepsKnobs") private var keepsKnobs = true
     @Environment(\.dismiss) private var dismiss
     @Environment(\.verticalSizeClass) private var height
+    @Environment(\.horizontalSizeClass) private var width
+    @Environment(\.dynamicTypeSize) private var textSize
+    @FocusState private var isFinding: Bool
 
+    /// Then what is fixed at the bottom would take most of the page, and goes into the list.
+    private var isLarge: Bool { textSize.isAccessibilitySize && height != .compact }
     private static let kept = "Kept"
     private var block: Playing.Block? { if case let .change(block) = purpose { block } else { nil } }
     private var offered: [Gear] { block.map(model.others) ?? model.gear.filter { !$0.choices.isEmpty } }
@@ -46,6 +51,7 @@ struct GearList: View {
                 HStack {
                     Image(systemName: "magnifyingglass").foregroundStyle(Look.muted)
                     TextField("Find by name", text: $find, prompt: Text("Find by name").foregroundStyle(Look.muted)).autocorrectionDisabled()
+                        .submitLabel(.search).focused($isFinding)
                     if !find.isEmpty {
                         Button { find = "" } label: { Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44) }
                             .foregroundStyle(Look.muted).accessibilityLabel("Clear")
@@ -73,18 +79,21 @@ struct GearList: View {
                     head
                     chips
                     list(groups)
-                    choices(groups.flatMap(\.gear), isBar: true)
+                    // With the keyboard, there would be one row left. Scrolling closes it.
+                    if !isLarge, !(isFinding && width == .compact) { choices(groups.flatMap(\.gear), isBar: true) }
                 }
                 .frame(maxWidth: 640)
             }
         }
+        .frame(maxWidth: .infinity)
         .page()
         .presentationBackground(Look.ground)
+        .largeSheet()
         .interactiveDismissDisabled(tapped != nil)
         .onAppear {
             if let block { shelf = model.gear(of: block)?.subtypes.first { _ in shelves.count > 1 } }
             if let block, block.isAmp { prefer(model.now?.cab(of: block) == nil ? "Amp only" : "With cab", over: ["With cab", "Amp only"]) }
-            if case let .add(wanted) = purpose { place = wanted ?? places.last }
+            if case let .add(wanted) = purpose { place = wanted ?? model.now?.usualPlace(asLine6: model.asLine6) }
         }
         // Somebody else may have changed the blocks meanwhile, and then this is about other ones.
         .onChange(of: model.now?.epoch) { if tapped == nil { dismiss() } }
@@ -130,6 +139,7 @@ struct GearList: View {
                 }
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         }
         .scrollIndicators(.hidden)
     }
@@ -147,6 +157,10 @@ struct GearList: View {
     private func list(_ groups: [GearBook.Group]) -> some View {
         ScrollViewReader { list in
             List {
+                if isLarge {
+                    choices(groups.flatMap(\.gear), isBar: false).listRowInsets(EdgeInsets()).listRowBackground(Look.ground)
+                        .listRowSeparator(.hidden)
+                }
                 if !fittingKept.isEmpty {
                     Section { ForEach(fittingKept, id: \.name) { row($0) } } header: { header("Kept blocks") }
                 }
@@ -154,11 +168,15 @@ struct GearList: View {
                     Section { ForEach(group.gear) { row($0) } } header: { header("\(group.category) (\(group.gear.count))") }
                 }
                 if groups.isEmpty, fittingKept.isEmpty {
-                    Text(model.gear.isEmpty ? "Getting the list from your Pi…" : "Nothing matches.").foregroundStyle(Look.muted)
-                        .listRowBackground(Look.ground)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(model.gear.isEmpty ? "Getting the list from your Pi…" : "Nothing matches\(category.map { " in \($0)" } ?? "").")
+                            .foregroundStyle(Look.muted)
+                        if category != nil { Button("Look in all kinds") { category = nil }.frame(minHeight: 44) }
+                    }
+                    .listRowBackground(Look.ground).listRowSeparator(.hidden)
                 }
             }
-            .listStyle(.plain).scrollContentBackground(.hidden).scrollDismissesKeyboard(.immediately)
+            .listStyle(.plain).contentMargins(.top, 0, for: .scrollContent).listSectionSpacing(0).scrollContentBackground(.hidden).scrollDismissesKeyboard(.immediately)
             .onAppear {
                 guard let block, let now = model.gear(of: block) else { return }
                 // The list has to be there first.
@@ -196,7 +214,8 @@ struct GearList: View {
 
     private func line(_ id: String, _ name: String, _ below: String, _ gear: Gear?, isNow: Bool, canChoose: Bool,
                       _ onTap: @escaping () -> Void) -> some View {
-        Button(action: onTap) {
+        // The one in use stays at full strength, as it is the one to find.
+        Button { if canChoose { onTap() } } label: {
             HStack(spacing: 12) {
                 PiPicture(link: model.link, name: gear?.picture ?? gear?.drawing, category: gear?.kind ?? "").frame(width: 56, height: 40)
                 VStack(alignment: .leading, spacing: 2) {
@@ -213,7 +232,7 @@ struct GearList: View {
             }
             .frame(minHeight: 72).contentShape(.rect)
         }
-        .buttonStyle(.plain).disabled(!canChoose || tapped != nil && problem.isEmpty || !model.canEdit)
+        .buttonStyle(.plain).disabled(!canChoose && !isNow || tapped != nil && problem.isEmpty || !model.canEdit)
         .id(id)
         .listRowBackground(Look.ground).listRowSeparatorTint(Look.line)
         .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
@@ -240,12 +259,7 @@ struct GearList: View {
         let all = GearBook.ways(shown)
         VStack(spacing: 8) {
             if block == nil, places.count > 1 {
-                HStack {
-                    Text("Place")
-                    Spacer()
-                    Picker("Place", selection: $place) { ForEach(places, id: \.self) { Text($0.words).tag(Optional($0)) } }
-                }
-                .frame(minHeight: 44)
+                MenuRow(name: "Place", choices: places.map { (Optional($0), $0.words) }, value: $place)
             }
             ForEach(all, id: \.self) { ways in
                 Picker(ways.joined(separator: " or "), selection: Binding(
@@ -255,7 +269,7 @@ struct GearList: View {
             }
             if block?.isAmp == true { Toggle("Keep my knob settings", isOn: $keepsKnobs).frame(minHeight: 44) }
         }
-        .padding(.horizontal, 16).padding(.vertical, 8)
+        .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 16)
         .background(isBar ? Look.raised : Look.ground, ignoresSafeAreaEdges: .bottom)
     }
 }
@@ -263,10 +277,17 @@ struct GearList: View {
 /// Dividing a preset over two paths. Nothing is sent before Done.
 struct PathsView: View {
     @ObservedObject var model: LiveModel
-    @State var paths: Paths
+    @State private var paths: Paths
     /// What the blocks were numbered for.
     let epoch: Int
+    /// As the pedal has it.
+    let first: Paths
     @Environment(\.dismiss) private var dismiss
+
+    init(model: LiveModel, paths: Paths, epoch: Int) {
+        (self.model, self.epoch, first) = (model, epoch, paths)
+        _paths = State(initialValue: paths)
+    }
 
     private func name(_ block: Playing.Block) -> String { block.title(asLine6: model.asLine6) }
 
@@ -278,7 +299,7 @@ struct PathsView: View {
                 Text("Two paths").font(.headline).accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button("Done") {
-                    model.divide(paths)
+                    if paths != first { model.divide(paths) }
                     dismiss()
                 }
                 .fontWeight(.semibold).disabled(!model.canEdit)
@@ -300,6 +321,7 @@ struct PathsView: View {
                     if !paths.second.isEmpty {
                         VStack(spacing: 0) {
                             end("Splits", paths.split, from: 0) { paths.setSplit($0) }
+                            Look.line.frame(height: 1)
                             end("Joins", paths.join, from: paths.count(to: paths.split)) { paths.setJoin($0) }
                         }
                         .padding(.vertical, 8)
@@ -310,8 +332,10 @@ struct PathsView: View {
             }
         }
         .frame(maxWidth: 640)
+        .frame(maxWidth: .infinity)
         .page()
         .presentationBackground(Look.ground)
+        .largeSheet()
         .onChange(of: model.now?.epoch) { if $1 != epoch { dismiss() } }
     }
 
@@ -325,15 +349,9 @@ struct PathsView: View {
     }
 
     private func end(_ words: String, _ now: Int?, from: Int, _ set: @escaping (Int?) -> Void) -> some View {
-        HStack {
-            Text(words)
-            Spacer()
-            Picker(words, selection: Binding(get: { now }, set: set)) {
-                if from == 0 { Text("At the start").tag(Int?.none) }
-                ForEach(paths.first.dropFirst(max(from - 1, 0))) { Text("After \(name($0))").tag(Optional($0.id)) }
-            }
-        }
-        .frame(minHeight: 44)
+        let start: [(Int?, String)] = from == 0 ? [(nil, "At the start")] : []
+        let others = paths.first.dropFirst(max(from - 1, 0)).map { (Optional($0.id), "After \(name($0))") }
+        return MenuRow(name: words, choices: start + others, value: Binding(get: { now }, set: set))
     }
 
     private var inWords: String {

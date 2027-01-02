@@ -67,6 +67,7 @@ final class GearTests: XCTestCase {
         XCTAssertEqual(now.wholeBlocks.map(\.name), ["A", "B", "D", "C"])
         XCTAssertEqual(now.parts.second.map(\.name), ["D"])
         XCTAssertEqual(now.places(asLine6: false).map(\.words), ["On path 1, after B", "On path 2, after D"])
+        XCTAssertEqual(now.usualPlace(asLine6: false)?.spot, 5, "nobody expects it on the second path")
         XCTAssertEqual(now.targets(for: 4, asLine6: false).map(\.to), [5])
         XCTAssertEqual(now.targets(for: 1, asLine6: false).map(\.to), [2, 3, 12])
 
@@ -109,5 +110,30 @@ final class GearTests: XCTestCase {
         let data = try JSONSerialization.data(withJSONObject: kept.json)
         XCTAssertEqual(try JSONDecoder().decode(KeptBlock.self, from: data), kept)
         XCTAssert(KeptBlock(name: "Mine", block: amp, cab: nil).json["cab"] is NSNull, "the Pi wants to be told that there is none")
+    }
+
+    func testSurprise() {
+        var bass = gear("Bass amp"); bass.subtypes = ["Bass"]
+        let all = [gear("Old amp"), gear("New amp"), bass, gear("Hall", nil, "Reverb", ways: ["Mono", "Stereo"]),
+                   gear("Fuzz", nil, "Drive", ways: ["Stereo", "Mono"])]
+        var amp = block(2, "Old amp", 1)
+        amp.category = "amp"
+        let now = playing([block(1, "Delay", 0), amp].map { var one = $0; if one.name == "Delay" { one.category = "delay" }; return one })
+        let new = Surprise(now, all) { $0.first }
+        XCTAssertEqual(new.chosen.map(\.name), ["New amp", "Hall", "Fuzz"], "not the same again, and none for a bass")
+        XCTAssertEqual(new.parts, [
+            .init(block: 2, model: 1), // without a cab, as before
+            .init(model: 1), // in stereo, at the end
+            .init(before: 2, model: 1), // in mono, right before the amp
+        ])
+        XCTAssertEqual(Surprise(now, []).parts, [])
+        XCTAssert(new.parts[1].json["before"] is NSNull, "it is sent, as the Pi wants it")
+    }
+
+    func testChangesInShort() {
+        let change = { (what: String) in SendingState.Change(what: what, how: [.init(name: "Gain", old: "1.0", new: "2.0")]) }
+        XCTAssertEqual(Comparison.inShort([change("A")]), "A: Gain 1.0 → 2.0")
+        XCTAssertEqual(Comparison.inShort(["A", "B", "C", "D"].map(change)), "A: Gain 1.0 → 2.0; B: Gain 1.0 → 2.0; and 2 more")
+        XCTAssertEqual(Comparison.inShort([.init(what: "Something", how: [])]), "Something")
     }
 }

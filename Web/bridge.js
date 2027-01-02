@@ -156,13 +156,12 @@
     return { page: pageNow(), isMenuOpen: !get("menu").hidden, isOffline: Boolean(offline) };
   };
 
-  /** The app calls this to go to another page. `tools` is this page's own Live page, for what the app cannot do yet. */
+  /** The app calls this to go to another page. */
   window.firewalkerOpen = (page) => {
     if (!insideNow()) return;
     if (page === "start") document.getElementById("to-start").click();
     else if (page === "menu") showMenu(document.getElementById("menu").hidden);
-    else openPage(page === "tools" ? "sound" : page);
-    if (page === "tools" && look === "stage" && !isEditing) document.getElementById("switch-stage").click();
+    else openPage(page);
   };
 
   /** The app calls this to say whether its own bar shows. */

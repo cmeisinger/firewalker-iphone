@@ -24,7 +24,9 @@ struct PedalState: Decodable, Equatable {
     var settings: Settings?
 
     struct Backups: Decodable, Equatable {
-        /// How far a restore or a move is, in percent.
+        /// How far a backup is, in percent.
+        var running: Int?
+        /// The same for a restore or a move.
         var restoring: Int?
         /// When the newest one was made.
         var latest: Int?
@@ -99,6 +101,8 @@ final class PiLink: ObservableObject {
     @Published private(set) var recorder: Recorder?
     /// What somebody kept with its knobs.
     @Published private(set) var keptBlocks: [KeptBlock] = []
+    /// What somebody wrote down, by slot.
+    @Published private(set) var notes: [Int: String] = [:]
     /// The slots with a star.
     @Published private(set) var favorites: Set<Int> = []
     @Published private(set) var isOnline = false
@@ -306,6 +310,9 @@ final class PiLink: ObservableObject {
         case "favorites":
             struct All: Decodable { var presets: Set<Int> }
             if let all = try? reader.decode(All.self, from: data).presets, all != favorites { favorites = all }
+        case "notes":
+            struct All: Decodable { var notes: [Int: String] }
+            if let all = try? reader.decode(All.self, from: data).notes, all != notes { notes = all }
         case "kept_blocks":
             struct All: Decodable { var blocks: [KeptBlock] }
             if let all = try? reader.decode(All.self, from: data).blocks, all != keptBlocks { keptBlocks = all }

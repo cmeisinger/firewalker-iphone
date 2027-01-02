@@ -81,6 +81,10 @@ final class LiveModel: ObservableObject {
     @Published var moving: Int?
     /// What was removed, for a few seconds, as that is undone easily.
     @Published private(set) var removed = ""
+    private var removing: Task<Void, Never>?
+    /// The earlier version that somebody wanted to hear, which shows as long as it plays.
+    @Published private(set) var heard: EarlierVersion?
+    private var surprise: (epoch: Int, chosen: [Gear])?
     /// A block is on its way, so nothing else can be.
     @Published private(set) var isBuilding = false
     /// The block that somebody just put in, once the pedal has it.
@@ -135,7 +139,9 @@ final class LiveModel: ObservableObject {
             (turned, held) = ([:], [])
             isStepping = false
             moving = nil
+            if before.preset != playing.preset { forgetRemoved() }
             follow(before, playing)
+            tellSurprise(playing)
         }
         if let id = awaited?(playing) { (open, awaited) = (id, nil) }
         if let asked, asked.epoch != playing.epoch || !playing.edited { self.asked = nil }
@@ -174,7 +180,17 @@ final class LiveModel: ObservableObject {
         return false
     }
 
-    private func edit(_ type: String, _ values: [String: Any] = [:]) { if canEdit { Task { await run(type, values) } } }
+    private func edit(_ type: String, _ values: [String: Any] = [:]) {
+        guard canEdit else { return }
+        forgetRemoved()
+        Task { await run(type, values) }
+    }
+
+    /// The button beside it is the usual undo, so it is only right until something else changes.
+    private func forgetRemoved() {
+        removing?.cancel()
+        if !removed.isEmpty { removed = "" }
+    }
 
     // MARK: Playing
 
@@ -189,6 +205,7 @@ final class LiveModel: ObservableObject {
 
     private func load(_ slot: Int, discard: Bool = false) {
         guard let now, steps.want(slot, now: now, at: .now) else { return }
+        forgetRemoved()
         Task {
             switch await link.run("select_preset", ["index": slot, "discard": discard]) {
             case .accepted: break
@@ -240,6 +257,7 @@ final class LiveModel: ObservableObject {
 
     func turn(_ block: Int, _ knob: Knob, to value: Double) {
         guard let now, canEdit, value != self.value(block, knob) else { return }
+        forgetRemoved()
         let key = KnobKey(block: block, param: knob.id)
         turned[key] = value
         pace.add(.init(epoch: now.epoch, block: block, param: knob.id, value: value))
@@ -291,6 +309,7 @@ final class LiveModel: ObservableObject {
     /// Send a change of the blocks, and wait for it. What the Pi refuses comes back in its own words.
     private func build(_ type: String, _ values: [String: Any], _ find: @escaping (Playing) -> Int?) async -> String? {
         guard let now, canEdit, !isBuilding else { return "That did not work right now. Try again." }
+        forgetRemoved()
         isBuilding = true
         defer { isBuilding = false }
         awaited = find
@@ -380,18 +399,37 @@ final class LiveModel: ObservableObject {
         guard canEdit else { return }
         let name = block.title(asLine6: asLine6)
         open = nil
-        Task {
-            guard await run("remove_block", ["block": block.id]) else { return }
+        forgetRemoved()
+        removing = Task {
+            guard await run("remove_block", ["block": block.id]), !Task.isCancelled else { return }
             removed = "\(name) removed"
             try? await Task.sleep(for: .seconds(6))
-            if removed == "\(name) removed" { removed = "" }
+            if !Task.isCancelled { removed = "" }
         }
     }
 
-    func undoRemoving() {
-        removed = ""
-        undo()
+    // MARK: Footswitches and pedals
+
+    // What is `nil` is sent too: that takes it away.
+    func assign(_ block: Playing.Block, switch number: Int?) {
+        edit("assign_switch", ["block": block.id, "number": number as Any? ?? NSNull()])
     }
+
+    func assign(_ block: Playing.Block, midi number: Int?) {
+        edit("assign_midi", ["block": block.id, "cc": number as Any? ?? NSNull()])
+    }
+
+    func assign(_ block: Int, _ param: Int, to mover: Playing.Controller?) {
+        edit("assign_control", ["block": block, "param": param, "controller": mover?.json as Any? ?? NSNull()])
+    }
+
+    func setTravel(_ block: Int, _ param: Int, _ end: String, to value: Double) {
+        edit("set_travel", ["block": block, "param": param, "end": end, "value": value])
+    }
+
+    func set(_ footswitch: Playing.Footswitch) { edit("set_footswitch", ["footswitch": footswitch.json]) }
+
+    // MARK: Paths, and keeping
 
     func divide(_ paths: Paths) { edit("set_paths", ["paths": paths.json]) }
 
@@ -416,6 +454,7 @@ final class LiveModel: ObservableObject {
 
     private func step(_ type: String, _ values: [String: Any] = [:]) {
         guard isThere, !isReadOnly, !isStepping else { return }
+        forgetRemoved()
         isStepping = true
         Task {
             if await !run(type, values) { isStepping = false }
@@ -488,6 +527,102 @@ final class LiveModel: ObservableObject {
     }
 
     func rename(_ name: String) { edit("rename", ["name": name]) }
+
+    // MARK: The whole preset
+
+    /// Slots that nobody uses, as nothing is ever replaced. The next one after this is the easiest to find with a foot.
+    var blank: [PresetEntry] {
+        let at = now?.preset ?? 0
+        let all = link.presets.filter { $0.unused && $0.index != at }
+        return all.filter { $0.index > at } + all.filter { $0.index < at }
+    }
+
+    func note(_ words: String, about preset: PresetEntry) async -> Bool {
+        switch await link.run("set_note", ["index": preset.index, "note": words]) {
+        case .accepted: return true
+        case let .refused(why): link.say(why)
+        case .unknown: link.say("The connection was lost. Try again.")
+        }
+        return false
+    }
+
+    /// As many as the Pi keeps.
+    static let mostTries = 6
+    var canKeepTry: Bool { canEdit && now.map { $0.trying == nil && $0.tries.count < Self.mostTries } == true }
+    func keepTry() { edit("keep_try") }
+    func hear(try number: Int) { if canEdit { step("hear_try", ["number": number]) } }
+    func drop(try number: Int) { edit("drop_try", ["number": number]) }
+
+    func hear(_ version: EarlierVersion) -> Bool {
+        guard canEdit, !isStepping else { return false }
+        heard = version
+        step("hear_version", ["backup": version.id])
+        return true
+    }
+
+    /// The pedal is written to, over what the slot has. `discard` is what somebody was told about their changes.
+    func putBack(_ version: EarlierVersion, in preset: PresetEntry, discard: Bool) -> Bool {
+        guard canEdit, now?.preset == preset.index, now?.edited == discard else { return false }
+        write("restore", ["backup": version.id, "parts": ["presets"], "index": preset.index, "discard": discard],
+              done: "\(label(preset)) is as it was on \(version.when).")
+        return true
+    }
+
+    func copy(_ preset: PresetEntry, to slot: PresetEntry) {
+        write("copy_preset", ["from": preset.index, "to": slot.index, "name": preset.name], done: "\(preset.name) is in \(label(slot)) now too.")
+    }
+
+    func delete(_ preset: PresetEntry, discard: Bool) {
+        guard isThere, now?.preset == preset.index, self.preset == preset, now?.edited == discard else {
+            return link.say("It was changed meanwhile, so nothing was deleted.")
+        }
+        Task {
+            if case let .refused(words) = await link.run("delete_preset", ["index": preset.index, "name": preset.name, "discard": discard]) {
+                link.say(words)
+            }
+        }
+    }
+
+    /// These go on after they were accepted. The Pi then counts on, and says how it went.
+    private func write(_ type: String, _ values: [String: Any], done: String) {
+        let before = link.state?.backups?.version
+        Task {
+            switch await link.run(type, values) {
+            case .accepted: break
+            case let .refused(words): return link.say(words)
+            case .unknown: return link.say("The connection was lost. Look whether it was done.")
+            }
+            // The pretend pedal keeps no backups, and is done at once.
+            guard let before else { return say(done) }
+            while !Task.isCancelled {
+                if let now = link.state?.backups, link.isOnline {
+                    if now.version < before { return link.say("Your Pi started again. Look whether it was done.") }
+                    if now.version > before, now.restoring == nil, now.running == nil, now.problem != nil || now.restored != nil {
+                        if let problem = now.problem { link.say(problem) } else { say(done) }
+                        return
+                    }
+                    say("Writing to the pedal… Leave it alone until this is done.")
+                }
+                try? await Task.sleep(for: .milliseconds(200))
+            }
+        }
+    }
+
+    func surpriseMe() {
+        guard let now, canEdit, !isStepping else { return }
+        let new = Surprise(now, gear)
+        guard !new.parts.isEmpty else { return }
+        surprise = (now.epoch, new.chosen)
+        step("put_in", ["parts": new.parts.map(\.json)])
+    }
+
+    /// Say what there is now. The pedal may have refused one, if it has no power left for it.
+    private func tellSurprise(_ now: Playing) {
+        guard let surprise, surprise.epoch != now.epoch else { return }
+        self.surprise = nil
+        let there = surprise.chosen.filter { gear in now.blocks.contains { $0.name == gear.name } }.map { $0.title(asLine6: asLine6) }
+        if !there.isEmpty { say("Surprise: \(there.joined(separator: ", ")). Undo brings your sound back.") }
+    }
 
     // MARK: Recording
 

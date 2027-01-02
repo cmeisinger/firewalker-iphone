@@ -115,6 +115,52 @@ enum GearBook {
     }
 }
 
+/// Another amp, drive and reverb, for a sound that nobody would have thought of. As in Firewalker's `web/app/surprise.js`.
+struct Surprise {
+    struct Part: Equatable {
+        /// The one it takes the place of.
+        var block: Int?
+        var before: Int?
+        var model: Int
+        var cab: Int?
+
+        var json: [String: Any] {
+            ["block": block as Any? ?? NSNull(), "before": before as Any? ?? NSNull(), "model": model, "cab": cab as Any? ?? NSNull()]
+        }
+    }
+
+    var chosen: [Gear] = []
+    var parts: [Part] = []
+
+    init(_ now: Playing, _ all: [Gear], pick: ([Gear]) -> Gear? = { $0.randomElement() }) {
+        let inOrder = now.blocks.filter { $0.partOf == nil }.sorted { ($0.lane, $0.position) < ($1.lane, $1.position) }
+        let amp = inOrder.first { $0.category == "amp" }
+        for kind in ["amp", "reverb", "drive"] {
+            let old = inOrder.first { $0.category == kind }
+            // An amp is for guitar or for bass, as the one before.
+            let shelf = all.first { $0.name == old?.name && $0.kind == kind }?.subtypes.first ?? "Guitar"
+            let others = all.filter {
+                $0.kind == kind && !$0.choices.isEmpty && $0.name != old?.name && (kind != "amp" || $0.subtypes.contains(shelf))
+            }
+            guard let gear = pick(others), let choice = Self.choice(of: gear, in: now, for: old) else { continue }
+            chosen.append(gear)
+            // Everything but a reverb belongs near the front. A drive goes right before the amp.
+            let next = kind == "reverb" ? nil : kind == "drive" && amp?.lane == 0 ? amp : inOrder.first
+            parts.append(Part(block: old?.id, before: old == nil ? next?.id : nil, model: choice.model, cab: choice.cab))
+        }
+        // Adding one moves the others up, and the pedal numbers them by their place. So what is there is changed first.
+        parts = parts.filter { $0.block != nil } + parts.filter { $0.block == nil }
+    }
+
+    /// An amp with a cab where there would be none, a drive in mono, and a reverb in stereo.
+    private static func choice(of gear: Gear, in now: Playing, for old: Playing.Block?) -> Gear.Choice? {
+        guard gear.kind == "amp" else { return gear.choice([gear.kind == "reverb" ? "Stereo" : "Mono"]) }
+        let hasOther = now.blocks.contains { $0.partOf == nil && ["cab", "ir"].contains($0.category) }
+        let isWithCab = old.map { now.cab(of: $0) != nil } ?? !hasOther
+        return gear.choices.first { ($0.cab != nil) == isWithCab } ?? gear.choices.first
+    }
+}
+
 /// Where a block can go.
 extension Playing {
     /// Somewhere to add one.
@@ -177,6 +223,12 @@ extension Playing {
             places.append(Place(spot: end.id, words: all.last.map { "After \($0.title(asLine6: asLine6))" } ?? "At the start"))
         }
         return places
+    }
+
+    /// Where somebody expects one who did not say where: at the end, and not on the second path.
+    func usualPlace(asLine6: Bool) -> Place? {
+        let all = places(asLine6: asLine6)
+        return all.last { place in spots.contains { $0.id == place.spot && $0.lane == 0 } } ?? all.last
     }
 
     private static func capital(_ words: String) -> String { words.prefix(1).uppercased() + words.dropFirst() }

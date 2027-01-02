@@ -66,6 +66,8 @@ struct Playing: Decodable, Equatable {
         var kind: String
         var number: Int?
 
+        var json: [String: Any] { number.map { ["kind": kind, "number": $0] } ?? ["kind": kind] }
+
         /// Such as `EXP 1`, for where there is little room.
         var inShort: String {
             let number = number.map(String.init) ?? ""
@@ -90,6 +92,8 @@ struct Playing: Decodable, Equatable {
         var name: String?
         var momentary: Bool
         var color: Int
+
+        var json: [String: Any] { ["number": number, "name": name as Any? ?? NSNull(), "momentary": momentary, "color": color] }
     }
 
     /// Changes from before the pedal was last off.

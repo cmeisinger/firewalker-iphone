@@ -70,16 +70,58 @@ extension View {
 
     /// What went wrong, or well, for a few seconds.
     func notice(_ words: String, above bottom: CGFloat = 0, isWarning: Bool = true) -> some View {
-        overlay(alignment: .bottom) {
-            if !words.isEmpty {
-                Text(words).padding(16).background(Look.lifted, in: .rect(cornerRadius: 12))
-                    .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Look.line) }
-                    .padding(16).padding(.bottom, bottom)
-                    .allowsHitTesting(false) // what it covers still works
+        notice(words, above: bottom, isWarning: isWarning) { EmptyView() }
+    }
+
+    /// The same, with something else to show there, above it.
+    func notice(_ words: String, above bottom: CGFloat = 0, isWarning: Bool = true, @ViewBuilder with other: () -> some View) -> some View {
+        let other = other()
+        return overlay(alignment: .bottom) {
+            VStack(spacing: 8) {
+                other
+                if !words.isEmpty {
+                    Text(words).padding(16).background(Look.lifted, in: .rect(cornerRadius: 12))
+                        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Look.line) }
+                        .allowsHitTesting(false) // what it covers still works
+                }
             }
+            .padding(.horizontal, 16).padding(.bottom, bottom + 16)
         }
         .onChange(of: words) { if !words.isEmpty { AccessibilityNotification.Announcement(words).post() } }
         .sensoryFeedback(.warning, trigger: words) { isWarning && $1 != $0 && !$1.isEmpty }
+    }
+}
+
+/// A choice in a row, with its value at the right. Long values have two lines.
+struct MenuRow<Value: Hashable>: View {
+    let name: String
+    let choices: [(value: Value, words: String)]
+    @Binding var value: Value
+
+    var body: some View {
+        HStack(spacing: 16) {
+            Text(name)
+            Spacer(minLength: 0)
+            Menu {
+                Picker(name, selection: $value) { ForEach(choices, id: \.value) { Text($0.words).tag($0.value) } }
+            } label: {
+                HStack(spacing: 6) {
+                    Text(choices.first { $0.value == value }?.words ?? "").multilineTextAlignment(.trailing).lineLimit(2)
+                    Image(systemName: "chevron.up.chevron.down").font(.footnote)
+                }
+                .frame(minHeight: 44).contentShape(.rect)
+            }
+            .accessibilityLabel(name).accessibilityValue(choices.first { $0.value == value }?.words ?? "")
+        }
+        .padding(.vertical, 4).frame(minHeight: 52)
+    }
+}
+
+extension View {
+    /// A sheet as large as iOS has on an iPad. Before iOS 18 it has the usual size.
+    @ViewBuilder
+    func largeSheet() -> some View {
+        if #available(iOS 18, *) { presentationSizing(.page) } else { self }
     }
 }
 

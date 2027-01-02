@@ -61,7 +61,14 @@ own. Screenshots and a recording are in the run's artifacts for 7 days. Open the
 3. See on the real iPhone whether it locks itself while it sends for long, and what the list says
    when it is opened again. On a simulator, leaving the app while it sends did no harm.
 4. The [native screens](#native-screens-for-the-app-store), part by part.
-5. Run `./install.sh` again before the 7 days are over. Installing again earlier did not move the date: Xcode used the
+5. Let people choose what is in the lower bar, as the owner wants it here and on the web page: up to four of Live, Presets,
+   Tracks, Tuner, Ideas, Set lists, Gear and Settings, in that order, on a page "Lower bar" in Settings. The flame and More
+   always stay. The app keeps the choice itself, and hides the web page's own row, `#open-shortcuts`.
+   The page always says: "Choose up to four pages to open with one tap. With four on, switch one off to choose another. All
+   pages stay under More." Below the list: "This is for this phone only." With four on, the other rows are gray, and a tap on
+   one says: "Four are on. Switch one off first." Gear still counts as chosen while it is not there. If somebody then adds a
+   page and there would be more than four, Gear goes.
+6. Run `./install.sh` again before the 7 days are over. Installing again earlier did not move the date: Xcode used the
    provisioning profile that it had. When it makes a new one is not known yet, so look at the date after installing.
 
 ## Decisions

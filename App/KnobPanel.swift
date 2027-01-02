@@ -5,12 +5,11 @@ struct KnobPanel: View {
     @ObservedObject var model: LiveModel
     let block: Playing.Block
     var columns = 1
-    /// For what the app cannot do itself yet.
-    let onTools: () -> Void
     @State private var showsCab = false
     @State private var fine: Int?
     @State private var isChanging = false
     @State private var isKeeping = false
+    @State private var isAssigning = false
     @State private var name = ""
     @AppStorage("keepsKnobs") private var keepsKnobs = true
     @AppStorage("showsSeldomKnobs") private var showsSeldom = false
@@ -46,6 +45,7 @@ struct KnobPanel: View {
             if !model.isReadOnly { more.disabled(!model.canEdit || model.isBuilding) }
         }
         .sheet(isPresented: $isChanging) { GearList(model: model, purpose: .change(block)) }
+        .sheet(isPresented: $isAssigning) { AssignView(model: model, block: block, epoch: model.now?.epoch ?? 0) }
         .alert("Keep this block?", isPresented: $isKeeping) {
             TextField("Name", text: $name).autocorrectionDisabled()
             Button("Cancel", role: .cancel) {}
@@ -66,7 +66,7 @@ struct KnobPanel: View {
         if columns > 1, !textSize.isAccessibilitySize {
             HStack(spacing: 8) {
                 if canChange { Button("Change") { isChanging = true } }
-                Button("Footswitches") { onTools() }
+                Button("Footswitches") { isAssigning = true }
                 if canChange { Button("Keep") { askToKeep() } }
                 if canMove { Button("Move") { model.moving = block.id } }
                 Button("Remove") { model.remove(block) }.buttonStyle(BigButton(kind: .danger))
@@ -75,7 +75,7 @@ struct KnobPanel: View {
         } else {
             VStack(spacing: 0) {
                 if canChange { way("Change to another") { isChanging = true } }
-                way("Footswitches and pedals") { onTools() }
+                way("Footswitches and pedals") { isAssigning = true }
                 if canChange { way("Keep for other presets…") { askToKeep() } }
             }
             HStack(spacing: 8) {
