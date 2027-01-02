@@ -644,7 +644,10 @@ final class LiveModel: ObservableObject {
 
     /// The pedal is written to, over what the slot has. `discard` is what somebody was told about their changes.
     func putBack(_ version: EarlierVersion, in preset: PresetEntry, discard: Bool) -> Bool {
-        guard canEdit, now?.preset == preset.index, now?.edited == discard else { return false }
+        guard canEdit, now?.preset == preset.index, self.preset == preset, now?.edited == discard else {
+            link.say("It was changed meanwhile, so nothing was put back.")
+            return false
+        }
         write("restore", ["backup": version.id, "parts": ["presets"], "index": preset.index, "discard": discard],
               done: "\(label(preset)) is as it was on \(version.when).")
         return true

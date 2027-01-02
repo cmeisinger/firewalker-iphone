@@ -35,8 +35,10 @@ struct OfflinePreset {
 
     private static func id(_ block: Object) -> Int { block["id"] as? Int ?? -1 }
     private static func owner(_ block: Object) -> Int? { block["part_of"] as? Int }
-    private static func lane(_ block: Object) -> Int { block["lane"] as? Int ?? 0 }
-    private static func position(_ block: Object) -> Int { block["position"] as? Int ?? 0 }
+    private static func lane(_ block: Object) -> Int { place(block["lane"]) }
+    private static func position(_ block: Object) -> Int { place(block["position"]) }
+    /// A path has a few places. With a number far beyond them, moving a block would take forever, or end the app.
+    private static func place(_ number: Any?) -> Int { (number as? Int).flatMap { (-1000...1000).contains($0) ? $0 : nil } ?? 0 }
     private static func isPart(_ block: Object, of id: Int) -> Bool { Self.id(block) == id || owner(block) == id }
 
     var ids: Set<Int> { Set(blocks.map(Self.id)) }

@@ -5,6 +5,23 @@ extension Int {
     init(near number: Double) { self = number.isNaN ? 0 : Int(Swift.min(Swift.max(number, -1e15), 1e15)) }
 }
 
+/// Every whole number that this app reads from JSON comes through here, as Swift takes these for its own ones. Adding one to
+/// the largest number that there is would end the app, so what holds such a number is refused. Times and sizes are far smaller.
+extension KeyedDecodingContainer {
+    private func small(_ number: Int, _ key: Key) throws -> Int {
+        guard number.magnitude <= 1_000_000_000_000_000 else {
+            throw DecodingError.dataCorruptedError(forKey: key, in: self, debugDescription: "No Pi sends a number this large.")
+        }
+        return number
+    }
+
+    func decode(_: Int.Type, forKey key: Key) throws -> Int { try small(Int(decode(Int64.self, forKey: key)), key) }
+
+    func decodeIfPresent(_: Int.Type, forKey key: Key) throws -> Int? {
+        try decodeIfPresent(Int64.self, forKey: key).map { try small(Int($0), key) }
+    }
+}
+
 /// Seconds as minutes and seconds.
 func clock(_ seconds: Double) -> String { String(format: "%d:%02d", Int(near: seconds) / 60, Int(near: seconds) % 60) }
 
