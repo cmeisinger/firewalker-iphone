@@ -38,32 +38,23 @@ struct KnobRow: View {
 
     private var turning: some View {
         VStack(alignment: .leading, spacing: 8) {
-            ZStack(alignment: .topTrailing) {
-                VStack(alignment: .leading, spacing: 8) {
-                    let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading))
-                        : AnyLayout(HStackLayout(spacing: 8))
-                    layout {
-                        Text(knob.name)
-                        mover
-                        if !textSize.isAccessibilitySize { Spacer(minLength: 8) }
-                        words.opacity(canTurn && !textSize.isAccessibilitySize ? 0 : 1)
-                    }
-                    .frame(minHeight: 28)
-                    bar
+            VStack(alignment: .leading, spacing: 8) {
+                let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading))
+                    : AnyLayout(HStackLayout(spacing: 8))
+                layout {
+                    Group { Text(knob.name); mover }.allowsHitTesting(false)
+                    if !textSize.isAccessibilitySize { Spacer(minLength: 8) }
+                    if canTurn { Button { fine = isFine ? nil : knob.id } label: { valueToTap }.buttonStyle(.plain) } else { words }
                 }
-                .allowsHitTesting(false)
-                if canTurn { PanArea(onPan: pan) }
-                // Over the handle, so that a tap reaches it.
-                if canTurn, !textSize.isAccessibilitySize {
-                    Button { fine = isFine ? nil : knob.id } label: {
-                        words.frame(minWidth: 64, minHeight: 44, alignment: .trailing).contentShape(.rect)
-                    }
-                    .buttonStyle(.plain).offset(y: -8)
-                }
+                .frame(minHeight: 32)
+                bar.allowsHitTesting(false)
             }
+            // Behind the value, so that a tap reaches that.
+            .background { if canTurn { PanArea(onPan: pan).padding(.vertical, -8) } }
             .frame(minHeight: 48)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(knob.name + spokenMovers)
+            .accessibilityIdentifier("knob")
             .accessibilityValue(knob.inWords(value))
             .accessibilityAdjustableAction { direction in
                 if canTurn { onTurn(knob.value(direction == .increment ? 1 : -1, from: value)) }
@@ -78,6 +69,12 @@ struct KnobRow: View {
     }
 
     private var words: some View { Text(knob.inWords(value)).fontWeight(.semibold).monospacedDigit() }
+
+    /// It looks smaller than what a finger can hit.
+    private var valueToTap: some View {
+        words.padding(.horizontal, 10).frame(minWidth: 52, minHeight: 32).background(Look.lifted, in: .rect(cornerRadius: 8))
+            .padding(.vertical, 6).contentShape(.rect).padding(.vertical, -6)
+    }
 
     private var bar: some View {
         GeometryReader { space in

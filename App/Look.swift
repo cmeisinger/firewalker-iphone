@@ -75,8 +75,10 @@ extension View {
                 Text(words).padding(16).background(Look.lifted, in: .rect(cornerRadius: 12))
                     .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Look.line) }
                     .padding(16).padding(.bottom, bottom)
+                    .allowsHitTesting(false) // what it covers still works
             }
         }
+        .onChange(of: words) { if !words.isEmpty { AccessibilityNotification.Announcement(words).post() } }
         .sensoryFeedback(.warning, trigger: words) { isWarning && $1 != $0 && !$1.isEmpty }
     }
 }

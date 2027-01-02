@@ -21,6 +21,8 @@ struct SaveSheet: View {
         return saved.changes(to: now, asLine6: model.asLine6)
     }
 
+    @Environment(\.verticalSizeClass) private var height
+
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
@@ -31,7 +33,9 @@ struct SaveSheet: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             // Always in the same place, however long the list is.
-            VStack(spacing: 8) { if isNew { newButtons } else if let target { leaveButtons(target) } else { saveButtons } }.padding(16)
+            // On an iPhone on its side, the keyboard leaves room for one row of them.
+            let layout = isNew && height == .compact ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(spacing: 8))
+            layout { if isNew { newButtons } else if let target { leaveButtons(target) } else { saveButtons } }.padding(16)
         }
         .frame(maxWidth: 560)
         .page()

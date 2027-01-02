@@ -890,6 +890,37 @@ extension LiveTests {
         (drive(state)["params"] as? [[String: Any]])?.first { $0["name"] as? String == "Gain" }?["value"] as? Double ?? -1
     }
 
+    /// Nothing that somebody needs may be out of reach, also with the largest text that iOS has.
+    func testLiveWithVeryLargeText() throws {
+        let usual = app.launchArguments
+        defer { app.launchArguments = usual }
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        open(try told("PI"), forgetEdits: true, goesOn: true)
+        _ = try find(app.buttons["More for this preset"])
+        settled(app.buttons["Play"]).tap()
+        let last = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Snapshot 4'")).firstMatch
+        let next = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Next: '")).firstMatch
+        XCTAssert(settled(last).isHittable)
+        XCTAssert(next.isHittable)
+        keepPicture("play-very-large")
+        keepPictureOnItsSide("play-very-large")
+        let save = app.buttons["Save…"]
+        try tap(app.buttons["Edit"], until: save)
+        XCTAssertLessThanOrEqual(settled(save).frame.maxY, app.buttons["Tuner"].frame.minY)
+        keepPicture("edit-very-large")
+        keepPictureOnItsSide("edit-very-large")
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            try tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'MXR Dyna Comp'")).firstMatch, until: app.descendants(matching: .any).matching(identifier: "knob").firstMatch)
+        }
+        // A tap on the value has the fine steps, also with text of this size.
+        let knob = app.descendants(matching: .any).matching(identifier: "knob").firstMatch
+        let more = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More ' AND label != 'More for this preset'")).firstMatch
+        for _ in 0..<5 where !(knob.exists && knob.isHittable) { app.swipeUp() }
+        settled(try find(knob)).coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.6)).tap()
+        _ = try find(more)
+        keepPicture("knobs-very-large")
+    }
+
     @MainActor
     func testEditing() async throws {
         let address = try told("PI_WITH_PRESETS")
@@ -914,8 +945,14 @@ extension LiveTests {
         try await expect(address, "the knob did not reach the pedal") { self.gain($0) > 0.5 }
         keepPicture("knobs")
         keepPictureOnItsSide("knobs")
-        // On an iPhone they are in a sheet.
-        if UIDevice.current.userInterfaceIdiom == .phone { app.swipeDown(velocity: .fast) }
+        // On an iPhone they are in a sheet, which changes to another block that somebody taps above it.
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            let other = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Fender Twin Reverb,'")).firstMatch
+            settled(other).tap()
+            _ = try find(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Drive'")).firstMatch)
+            keepPicture("knobs-of-another")
+            app.swipeDown(velocity: .fast)
+        }
 
         let turned = try await gain(state(address))
         settled(app.buttons["Undo"]).tap()
@@ -939,11 +976,25 @@ extension LiveTests {
         XCTAssertEqual(still["preset"] as? Int, 0)
         XCTAssertEqual(still["edited"] as? Bool, true)
 
+        // Without the pedal it stays here, and says so.
+        try await play("cut")
+        addTeardownBlock { try await self.play("reconnect") }
+        let waiting = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Reconnecting…' OR label BEGINSWITH 'Waiting for your Pi…'")).firstMatch
+        _ = try find(waiting)
+        XCTAssertFalse(app.buttons["Next: 01B Bypassed"].isEnabled)
+        keepPicture("lost")
+        try await play("reconnect")
+        _ = try find(app.buttons["01A · Edited, Full Rig"])
+
         let save = app.buttons["Save to 01A"]
         try tap(app.buttons["Edit"], until: app.buttons["Save…"])
         try tap(app.buttons["Save…"], until: save)
         _ = try find(words("CONTAINS 'Gain from 4.2 to'"))
         keepPicture("save")
+        try tap(app.buttons["Save as new…"], until: app.textFields["Name"])
+        keepPicture("save-as-new")
+        keepPictureOnItsSide("save-as-new")
+        try tap(app.buttons["Back"], until: save)
         settled(save).tap()
         try await expect(address, "it was not saved") { $0["edited"] as? Bool == false }
         try tap(app.buttons["Play"], until: app.buttons["Next: 01B Bypassed"])

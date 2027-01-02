@@ -170,6 +170,11 @@
     // The page's rules take no style sheet from here, but they do take this.
     const bar = document.getElementById("bottom-bar");
     if (bar) bar.style.display = isShown ? "none" : "";
+    // The menu has only what the bar does not.
+    for (const page of ["sound", "presets", "tuner"]) {
+      const link = document.getElementById(`menu-${page}`);
+      if (link) link.style.display = isShown ? "none" : "";
+    }
   };
 
   /** A question of the page, for the app to ask. */

@@ -47,6 +47,9 @@ struct LiveView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .notice(
+                link.message.isEmpty ? model.news : link.message, above: buttonsBelow(isWide: isWide), isWarning: !link.message.isEmpty
+            )
             .onChange(of: isWide || isLow, initial: true) { hasSheet = !$1 }
             .sheet(item: sheetBlock(isWide: isWide)) { block in
                 ScrollView { KnobPanel(model: model, block: block, onTools: tools).padding(16) }
@@ -59,7 +62,6 @@ struct LiveView: View {
                     .presentationBackgroundInteraction(.enabled(upThrough: .medium))
             }
         }
-        .notice(link.message.isEmpty ? model.news : link.message, isWarning: !link.message.isEmpty)
         .page()
         .sheet(item: Binding(get: { model.asked }, set: { if $0 == nil { model.stay() } })) { SaveSheet(model: model, asked: $0) }
         .alert(typed == .preset ? "Rename the preset" : "Rename the snapshot", isPresented: Binding(
@@ -74,6 +76,13 @@ struct LiveView: View {
         .onChange(of: isEditing) { if !isEditing { model.open = nil } }
         .sensoryFeedback(.selection, trigger: model.now?.snapshot)
         .sensoryFeedback(.success, trigger: model.news) { $0 != $1 && !$1.isEmpty }
+    }
+
+    /// How high the buttons at the bottom are, which a message must not cover.
+    private func buttonsBelow(isWide: Bool) -> CGFloat {
+        if model.now == nil || model.isReadOnly { return 0 }
+        if isEditing { return isWide ? 0 : 68 }
+        return isLow ? 0 : isWide ? 112 : 88
     }
 
     private func rename() {
@@ -107,21 +116,32 @@ struct LiveView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Picker("View", selection: $isEditing) { Text("Play").tag(false); Text("Edit").tag(true) }
-                    .pickerStyle(.segmented).frame(width: 140)
-                if model.isReadOnly { Text("Viewing only").font(.footnote).padding(.horizontal, 8).background(Look.lifted, in: .capsule) }
+                    .pickerStyle(.segmented).controlSize(.large).frame(width: 140)
                 if isLow { name(now, 24).lineLimit(1) }
                 Spacer(minLength: 0)
                 recording
                 Button { model.tapTempo() } label: {
-                    Text("\(Int(now.tempo.rounded()))").font(.headline).monospacedDigit().frame(minWidth: 52, minHeight: 44)
+                    VStack(spacing: 0) {
+                        Text("\(Int(now.tempo.rounded()))").font(.headline).monospacedDigit()
+                        Text("tap").font(.caption2).foregroundStyle(Look.muted)
+                    }
+                    .frame(minWidth: 52, minHeight: 44)
                         .background(Look.lifted, in: .rect(cornerRadius: 12))
                 }
                 .buttonStyle(.plain).disabled(!model.canEdit)
                 .accessibilityLabel("Tempo \(Int(now.tempo.rounded())). Tap in time for another.")
                 menu(now)
             }
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             if let unsaved = now.unsaved { bringBack(unsaved, now) }
-            if !isLow { name(now, isWide ? 44 : 34) }
+            if !isLow {
+                HStack(spacing: 16) {
+                    name(now, isWide ? 44 : 34)
+                    Spacer(minLength: 0)
+                    // Across the whole width of an iPad they would be huge, and cost the knobs a row.
+                    if isWide, isEditing, !model.isReadOnly { steps(now).frame(width: 420) }
+                }
+            }
         }
         .padding(.top, 8)
     }
@@ -151,6 +171,7 @@ struct LiveView: View {
         if link.isLate { return "Waiting for your Pi…" }
         if let problem = link.state?.problem { return problem }
         return model.label(model.preset) + (now.comparing ? " · Saved version" : now.edited ? " · Edited" : "")
+            + (model.isReadOnly ? " · Viewing only" : "")
     }
 
     @ViewBuilder
@@ -180,12 +201,18 @@ struct LiveView: View {
         Menu {
             if model.canEdit {
                 Button("Rename…", systemImage: "pencil") { ask(.preset, model.preset?.name ?? "") }
+                Menu("Snapshots", systemImage: "square.grid.2x2") {
+                    ForEach(now.snapshots.indices, id: \.self) { at in
+                        Button("Rename \(snapshotName(at, now))…") { ask(.snapshot(at), now.snapshots[at]) }
+                    }
+                    Section("Copy \(snapshotName(now.snapshot, now)) over") { copies(now) }
+                }
                 Button("Add and change blocks, notes, tries…", systemImage: "wrench.and.screwdriver", action: tools)
             }
-            Button("Presets", systemImage: "list.bullet") { onGo(.presets) }
             Button("Start page", systemImage: "house") { onGo(.start) }
         } label: {
-            Image(systemName: "ellipsis.circle").font(.title3).frame(width: 44, height: 44).contentShape(.rect)
+            Image(systemName: "ellipsis").font(.headline).foregroundStyle(Look.text).frame(width: 44, height: 44)
+                .background(Look.lifted, in: .rect(cornerRadius: 12))
         }
         .accessibilityLabel("More for this preset")
     }
@@ -208,15 +235,20 @@ struct LiveView: View {
 
     // MARK: Snapshots
 
-    private func snapshot(_ at: Int, _ now: Playing, _ size: CGFloat, isSmall: Bool) -> some View {
+    private func snapshot(_ at: Int, _ now: Playing, _ size: CGFloat, isSmall: Bool, isWide: Bool = false) -> some View {
         let (own, isOn) = (now.ownName(ofSnapshot: at), at == now.snapshot)
+        // In Play, they are read from as far as a foot is from the eyes.
+        let large = Font.system(size: (isWide ? 48 : 30) * scale, weight: .bold)
+        let number = own.isEmpty ? isSmall ? .title2.weight(.bold) : large
+            : isSmall ? .subheadline.weight(.semibold) : .system(size: (isWide ? 24 : 17) * scale, weight: .semibold)
         return Button { model.play(snapshot: at) } label: {
             VStack(spacing: isSmall ? 0 : 4) {
-                Text("S\(at + 1)").font(own.isEmpty ? .title2.weight(.bold) : .subheadline.weight(.semibold))
+                Text("S\(at + 1)").font(number)
                     .opacity(own.isEmpty ? 1 : 0.75)
-                if !own.isEmpty { Text(own).font(isSmall ? .subheadline.weight(.semibold) : .title2.weight(.bold)).lineLimit(1).minimumScaleFactor(0.5) }
+                if !own.isEmpty { Text(own).font(isSmall ? .subheadline.weight(.semibold) : large).lineLimit(1).minimumScaleFactor(0.5) }
             }
             .padding(4)
+            .dynamicTypeSize(...(isSmall ? DynamicTypeSize.xLarge : .accessibility5)) // its height is fixed
             .frame(maxWidth: .infinity, minHeight: size, maxHeight: isSmall ? size : .infinity)
             .foregroundStyle(isOn ? Look.ground : Look.text)
             .background(isOn ? Look.text : Look.lifted, in: .rect(cornerRadius: isSmall ? 12 : 16))
@@ -227,14 +259,19 @@ struct LiveView: View {
         .contextMenu {
             if isEditing, model.canEdit {
                 Button("Rename…", systemImage: "pencil") { ask(.snapshot(at), now.snapshots[at]) }
-                if isOn {
-                    ForEach(now.snapshots.indices.filter { $0 != at }, id: \.self) { other in
-                        Button("Copy over S\(other + 1) \(now.ownName(ofSnapshot: other))", systemImage: "doc.on.doc") {
-                            model.copy(snapshot: at, to: other)
-                        }
-                    }
-                }
+                if isOn { Menu("Copy over", systemImage: "doc.on.doc") { copies(now) } }
             }
+        }
+    }
+
+    private func snapshotName(_ at: Int, _ now: Playing) -> String {
+        "S\(at + 1) \(now.ownName(ofSnapshot: at))".trimmingCharacters(in: .whitespaces)
+    }
+
+    /// Only the one that is on can be copied.
+    private func copies(_ now: Playing) -> some View {
+        ForEach(now.snapshots.indices.filter { $0 != now.snapshot }, id: \.self) { other in
+            Button(snapshotName(other, now)) { model.copy(snapshot: now.snapshot, to: other) }
         }
     }
 
@@ -252,11 +289,11 @@ struct LiveView: View {
                 Grid(horizontalSpacing: 12, verticalSpacing: 12) {
                     ForEach(Array(stride(from: 0, to: now.snapshots.count, by: 2)), id: \.self) { first in
                         GridRow {
-                            ForEach(first..<min(first + 2, now.snapshots.count), id: \.self) { snapshot($0, now, 96, isSmall: false) }
+                            ForEach(first..<min(first + 2, now.snapshots.count), id: \.self) { snapshot($0, now, 96, isSmall: false, isWide: isWide) }
                         }
                     }
                 }
-                if !model.isReadOnly { HStack(spacing: 12) { neighbor(-1); neighbor(1) }.frame(height: isWide ? 96 : 72) }
+                if !model.isReadOnly { HStack(spacing: 12) { neighbor(-1, isWide: isWide); neighbor(1, isWide: isWide) }.frame(height: isWide ? 96 : 72) }
             }
         }
         .padding(16)
@@ -264,7 +301,7 @@ struct LiveView: View {
     }
 
     @ViewBuilder
-    private func neighbor(_ by: Int) -> some View {
+    private func neighbor(_ by: Int, isWide: Bool = false) -> some View {
         if !model.isReadOnly {
             let preset = model.neighbor(by)
             Button { model.step(by) } label: {
@@ -272,14 +309,17 @@ struct LiveView: View {
                     if by < 0 { Image(systemName: "chevron.left") }
                     if !isLow {
                         VStack(alignment: by < 0 ? .leading : .trailing, spacing: 2) {
-                            Text(model.label(preset)).font(.footnote.weight(.semibold)).foregroundStyle(Look.muted)
-                            Text(preset?.name ?? "").font(.headline).lineLimit(2).minimumScaleFactor(0.7)
+                            Text(model.label(preset)).font(isWide ? .headline : .footnote.weight(.semibold)).foregroundStyle(Look.muted)
+                            Text(preset?.unused == true ? "Empty slot" : preset?.name ?? "")
+                                .foregroundStyle(preset?.unused == true ? Look.muted : Look.text)
+                                .font(isWide ? .title2.weight(.semibold) : .headline).lineLimit(2).minimumScaleFactor(0.7)
                                 .multilineTextAlignment(by < 0 ? .leading : .trailing)
                         }
                         .frame(maxWidth: .infinity, alignment: by < 0 ? .leading : .trailing)
                     }
                     if by > 0 { Image(systemName: "chevron.right") }
                 }
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge) // their height is fixed
                 .padding(.horizontal, 12).frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Look.raised, in: .rect(cornerRadius: 16)).contentShape(.rect)
             }
@@ -318,7 +358,7 @@ struct LiveView: View {
             } else {
                 ScrollView { blocks(now).padding(.horizontal, 16).padding(.bottom, 16) }
             }
-            if !model.isReadOnly { steps(now).padding(.horizontal, 16).padding(.vertical, 8) }
+            if !isWide, !model.isReadOnly { steps(now).padding(.horizontal, 16).padding(.vertical, 8) }
         }
         .opacity(model.isThere ? 1 : 0.5)
     }
@@ -348,7 +388,8 @@ struct LiveView: View {
                 HStack(spacing: 12) {
                     PiPicture(link: link, name: block.picture ?? block.drawing, category: block.category).frame(width: 48, height: 48)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(block.title(asLine6: model.asLine6)).font(.title3.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
+                        Text(block.title(asLine6: model.asLine6)).font(isLow ? .headline : .title3.weight(.semibold))
+                            .lineLimit(textSize.isAccessibilitySize ? 3 : 2).multilineTextAlignment(.leading)
                         if let cab = model.now?.cab(of: block) {
                             Text(cab.title(asLine6: model.asLine6)).font(.footnote).foregroundStyle(Look.muted).lineLimit(1)
                         }
@@ -369,13 +410,13 @@ struct LiveView: View {
     private func cards(_ now: Playing) -> some View {
         let all = now.wholeBlocks
         let chosen = openBlock?.id ?? all.first?.id
-        return LazyVGrid(columns: [GridItem(.adaptive(minimum: 148, maximum: 200), spacing: 12)], alignment: .leading, spacing: 12) {
+        return LazyVGrid(columns: [GridItem(.adaptive(minimum: textSize.isAccessibilitySize ? 240 : 148, maximum: textSize.isAccessibilitySize ? 400 : 200), spacing: 12)], alignment: .leading, spacing: 12) {
             ForEach(all) { block in
                 VStack(spacing: 8) {
                     Button { model.open = block.id } label: {
                         VStack(spacing: 6) {
                             PiPicture(link: link, name: block.picture ?? block.drawing, category: block.category).frame(height: 72)
-                            Text(block.title(asLine6: model.asLine6)).font(.subheadline.weight(.semibold)).lineLimit(2, reservesSpace: true)
+                            Text(block.title(asLine6: model.asLine6)).font(.subheadline.weight(.semibold)).lineLimit(2, reservesSpace: true).minimumScaleFactor(0.8)
                                 .multilineTextAlignment(.center)
                         }
                         .frame(maxWidth: .infinity).opacity(block.enabled ? 1 : 0.6).contentShape(.rect)
@@ -393,7 +434,7 @@ struct LiveView: View {
             }
             if model.canEdit, !now.spots.isEmpty {
                 Button(action: tools) {
-                    Label("Add a block…", systemImage: "plus").frame(maxWidth: .infinity, minHeight: 176)
+                    Label("Add a block…", systemImage: "plus").frame(maxWidth: .infinity, minHeight: 196)
                         .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(Look.line, style: .init(lineWidth: 2, dash: [6])) }
                         .contentShape(.rect)
                 }
@@ -418,6 +459,7 @@ struct LiveView: View {
                     .disabled(!canStep || !now.edited)
             }
             .buttonStyle(BigButton())
+            .dynamicTypeSize(...DynamicTypeSize.xLarge) // all four have to fit beside each other
         }
     }
 }

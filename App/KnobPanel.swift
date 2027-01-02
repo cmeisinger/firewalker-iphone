@@ -90,9 +90,9 @@ struct BlockSwitch: View {
 
     var body: some View {
         let words = block.enabled ? "On" : "Off"
-        if model.isReadOnly { Text(words).foregroundStyle(Look.muted).frame(width: 64, height: 48) } else {
+        if model.isReadOnly { Text(words).foregroundStyle(Look.muted).dynamicTypeSize(...DynamicTypeSize.xxLarge).frame(width: 64, height: 48) } else {
             Button { model.turn(on: !block.enabled, block) } label: {
-                Text(words).font(.body.weight(.semibold)).frame(width: 64, height: 48)
+                Text(words).font(.body.weight(.semibold)).dynamicTypeSize(...DynamicTypeSize.xxLarge).frame(width: 64, height: 48)
                     .foregroundStyle(block.enabled ? Look.ground : Look.muted)
                     .background(block.enabled ? Look.color(of: block.category) : Look.raised, in: .rect(cornerRadius: 12))
                     .overlay { if !block.enabled { RoundedRectangle(cornerRadius: 12).strokeBorder(Look.line, lineWidth: 2) } }
