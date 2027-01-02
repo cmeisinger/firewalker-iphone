@@ -198,7 +198,7 @@ private struct MoreList: View {
         return now.enabled && now.problem != nil ? ("Stopped", true) : (now.enabled ? "On" : "Off", false)
     }
 
-    private func group(_ name: String, @ViewBuilder _ rows: () -> some View) -> some View { Section(name) { rows() }.rows() }
+    private func group(_ name: String, @ViewBuilder _ rows: () -> some View) -> some View { Section { rows() } header: { Text(name).foregroundStyle(Look.muted) }.rows() }
 
     private func row(_ name: String, _ icon: String, _ page: MorePage, _ value: String = "", isProblem: Bool = false, isNews: Bool = false) -> some View {
         let isChosen = chosen == page
@@ -296,7 +296,7 @@ struct BarPage: View {
                 Text("Choose up to four pages to open with one tap. With four on, switch one off to choose another. All pages stay under More.")
                     .textCase(nil).font(.subheadline).foregroundStyle(Look.muted).padding(.bottom, 8)
             } footer: { Text("This is for this \(Look.device) only.").foregroundStyle(Look.muted) }
-                .listRowBackground(Look.raised)
+                .rows()
         }
         .plainList().navigationTitle("Lower bar").notice(problem)
         .task(id: problem) {

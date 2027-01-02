@@ -64,7 +64,7 @@ struct WifiPage: View {
                     network("home", names, "Your home network.")
                     network("own", names, "The Pi's own, for playing somewhere else.")
                 }
-                .disabled(wifi.busy).listRowBackground(Look.raised)
+                .disabled(wifi.busy).rows()
                 if wifi.now == "own" { near(wifi, own) }
                 Section {
                     step(1, "Switch the Pi on and wait about two minutes. You do not have to change anything here first.")
@@ -90,7 +90,7 @@ struct WifiPage: View {
         .alert("Join \(joining?.name ?? "")?", isPresented: Binding(get: { joining != nil }, set: { if !$0 { (joining, password) = (nil, "") } }), presenting: joining) { network in
             if network.lock != "open" { SecureField("Password", text: $password) }
             Button("Cancel", role: .cancel) {}
-            Button("Join") { join(network) }
+            Button("Join") { join(network) }.disabled(network.lock != "open" && password.isEmpty)
         } message: { _ in Text("Your Pi keeps the password, so that it can join again.") }
     }
 
@@ -335,8 +335,8 @@ struct RemotePage: View {
         }
         .listRowBackground(Look.raised)
         Section {
-            field("Bucket", "my-pedal", $bucket)
-            field("Region", "us-east-1", $region)
+            field("Bucket", "Required", $bucket)
+            field("Region", "Such as us-east-1", $region)
             field("Folder", "Whole bucket", $folder)
         } header: { Text("Where to") } footer: {
             Text("A bucket can also be its ARN, which is under Properties in Amazon's console." + (now.endpoint.map { " Files go to \($0)." } ?? "")).foregroundStyle(Look.muted)
@@ -347,8 +347,8 @@ struct RemotePage: View {
                 Label("The connection to your Pi is not encrypted, so type a key only on a network you trust.", systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(Look.danger)
             }
-            field("Access key ID", "AKIA…", $keyID)
-            LabeledContent("Secret") { SecureField("Secret access key", text: $secret).multilineTextAlignment(.trailing) }
+            field("Access key ID", "Starts with AKIA", $keyID)
+            LabeledContent("Secret") { SecureField("Secret", text: $secret, prompt: Text("Required").foregroundStyle(Look.muted)).multilineTextAlignment(.trailing) }
             Button("Save key") {
                 let wish = ["id": keyID.trimmingCharacters(in: .whitespaces), "secret": secret.trimmingCharacters(in: .whitespaces)]
                 Task { if await model.tell("/remote/keys", wish) { (keyID, secret) = ("", "") } } // it has no business staying on the phone
@@ -532,7 +532,7 @@ struct UpdatesPage: View {
                 .padding(24).frame(maxWidth: 400).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else { list }
         }
-        .background(Look.ground).navigationTitle("Firewalker on your Pi").navigationBarTitleDisplayMode(.inline)
+        .background(Look.ground).navigationTitle("Updates").navigationBarTitleDisplayMode(.inline)
         .task {
             while !Task.isCancelled {
                 await model.look()
@@ -691,7 +691,9 @@ struct UsagePage: View {
     var body: some View {
         List {
             Loose {
-                Picker("How far back", selection: $span) { ForEach(Usage.Span.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented)
+                if usage?.samples != nil {
+                    Picker("How far back", selection: $span) { ForEach(Usage.Span.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented)
+                }
                 StatusLine(words: words, isProblem: isLost)
             }
             if let usage, usage.samples?.isEmpty == false {

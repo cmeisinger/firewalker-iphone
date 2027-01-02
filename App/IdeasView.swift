@@ -89,6 +89,7 @@ struct IdeasView: View {
 
     private var words: String {
         if !mayPlay { return "Your Pi only looks at the pedal now, so it does not play ideas. You can still record and share them." }
+        if link.recorder?.isOn == true { return "Your Pi records what you hear, and also the guitar only." }
         if !link.ideas.isEmpty { return IdeaCopies.inWords(link.ideas.map(\.id), copies.known) }
         if link.recorder == nil { return "Nothing is recorded yet, and your Pi cannot record now." }
         return "Nothing is recorded yet. Tap Record and play. Your Pi keeps what you hear, and also the guitar only, without any amp or effects."

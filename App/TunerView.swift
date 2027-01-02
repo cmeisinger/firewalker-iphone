@@ -23,7 +23,7 @@ struct TunerView: View {
             let isLow = height == .compact
             VStack(spacing: isLow ? 4 : 16) {
                 HStack {
-                    Text("Tuner").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                    Text("Tuner").font(.title.bold()).accessibilityAddTraits(.isHeader)
                     Spacer()
                     Menu {
                         Picker("How it looks", selection: $look) { ForEach(Style.allCases, id: \.self) { Text($0.words).tag($0) } }

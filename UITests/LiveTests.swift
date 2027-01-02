@@ -949,7 +949,7 @@ extension LiveTests {
             ("Firmware", "Firmware", app.buttons["Check for updates"]),
             ("Wi-Fi", "Wi-Fi", words("CONTAINS 'This only works on a Raspberry Pi'")),
             ("Copies on S3", "Copies on S3", app.buttons["Copy now"]),
-            ("Processor and memory", "Processor and memory", app.buttons["Month"]),
+            ("Processor and memory", "Processor and memory", words("CONTAINS 'This only works on a Raspberry Pi'")),
             ("Look and screen", "Look and screen", app.switches["Keep the screen on"]),
             ("Lower bar", "Lower bar", words("BEGINSWITH 'Choose up to four pages'")),
             ("Settings and privacy", "Settings and privacy", app.buttons["Privacy"]),
@@ -964,7 +964,7 @@ extension LiveTests {
         // The other pretend pedal comes with all of the server.
         open(try told("PI"), forgetEdits: true)
         try tap(find(app.buttons["Play"]), until: app.buttons["More"], still: Self.onStart)
-        try openFromMore("Updates", until: app.navigationBars["Firewalker on your Pi"])
+        try openFromMore("Updates", until: app.navigationBars["Updates"])
         _ = try find(words("BEGINSWITH 'Your Pi has version'"), 30)
         keepPicture("page Updates")
     }
@@ -1033,6 +1033,7 @@ extension LiveTests {
         keepPicture("set-list-live")
         try tap(find(app.buttons["Play"]), until: words("CONTAINS 'Song 1 of 2'"))
         keepPicture("set-list-play")
+        keepPictureOnItsSide("set-list-play")
         settled(app.buttons["Next song"]).tap()
         try await expect(address, "the second song does not play") { $0["preset"] as? Int == 0 }
         _ = try find(words("CONTAINS 'Song 2 of 2'"))

@@ -406,6 +406,11 @@ struct LiveView: View {
                     ForEach(now.snapshots.indices, id: \.self) { snapshot($0, now, 120, isSmall: false) }
                     neighbor(1).frame(width: 64)
                 }
+                // The arrows have no room for names, so this says where they go.
+                if let on {
+                    let next = on.list.songs.indices.contains(on.at + 1) ? "Next: \(set.name(of: on.list.songs[on.at + 1]))" : "The last one"
+                    Text("Song \(on.at + 1) of \(on.list.songs.count) · \(next)").font(.subheadline).foregroundStyle(Look.muted).lineLimit(1)
+                }
             } else {
                 Grid(horizontalSpacing: 12, verticalSpacing: 12) {
                     ForEach(Array(stride(from: 0, to: now.snapshots.count, by: 2)), id: \.self) { first in
@@ -431,11 +436,11 @@ struct LiveView: View {
             let on = on
             let song = on.flatMap { on in on.list.songs.indices.contains(on.at + by) ? on.list.songs[on.at + by] : nil }
             let preset = on == nil ? model.neighbor(by) : link.presets.first { $0.index == song?.preset }
-            let name = on == nil ? preset?.unused == true ? "Empty slot" : preset?.name ?? "" : song.map(set.name) ?? (by < 0 ? "The first song" : "The last song")
+            let name = on == nil ? preset?.unused == true ? "Empty slot" : preset?.name ?? "" : song.map(set.name) ?? (by < 0 ? "No song before" : "No song after")
             let isMuted = on == nil ? preset?.unused == true : song == nil
             Button { if on == nil { model.step(by) } else { set.step(by) } } label: {
                 HStack(spacing: 8) {
-                    if by < 0 { Image(systemName: "chevron.left") }
+                    if by < 0, isLow || on == nil || song != nil { Image(systemName: "chevron.left") }
                     if !isLow {
                         VStack(alignment: by < 0 ? .leading : .trailing, spacing: 2) {
                             Text(model.label(preset)).font(isWide ? .headline : .footnote.weight(.semibold)).foregroundStyle(Look.muted)
@@ -445,7 +450,7 @@ struct LiveView: View {
                         }
                         .frame(maxWidth: .infinity, alignment: by < 0 ? .leading : .trailing)
                     }
-                    if by > 0 { Image(systemName: "chevron.right") }
+                    if by > 0, isLow || on == nil || song != nil { Image(systemName: "chevron.right") }
                 }
                 .dynamicTypeSize(...DynamicTypeSize.xxLarge) // their height is fixed
                 .padding(.horizontal, 12).frame(maxWidth: .infinity, maxHeight: .infinity)
