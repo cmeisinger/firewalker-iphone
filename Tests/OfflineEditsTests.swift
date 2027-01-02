@@ -78,6 +78,25 @@ final class OfflineEditsTests: XCTestCase {
         XCTAssertEqual(slots.sorted(), Array(1...29))
     }
 
+    /// Many within a short time make room, and neither the newest nor what is from another day does.
+    func testTheNewestAlwaysFindsRoom() throws {
+        let pi = try XCTUnwrap(PiAddress("test-pi.local"))
+        let earlier = edits.folder.appending(path: "Earlier", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: earlier, withIntermediateDirectories: true)
+        func put(_ slot: Int, ago seconds: Double) throws {
+            let time = String(format: "%015.0f", (Date().timeIntervalSince1970 - seconds) * 1000)
+            try Data(#"{"format":1,"slots":{"\#(slot)":{}}}"#.utf8).write(to: earlier.appending(path: "\(time)-abcd-opened.json"))
+        }
+        for day in 1...5 { try put(day, ago: Double(day) * 86400) }
+        for at in 0..<200 { try put(1000 + at, ago: 3600 + Double(at) * 10) }
+        try edits.keep(#"{"format":1,"slots":{"99":{}}}"#)
+        try edits.open(for: pi, copied: nil)
+        let files = try FileManager.default.contentsOfDirectory(atPath: earlier.path).sorted()
+        XCTAssertEqual(files.count, 200)
+        XCTAssert(try String(contentsOf: earlier.appending(path: XCTUnwrap(files.last)), encoding: .utf8).contains(#""99""#))
+        XCTAssertEqual(edits.earlierVersions().flatMap(\.slots).filter { $0 <= 5 }.sorted(), Array(1...5))
+    }
+
     func testAnotherFormatDoesNotKeepThemAway() throws {
         try edits.keep(#"{"format":1,"slots":{"3":{"stored":{"name":"Mine"}}}}"#)
         try edits.keep(#"{"format":99,"slots":{"4":{}}}"#)

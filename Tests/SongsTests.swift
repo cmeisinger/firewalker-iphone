@@ -28,6 +28,10 @@ final class SongsTests: XCTestCase {
         XCTAssert(IdeaCopies.inWords(["a"], nil).hasPrefix("Ideas are only on your Pi"))
         XCTAssertEqual(IdeaCopies.inWords(["a", "b"], known), "All ideas here have a copy on S3.")
         XCTAssert(IdeaCopies.inWords(["a", "c"], known).hasPrefix("Ideas with a cloud have a copy on S3."))
+        var copying = known
+        (copying.isCopying, copying.notCopied) = (true, ["c"])
+        XCTAssertEqual(IdeaCopies.inWords(["a", "d"], copying), "New ideas are copied to S3 within a few minutes.")
+        XCTAssert(IdeaCopies.inWords(["a", "c"], copying).hasSuffix(" One that you deleted from S3 is not copied again."))
         let found = try XCTUnwrap(PiLink.read([CopiedIdea].self, Data("""
         [{"id":"a","has_sound":true,"has_guitar":true,"bytes":20832168,"is_here":true,
           "about":{"id":"a","made":1798834110,"preset":"01A Glass Morning","name":"Riff","seconds":62.0}},

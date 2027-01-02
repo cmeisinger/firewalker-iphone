@@ -17,6 +17,7 @@ final class PartsTests: XCTestCase {
     func testTheAddressOfTheLiveLink() {
         XCTAssertEqual(PiAddress("192.168.1.20:8088")?.live("/live")?.absoluteString, "ws://192.168.1.20:8088/live")
         XCTAssertEqual(PiAddress("https://pedal.example.com")?.live("/live")?.absoluteString, "wss://pedal.example.com/live")
+        XCTAssertEqual(PiAddress("192.168.1.20:8088")?.live("/tuner?a=true")?.absoluteString, "ws://192.168.1.20:8088/tuner?a=true")
     }
 
     func testTheKeyIsKeptForItsOwnPiOnly() throws {
