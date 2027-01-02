@@ -62,6 +62,7 @@ final class PresetBookTests: XCTestCase {
         _ = book.tap(.show, 0, "changed")
         XCTAssertEqual(names(book), [["Ram's Head", "Solo"]], "what was emptied has its old name here")
         XCTAssertEqual(book.state.banks.joined().map(\.isDeletedHere), [false, true])
+        XCTAssertEqual(book.state.banks.joined().map(\.spoken), ["01B Ram's Head", "02B Solo"], "it is read aloud as it shows")
 
         _ = book.tap(.putBack, 0, "")
         XCTAssertNil(book.tap(.preset, 1, "Put back 01B Ram's Head"))
@@ -70,6 +71,11 @@ final class PresetBookTests: XCTestCase {
         XCTAssertNil(book.state.question)
         _ = book.tap(.preset, 1, "Put back 01B Ram's Head")
         XCTAssertEqual(book.tap(.answer, 1, question.title), .putBack(index: 1))
+
+        _ = book.tap(.show, 0, "changed")
+        if book.state.mode != .putBack { _ = book.tap(.putBack, 0, "") }
+        XCTAssertNil(book.tap(.preset, 5, "Put back 02B Solo"))
+        XCTAssertEqual(book.state.question, question, "one that was emptied can be put back by the name that it had")
 
         // Without changes there is nothing to choose.
         book.here = .init(changed: [], deleted: [:], taken: .now, questions: [:])

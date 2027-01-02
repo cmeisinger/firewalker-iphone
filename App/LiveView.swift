@@ -650,7 +650,8 @@ struct LiveView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("\(block.title(asLine6: model.asLine6)), \(block.enabled ? "on" : "off")").accessibilityHint("Shows its knobs")
             .contextMenu { ways(block) }
-            BlockSwitch(model: model, block: block)
+            // While one is moved, the others cannot be switched, and faded gold would look like a place for it.
+            BlockSwitch(model: model, block: block).opacity(model.moving == nil || model.moving == block.id ? 1 : 0)
         }
         .padding(.horizontal, 12).frame(minHeight: 72).background(Look.raised, in: .rect(cornerRadius: 16))
         .marked(isMarked(block, isWide: isWide), isMoving: model.moving != nil)
@@ -748,7 +749,7 @@ struct LiveView: View {
             .accessibilityLabel("\(title), \(block.enabled ? "on" : "off")")
             .contextMenu { ways(block) }
             .accessibilityHint("Shows its knobs").accessibilityAddTraits(isChosen ? .isSelected : [])
-            BlockSwitch(model: model, block: block)
+            BlockSwitch(model: model, block: block).opacity(model.moving == nil || model.moving == block.id ? 1 : 0)
         }
         .padding(12).background(Look.raised, in: .rect(cornerRadius: 16))
         .marked(isChosen, isMoving: model.moving != nil)

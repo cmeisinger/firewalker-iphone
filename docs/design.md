@@ -27,12 +27,17 @@ does not look like another app. Somebody who picks other colors there still gets
 - **The bar at the bottom** has the flame for the start page, Live, Presets, Tuner, Ideas and More, in that
   order. The owner asked for it on January 1, 2027, through Firewalker's session, and its web page has the same.
 
+## On and off
+Each block's button is gold for On and red for Off, whatever kind the block is: `Look.accent` and `Look.off`. The owner asked for two
+colors on January 1, 2027, on all faces of the app, and Firewalker's web page has the same. The words stay, as not everybody
+can tell the two apart. Kinds keep their colors on knobs and in the gear list. While a block is moved, the others have no button.
+
 ## Offline
 
 - **The same Live and list of presets.** What needs the pedal is not there, and the menu ends with "More with the pedal
   connected". Nothing sounds, so there is no Play view, and the preset that is open says **Open**, not **Playing**.
 - **A strip at the top always says so,** in light blue `#7FB2F0`, which is for what is only on this phone: also the dot and the
-  words "Changed here" and "Deleted here".
+  words "Changed here" and "Deleted here". Once the pedal is there, its button turns into "Go to pedal".
 - Knobs that snapshots change have a lock, and the block says once why.
 - Other pages say in one sentence what they need.
 

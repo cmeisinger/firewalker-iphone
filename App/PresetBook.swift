@@ -215,8 +215,13 @@ struct PresetBook: Equatable {
         )
     }
 
-    private func spoken(_ preset: PresetEntry, _ name: String) -> String {
-        let words = "\(shown(preset.label)) \(name)"
+    /// What was emptied here only has its name in what was changed.
+    private func name(_ preset: PresetEntry) -> String {
+        which == .changed || mode == .putBack ? here?.deleted[preset.index] ?? preset.name : preset.name
+    }
+
+    private func spoken(_ preset: PresetEntry) -> String {
+        let words = "\(shown(preset.label)) \(name(preset))"
         switch mode {
         case .play: return words
         case .delete: return "Delete \(words)"
@@ -258,9 +263,7 @@ struct PresetBook: Equatable {
 
     var state: PresetsState {
         let canChange = pedal?.readOnly == false
-        // What was emptied here only has its name in what was changed.
         let isChanged = which == .changed || mode == .putBack
-        let name = { (preset: PresetEntry) in isChanged ? here?.deleted[preset.index] ?? preset.name : preset.name }
         let matching = presets.filter {
             Self.has("\(shown($0.label)) \(name($0))", find)
                 && (isChanged ? here?.changed.contains($0.index) == true : which == .all || favorites.contains($0.index))
@@ -278,7 +281,7 @@ struct PresetBook: Equatable {
             if banks.isEmpty || own != bank { banks.append([]) }
             bank = own
             banks[banks.count - 1].append(PresetsState.Preset(
-                id: entry.index, label: shown(entry.label), name: name(entry), spoken: spoken(entry, name(entry)),
+                id: entry.index, label: shown(entry.label), name: name(entry), spoken: spoken(entry),
                 canTap: canChange && !(mode == .delete && entry.unused), isPlaying: entry.index == pedal?.preset,
                 isPicked: entry == picked, isChangedHere: here?.changed.contains(entry.index) == true,
                 isDeletedHere: isChanged && here?.deleted[entry.index] != nil, isStarred: favorites.contains(entry.index), canStar: canChange && here == nil
