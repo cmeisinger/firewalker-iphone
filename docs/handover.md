@@ -499,6 +499,7 @@ These rules keep that from doing harm. `Tests/SafetyTests.swift` and `Tests/Offl
 |---|---|
 | Start page and passcode | `StartView.swift`, `PasscodeView.swift` |
 | Presets | `PresetBook.swift` has the rules and the questions, without a connection, so that unit tests can check them |
+| What a knob draws | `LiveModel` tells of everything but where the knobs are, and its `knobs` tells of those. What shows a knob's place has to follow `knobs`. `Still` in `Look.swift` keeps the other knobs as drawn |
 | Sending list, and the question on connecting | `SendingBook.swift` has the rules, `StoredPreset.swift` compares two presets, and `Sender.swift` talks to the Pi |
 | Live | `LiveView.swift` and `LiveModel.swift`, `GearList.swift` and `Gear.swift` for blocks, `AssignView.swift` for footswitches, `Versions.swift` for notes, tries and earlier versions |
 | Ideas, tracks, set lists, tuner | `Songs.swift`, `PlayerCard.swift`, `IdeasView.swift`, `IdeaCopies.swift`, `TracksView.swift`, `Setlists.swift`, `SetlistViews.swift`, `Tuner.swift`, `TunerView.swift` |
