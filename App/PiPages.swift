@@ -226,6 +226,9 @@ struct Remote: Decodable, Equatable {
     var restored: Int?
     var restoreProblem: String?
 
+    /// It should copy, and something is in the way.
+    var isStopped: Bool { canCopy && enabled && problem != nil }
+
     var inWords: String {
         if !canCopy { return "Your Pi has a pretend pedal, so it has nothing to copy." }
         if restoring { return "Restoring." }

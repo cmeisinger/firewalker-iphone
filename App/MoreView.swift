@@ -143,6 +143,7 @@ private struct MoreList: View {
                 .accessibilityHint("Opens the start page")
             }
             .listRowBackground(Look.raised)
+            TroubleCard(trouble: model.trouble, isReadOnly: link.state?.readOnly == true) { onOpen(.remote) }
             if hasPlay { Section("Play") { tiles.listRowBackground(Color.clear).listRowInsets(EdgeInsets()).listRowSeparator(.hidden) } }
             group("Sounds") {
                 row("Gear", "guitars", .gear)
@@ -185,7 +186,7 @@ private struct MoreList: View {
 
     private var copies: (words: String, isProblem: Bool) {
         guard let now = remote.now, now.canCopy else { return ("", false) }
-        return now.enabled && now.problem != nil ? ("Stopped", true) : (now.enabled ? "On" : "Off", false)
+        return now.isStopped ? ("Stopped", true) : (now.enabled ? "On" : "Off", false)
     }
 
     private func group(_ name: String, @ViewBuilder _ rows: () -> some View) -> some View { Section(name) { rows() }.listRowBackground(Look.raised) }

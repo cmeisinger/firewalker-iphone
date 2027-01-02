@@ -30,6 +30,7 @@ final class PagesModel: ObservableObject {
     let photos = Photos()
     let remote: RemoteModel
     let updates: UpdateModel
+    let trouble: Trouble
     /// The app's own connection.
     let link: PiLink
     let validity = Validity.inWords(Validity.end)
@@ -50,6 +51,7 @@ final class PagesModel: ObservableObject {
         set = SetModel(live: live)
         remote = RemoteModel(link: link)
         updates = UpdateModel(link: link)
+        trouble = Trouble(link: link, remote: remote)
         following = [
             link.$needsPasscode.removeDuplicates().sink { [weak self] in
                 guard let self, needsPasscode != $0 else { return }
@@ -102,7 +104,7 @@ struct PagesView: View {
         case .passcode: PasscodeView(link: link, address: model.address, onSignedIn: {}, onChoose: model.onChoose)
         case .page(.start): StartView(model: model, link: link, updates: model.updates)
         case let .page(place):
-            Barred(now: place, onTap: model.go) {
+            WithTrouble(trouble: model.trouble) { hasProblem in Barred(now: place, hasProblem: hasProblem, onTap: model.go) {
                 switch place {
                 case .live: LiveView(model: live) { $0 == .presets ? model.go(.presets) : model.toStart() }
                 case .presets:
@@ -119,11 +121,19 @@ struct PagesView: View {
                 }
             } above: {
                 Strips(songs: model.songs, set: model.set, link: link, hasPlayer: !model.showsPlayer, hasRecorder: !model.showsRecorder, hasSong: place == .live)
-            }
+            } }
             .modifier(Notices(link: link, isOn: place != .live && place != .presets))
             .page()
         }
     }
+}
+
+/// Draws its content again when there is trouble or none any more.
+private struct WithTrouble<Content: View>: View {
+    @ObservedObject var trouble: Trouble
+    @ViewBuilder let content: (Bool) -> Content
+
+    var body: some View { content(trouble.isAny) }
 }
 
 /// What the Pi refused. Live and the presets have a place of their own for it.
