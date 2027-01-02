@@ -209,7 +209,7 @@ struct LiveView: View {
             }
             .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             if let unsaved = now.unsaved { bringBack(unsaved, now) }
-            if let heard = model.heard, heard.id == now.version {
+            if let heard = model.heard, heard.id == now.version, now.edited {
                 HStack(spacing: 16) {
                     Text("This is \(model.label(model.preset)) from \(heard.when). Save keeps it.").frame(maxWidth: .infinity, alignment: .leading)
                     Button("Undo") { model.undo() }.frame(minWidth: 44, minHeight: 44).disabled(!now.canUndo || model.isStepping)

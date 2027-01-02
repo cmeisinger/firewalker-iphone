@@ -1085,6 +1085,7 @@ extension LiveTests {
         settled(app.buttons["Put back"]).tap()
         try await expect(address, "it was not put back") { self.names($0) == before && $0["edited"] as? Bool == false }
         _ = try find(words("CONTAINS 'is as it was on'"))
+        XCTAssert(words("CONTAINS 'Save keeps it.'").waitForNonExistence(timeout: 20), "there is nothing left to save")
 
         try choose("Copy to another slot…", until: app.buttons["Cancel"])
         keepPicture("copy")

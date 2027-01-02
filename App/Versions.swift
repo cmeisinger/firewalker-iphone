@@ -134,7 +134,8 @@ private struct VersionPage: View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text("“Put back” saves “\(version.name)” in \(label), in place of “\(preset.name)”. "
+                    Text((version.name == preset.name ? "“Put back” saves this version in \(label). "
+                        : "“Put back” saves “\(version.name)” in \(label), in place of “\(preset.name)”. ")
                         + "What is replaced is copied to your Pi first, so you can put it back from here."
                         + (loses ? " Your unsaved changes will only be kept under Earlier versions." : ""))
                         .foregroundStyle(Look.muted)
@@ -203,7 +204,7 @@ struct TriesView: View {
         guard let (data, response) = await model.link.ask("/tries/\(number)"), response.statusCode == 200, let both = Comparison.read(data)
         else { return }
         let changes = both.now.changes(to: both.then.playing, asLine6: model.asLine6)
-        found[number] = changes.isEmpty ? [.init(what: "No difference from the saved preset that can be shown here", how: [])] : changes
+        found[number] = changes.isEmpty ? [.init(what: "No difference found", how: [])] : changes
     }
 }
 

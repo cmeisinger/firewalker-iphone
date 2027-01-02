@@ -33,6 +33,7 @@ struct GearList: View {
     /// Then what is fixed at the bottom would take most of the page, and goes into the list.
     private var isLarge: Bool { textSize.isAccessibilitySize && height != .compact }
     private static let kept = "Kept"
+    private static let widest: CGFloat = 640
     private var block: Playing.Block? { if case let .change(block) = purpose { block } else { nil } }
     private var offered: [Gear] { block.map(model.others) ?? model.gear.filter { !$0.choices.isEmpty } }
     private var places: [Playing.Place] { model.now?.places(asLine6: model.asLine6) ?? [] }
@@ -70,19 +71,20 @@ struct GearList: View {
                     }
                     .frame(maxWidth: 340)
                     VStack(spacing: 0) {
-                        chips
+                        chips()
                         list(groups)
                     }
                 }
             } else {
+                // The ground of the bar has the whole width of a wide sheet, and the kinds run out of it at the right.
                 VStack(spacing: 0) {
-                    head
-                    chips
-                    list(groups)
+                    head.frame(maxWidth: Self.widest)
+                    GeometryReader { space in chips(from: max(0, (space.size.width - Self.widest) / 2)) }.frame(height: 68)
+                    list(groups).frame(maxWidth: Self.widest)
                     // With the keyboard, there would be one row left. Scrolling closes it.
                     if !isLarge, !(isFinding && width == .compact) { choices(groups.flatMap(\.gear), isBar: true) }
                 }
-                .frame(maxWidth: 640)
+                .frame(maxWidth: .infinity)
             }
         }
         .frame(maxWidth: .infinity)
@@ -121,7 +123,7 @@ struct GearList: View {
     private func gear(of kept: KeptBlock) -> Gear? { model.gear.first { $0.name == kept.gear && $0.kind == kept.category } }
 
     @ViewBuilder
-    private var chips: some View {
+    private func chips(from left: CGFloat = 0) -> some View {
         let hasKept = model.link.keptBlocks.contains { block == nil || $0.category == block?.category }
         let all = block == nil ? GearBook.groups(offered, asLine6: false).map { ($0.category, Look.color(of: $0.gear[0].kind)) } : []
         ScrollView(.horizontal) {
@@ -138,7 +140,7 @@ struct GearList: View {
                     }
                 }
             }
-            .padding(.horizontal, 16).padding(.vertical, 12)
+            .padding(.leading, left + 16).padding(.trailing, 16).padding(.vertical, 12)
             .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         }
         .scrollIndicators(.hidden)
@@ -270,6 +272,7 @@ struct GearList: View {
             if block?.isAmp == true { Toggle("Keep my knob settings", isOn: $keepsKnobs).frame(minHeight: 44) }
         }
         .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 16)
+        .frame(maxWidth: Self.widest).frame(maxWidth: .infinity)
         .background(isBar ? Look.raised : Look.ground, ignoresSafeAreaEdges: .bottom)
     }
 }
@@ -292,19 +295,7 @@ struct PathsView: View {
     private func name(_ block: Playing.Block) -> String { block.title(asLine6: model.asLine6) }
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Button("Cancel") { dismiss() }
-                Spacer()
-                Text("Two paths").font(.headline).accessibilityAddTraits(.isHeader)
-                Spacer()
-                Button("Done") {
-                    if paths != first { model.divide(paths) }
-                    dismiss()
-                }
-                .fontWeight(.semibold).disabled(!model.canEdit)
-            }
-            .frame(minHeight: 44).padding(16)
+        NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(paths.blocks) { block in
@@ -328,11 +319,20 @@ struct PathsView: View {
                     }
                     Text(inWords).foregroundStyle(Look.muted).padding(.vertical, 8)
                 }
-                .padding(.horizontal, 16).padding(.bottom, 16)
+                .padding(16).frame(maxWidth: 640).frame(maxWidth: .infinity)
+            }
+            .background(Look.ground).navigationTitle("Two paths").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") {
+                        if paths != first { model.divide(paths) }
+                        dismiss()
+                    }
+                    .disabled(!model.canEdit)
+                }
             }
         }
-        .frame(maxWidth: 640)
-        .frame(maxWidth: .infinity)
         .page()
         .presentationBackground(Look.ground)
         .largeSheet()

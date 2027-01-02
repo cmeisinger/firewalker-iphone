@@ -97,23 +97,27 @@ struct MenuRow<Value: Hashable>: View {
     let name: String
     let choices: [(value: Value, words: String)]
     @Binding var value: Value
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        HStack(spacing: 16) {
+        // Very large, the value has lines of its own below the name, as it would be cut off beside it.
+        let isLarge = textSize.isAccessibilitySize
+        let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 16))
+        layout {
             Text(name)
-            Spacer(minLength: 0)
+            if !isLarge { Spacer(minLength: 0) }
             Menu {
                 Picker(name, selection: $value) { ForEach(choices, id: \.value) { Text($0.words).tag($0.value) } }
             } label: {
                 HStack(spacing: 6) {
-                    Text(choices.first { $0.value == value }?.words ?? "").multilineTextAlignment(.trailing).lineLimit(2)
+                    Text(choices.first { $0.value == value }?.words ?? "").multilineTextAlignment(isLarge ? .leading : .trailing).lineLimit(isLarge ? nil : 2)
                     Image(systemName: "chevron.up.chevron.down").font(.footnote)
                 }
                 .frame(minHeight: 44).contentShape(.rect)
             }
             .accessibilityLabel(name).accessibilityValue(choices.first { $0.value == value }?.words ?? "")
         }
-        .padding(.vertical, 4).frame(minHeight: 52)
+        .padding(.vertical, 4).frame(maxWidth: isLarge ? .infinity : nil, minHeight: 52, alignment: .leading)
     }
 }
 
