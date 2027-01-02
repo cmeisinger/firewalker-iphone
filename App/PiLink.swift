@@ -22,6 +22,16 @@ struct PedalState: Decodable, Equatable {
     var backups: Backups?
     /// How the pedal itself is set up, as far as the app follows it.
     var settings: Settings?
+    /// What runs on the pedal, such as `3.80`.
+    var firmware: String?
+    /// The impulse responses that the pedal has.
+    var responses: [Response]?
+
+    struct Response: Decodable, Equatable, Identifiable {
+        var slot: Int
+        var name: String
+        var id: Int { slot }
+    }
 
     struct Backups: Decodable, Equatable {
         /// How far a backup is, in percent.
@@ -30,6 +40,10 @@ struct PedalState: Decodable, Equatable {
         var restoring: Int?
         /// When the newest one was made.
         var latest: Int?
+        /// When the Pi last found nothing new.
+        var checked: Int?
+        /// Why there was no automatic one for days.
+        var stopped: String?
         var problem: String?
         var restored: String?
         /// Goes up when something that was asked for is done.
@@ -39,20 +53,20 @@ struct PedalState: Decodable, Equatable {
     }
 
     struct Settings: Decodable, Equatable {
-        var presetNumbering: Int?
+        /// By the number that `/settings` has for each.
+        var all: [Int: Int]
+        var presetNumbering: Int? { all[27] }
 
-        init(presetNumbering: Int?) { self.presetNumbering = presetNumbering }
-
-        enum CodingKeys: String, CodingKey { case presetNumbering = "27" }
+        init(all: [Int: Int] = [:]) { self.all = all }
+        init(presetNumbering: Int?) { all = presetNumbering.map { [27: $0] } ?? [:] }
 
         init(from decoder: Decoder) {
-            let all = try? decoder.container(keyedBy: CodingKeys.self)
-            presetNumbering = try? all?.decode(Int.self, forKey: .presetNumbering)
+            all = (try? [Int: Int](from: decoder)) ?? [:]
         }
     }
 
     enum CodingKeys: String, CodingKey {
-        case device, simulated, problem, released, epoch, preset, edited, backups, settings
+        case device, simulated, problem, released, epoch, preset, edited, backups, settings, firmware, responses
         case readOnly = "read_only"
     }
 
@@ -103,6 +117,13 @@ class PiLink: ObservableObject {
     @Published private(set) var presets: [PresetEntry] = []
     /// `nil` if the Pi cannot record.
     @Published private(set) var recorder: Recorder?
+    /// `nil` if the Pi has no tracks.
+    @Published private(set) var tracks: AllTracks?
+    @Published private(set) var ideas: [Idea] = []
+    @Published private(set) var player: Player?
+    @Published private(set) var setlists: [Setlist] = []
+    /// When the Pi said where the player is.
+    private(set) var playerSince = Date.now
     /// What somebody kept with its knobs.
     @Published private(set) var keptBlocks: [KeptBlock] = []
     /// What somebody wrote down, by slot.
@@ -225,6 +246,9 @@ class PiLink: ObservableObject {
 
     func pretend(favorites: Set<Int>, notes: [Int: String]) { (self.favorites, self.notes) = (favorites, notes) }
 
+    /// Links beside this one, such as for the tuner. Whoever asks for them has to finish them.
+    func moreLinks(_ tell: @escaping (Int, LiveLinks.News) -> Void) -> LiveLinks { LiveLinks(address: address, tell: tell) }
+
     func setConnected(_ isConnected: Bool) { send("set_connected", ["connected": isConnected]) }
 
     /// What became of a command.
@@ -344,6 +368,19 @@ class PiLink: ObservableObject {
         case "recorder":
             reader.keyDecodingStrategy = .convertFromSnakeCase
             if let now = try? reader.decode(Recorder.self, from: data), now != recorder { recorder = now }
+        case "tracks":
+            reader.keyDecodingStrategy = .convertFromSnakeCase
+            if let now = try? reader.decode(AllTracks.self, from: data), now != tracks { tracks = now }
+        case "ideas":
+            struct All: Decodable { var ideas: [Idea] }
+            if let all = try? reader.decode(All.self, from: data).ideas, all != ideas { ideas = all }
+        case "setlists":
+            struct All: Decodable { var setlists: [Setlist] }
+            if let all = try? reader.decode(All.self, from: data).setlists, all != setlists { setlists = all }
+        case "player":
+            guard let now = try? reader.decode(Player.self, from: data) else { break }
+            playerSince = .now
+            player = now // also the same again, as the time is another one
         case "state":
             if let now = try? reader.decode(PedalState.self, from: data) { take(now) }
             if let now = Playing.read(data), now != playing.value { playing.send(now) }
@@ -422,9 +459,17 @@ class PiLink: ObservableObject {
         await ask(path, sending: json, as: "application/json", patience: patience)
     }
 
-    private func ask(_ path: String, sending body: Data?, as kind: String?, patience: TimeInterval) async -> (Data, HTTPURLResponse)? {
+    /// Send a part of a file.
+    func give(_ path: String, _ part: Data, query: [URLQueryItem] = []) async -> (Data, HTTPURLResponse)? {
+        await ask(path, query, sending: part, as: nil, patience: 1)
+    }
+
+    private func ask(
+        _ path: String, _ query: [URLQueryItem] = [], sending body: Data?, as kind: String?, patience: TimeInterval
+    ) async -> (Data, HTTPURLResponse)? {
         guard !isFinished else { return nil }
-        var request = URLRequest(url: address.url.appending(path: path))
+        let url = address.url.appending(path: path)
+        var request = URLRequest(url: query.isEmpty ? url : url.appending(queryItems: query))
         request.httpMethod = body == nil ? "GET" : "POST"
         request.httpBody = body
         if body != nil, let kind { request.setValue(kind, forHTTPHeaderField: "Content-Type") }

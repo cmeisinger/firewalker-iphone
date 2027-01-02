@@ -97,6 +97,8 @@ final class LiveModel: ObservableObject {
     private var settling: [KnobKey: Task<Void, Never>] = [:]
     private var held: Set<KnobKey> = []
     private var loadsAfterSaving: (to: Int, epoch: Int)?
+    /// What somebody wants once another preset plays.
+    private var afterLoading: (slot: Int, work: () -> Void)?
     private var taps: [Date] = []
     private var hush: Task<Void, Never>?
     private var following: [AnyCancellable] = []
@@ -162,6 +164,10 @@ final class LiveModel: ObservableObject {
             tellSurprise(playing)
         }
         if let id = awaited?(playing) { (open, awaited) = (id, nil) }
+        if let after = afterLoading, after.slot == playing.preset {
+            afterLoading = nil
+            after.work()
+        }
         if let asked, asked.epoch != playing.epoch || !playing.edited { self.asked = nil }
         if let next = steps.hear(playing, at: .now) { load(next) }
         if let next = loadsAfterSaving, !playing.edited || next.epoch != playing.epoch {
@@ -221,7 +227,15 @@ final class LiveModel: ObservableObject {
         if now.edited { ask(.leave(to: slot)) } else { load(slot) }
     }
 
+    /// The same, with something to do once it plays. If somebody stays where they are, it is not done.
+    func choose(_ slot: Int, then work: @escaping () -> Void) {
+        guard now?.preset != slot, isThere, !isReadOnly else { return }
+        afterLoading = (slot, work)
+        choose(slot)
+    }
+
     private func load(_ slot: Int, discard: Bool = false) {
+        if afterLoading?.slot != slot { afterLoading = nil }
         guard let now, steps.want(slot, now: now, at: .now) else { return }
         forgetRemoved()
         Task {
@@ -229,8 +243,11 @@ final class LiveModel: ObservableObject {
             case .accepted: break
             case let .refused(words):
                 steps.forget()
+                afterLoading = nil
                 link.say(words)
-            case .unknown: steps.forget()
+            case .unknown:
+                steps.forget()
+                afterLoading = nil
             }
         }
     }
@@ -513,7 +530,7 @@ final class LiveModel: ObservableObject {
         }
     }
 
-    func stay() { asked = nil }
+    func stay() { (asked, afterLoading) = (nil, nil) }
 
     /// Save over the slot, and then go on to another preset if that was the question.
     func save() {
@@ -523,7 +540,7 @@ final class LiveModel: ObservableObject {
         isSaving = true
         if case let .leave(to) = asked.what { loadsAfterSaving = (to, asked.epoch) }
         Task {
-            if await run("save") { say(isOffline ? "Saved on this \(Look.device)" : "Saved in \(label)") } else { loadsAfterSaving = nil }
+            if await run("save") { say(isOffline ? "Saved on this \(Look.device)" : "Saved in \(label)") } else { (loadsAfterSaving, afterLoading) = (nil, nil) }
             isSaving = false
         }
     }

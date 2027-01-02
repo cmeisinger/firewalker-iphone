@@ -96,6 +96,7 @@ final class ScreensController: UIViewController, Closing {
         pages.onSending = { [weak self] in self?.sender.act($0) }
         sender.onShow = { [weak self] in self?.show($0) }
         sender.onClose = { [weak self] in self?.copyForLater(in: .milliseconds(500)) }
+        pages.onDownload = { [weak self] in self?.fetch($0, $1) }
         pages.onOpen = { [weak self] in self?.tellPage("firewalkerOpen", [$0]) }
         // The page has to ask again for all that it was refused.
         pages.onSignedIn = { [weak self] in self?.web.load(URLRequest(url: Screens.start)) }
@@ -163,13 +164,18 @@ final class ScreensController: UIViewController, Closing {
             pages.live.asLine6 = start.asLine6
             keepMarks()
         }
+        // The web page has links to its own. Its tuner would listen beside the app's.
+        if let page = inside?.page, let own = ["tuner": Bar.Place.tuner, "ideas": .ideas][page] {
+            pages.own = own
+            tellPage("firewalkerOpen", ["sound"])
+        }
         if inside != nil {
             pages.staysAt = pages.shown == .live ? .live : pages.shown == .presets ? .presets : nil
         }
         // Somebody has let go of the pedal, or the passcode is another one: that is for the start page.
-        if start.wantsPasscode || link.state?.released == true && link.isOnline { pages.staysAt = nil }
+        if start.wantsPasscode || link.state?.released == true && link.isOnline { (pages.staysAt, pages.own) = (nil, nil) }
         // The page is at its start page, as it does not wait long. Once the pedal is back, it has to be where the app is.
-        if start.isShown, start.canContinue, pages.staysAt != nil {
+        if start.isShown, start.canContinue, pages.staysAt != nil || pages.own != nil {
             tellPage("firewalkerStart", [PagesModel.Action.goOn.rawValue])
         }
         arrange()
@@ -224,6 +230,7 @@ final class ScreensController: UIViewController, Closing {
         fetching?.cancel()
         links.finish()
         sender.finish()
+        pages.songs.finish()
         link.finish()
         if let waking { NotificationCenter.default.removeObserver(waking) }
         UIApplication.shared.isIdleTimerDisabled = false

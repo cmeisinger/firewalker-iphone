@@ -56,8 +56,11 @@ final class PagesModel: ObservableObject {
     @Published var inside: InsideState?
     /// Live or the list of presets stays while the connection is gone, though the page goes back to its start page.
     @Published var staysAt: Bar.Place?
+    /// A page that only the app has. The web page behind it stays where it is, and does not know.
+    @Published var own: Bar.Place?
     let address: String
     let live: LiveModel
+    let songs: SongsModel
     /// The app's own connection.
     let link: PiLink
     let validity = Validity.inWords(Validity.end)
@@ -69,6 +72,8 @@ final class PagesModel: ObservableObject {
     /// Somebody gave the right passcode.
     var onSignedIn: () -> Void = {}
     var onChoose: () -> Void = {}
+    /// Have a file of the Pi handed over, under this name.
+    var onDownload: (String, String) -> Void = { _, _ in }
 
     /// To one of the page's own pages, as `firewalkerOpen` in `Web/bridge.js` calls them.
     var onOpen: (String) -> Void = { _ in }
@@ -76,11 +81,12 @@ final class PagesModel: ObservableObject {
     init(address: String, link: PiLink) {
         (self.address, self.link) = (address, link)
         live = LiveModel(link: link)
+        songs = SongsModel(live: live)
     }
 
     /// What is on screen.
     enum Shown: Equatable {
-        case sending, passcode, start, live, presets
+        case sending, passcode, start, live, presets, tuner, ideas
         /// One of the page's own, with the app's bar below it.
         case page(Bar.Place)
         /// The page alone.
@@ -90,13 +96,13 @@ final class PagesModel: ObservableObject {
     var shown: Shown {
         if unsent.list != nil { return .sending }
         if state.wantsPasscode { return .passcode }
+        if own == .tuner { return .tuner }
+        if own == .ideas { return .ideas }
         if let inside {
             if inside.isMenuOpen { return .page(.more) }
             switch inside.page {
             case "sound": return .live
             case "presets": return .presets
-            case "tuner": return .page(.tuner)
-            case "ideas": return .page(.ideas)
             default: return .page(.more)
             }
         }
@@ -106,13 +112,15 @@ final class PagesModel: ObservableObject {
 
     func go(_ place: Bar.Place) {
         if place == .start { return toStart() }
+        if place == .tuner || place == .ideas { return own = place }
+        own = nil
         // Without the page behind them, both are still there.
         if staysAt != nil, inside == nil, place == .live || place == .presets { return staysAt = place }
         onOpen(place == .live ? "sound" : place == .more ? "menu" : place.rawValue)
     }
 
     func toStart() {
-        staysAt = nil
+        (staysAt, own) = (nil, nil)
         onOpen("start")
     }
 }
@@ -136,6 +144,8 @@ struct PagesView: View {
                         model.go(.live)
                     }
                 }.page()
+            case .tuner: Barred(now: .tuner, onTap: model.go) { TunerView(pedal: link) }.page()
+            case .ideas: Barred(now: .ideas, onTap: model.go) { IdeasView(model: model.songs, onDownload: model.onDownload) }.page()
             case let .page(place): onlyBar(place)
             default: StartView(model: model, link: link)
             }
