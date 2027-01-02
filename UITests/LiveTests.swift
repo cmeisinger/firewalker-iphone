@@ -368,6 +368,18 @@ final class LiveTests: XCTestCase {
         try tap(copy, until: second)
         XCTAssert(first.exists)
 
+        // The gear can be read about, as it is in the copy.
+        let read = app.buttons["Read about the gear"]
+        try tap(app.buttons["More"], until: read)
+        try tap(read, until: app.navigationBars["Gear"])
+        settled(app.searchFields.firstMatch).tap()
+        app.searchFields.firstMatch.typeText("Klon")
+        let gear = try find(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Klon Centaur'")).firstMatch)
+        try tap(gear, until: words("BEGINSWITH 'With your pedal connected, this says'"))
+        XCTAssertFalse(words("BEGINSWITH 'Not all of it could be loaded'").exists)
+        keepPicture("offline-gear")
+        try tap(app.buttons["Live"], until: second)
+
         let name = app.textFields["Name of the new preset"]
         try tap(find(app.buttons["Save here…"]), until: app.buttons["Save as new…"])
         keepPicture("offline-save")
@@ -612,6 +624,7 @@ extension LiveTests {
         keepPicture("building-list")
         let build = app.alerts.buttons["Build and send"]
         try tap(app.buttons["Send 2 presets"], until: build)
+        Thread.sleep(forTimeInterval: 1) // its words come in slowly
         keepPicture("building-question")
         var now = try await changed(since: before)
         XCTAssertEqual(now, [], "nothing is built before somebody agreed")
@@ -1296,6 +1309,7 @@ extension LiveTests {
         func choose(_ words: String, until next: XCUIElement) throws {
             let button = app.buttons[words]
             try tap(more, until: button)
+            _ = settled(button) // the menu opens first
             for _ in 0..<3 where !button.isHittable { app.swipeUp() }
             try tap(button, until: next)
         }
@@ -1473,6 +1487,7 @@ extension LiveTests {
             try await Task.sleep(for: .seconds(1))
             XCTAssert(snapshot(1).isHittable, "the knobs cover the snapshots")
             keepPicture("knobs-of-another")
+            XCTAssert(app.buttons["Undo"].isHittable && app.buttons["Play the saved version"].isHittable, "they are not with the knobs")
             app.swipeDown(velocity: .fast)
         }
 
@@ -1484,7 +1499,13 @@ extension LiveTests {
 
         let back = app.buttons["Back to your changes"]
         try tap(app.buttons["Play the saved version"], until: back)
-        try tap(back, until: app.buttons["Save…"])
+        // In Play too, as nothing else works there until then.
+        settled(app.buttons["Play"]).tap()
+        _ = try find(back)
+        keepPicture("comparing-in-play")
+        keepPictureOnItsSide("comparing-in-play")
+        try tap(back, until: app.buttons["Next: 01B Bypassed"])
+        try tap(app.buttons["Edit"], until: app.buttons["Save…"])
         try await expect(address, "the changes did not come back") { $0["comparing"] as? Bool == false && self.gain($0) == turned }
 
         // Another preset only after the question.

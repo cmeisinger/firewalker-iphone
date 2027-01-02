@@ -8,6 +8,8 @@ struct KnownCopies: Decodable, Equatable {
     var partly: [String]
     var coming: [String]
     var problem: String?
+    /// New ones go there by themselves. `nil` from a Pi that does not say so yet.
+    var isCopying: Bool?
 }
 
 /// An idea that is on S3.
@@ -76,6 +78,7 @@ final class IdeaCopies: ObservableObject {
     /// Where the copies of the ideas are.
     nonisolated static func inWords(_ ideas: [String], _ known: KnownCopies?) -> String {
         let count = ideas.filter { known?.whole.contains($0) == true }.count
+        if count < ideas.count, known?.isCopying == true { return "New ideas are copied to S3 within a few minutes." }
         if count == 0 { return "Ideas are only on your Pi, with no other copy. Share the ones you want to keep." }
         if count == ideas.count { return "All ideas here have a copy on S3." }
         return "Ideas with a cloud have a copy on S3. The others are only on your Pi. Share the ones you want to keep."

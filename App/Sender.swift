@@ -174,7 +174,7 @@ final class Sender {
         case .close: close()
         case .stop: book.stop()
         case .sendAll:
-            if book.buildCount > 0 { book.isAskingToBuild = true } else { send(book.jobs, isRun: true) }
+            if book.buildCount > 0 { (book.tries, book.isAskingToBuild) = (link.playing.value?.tries.count ?? 0, true) } else { send(book.jobs, isRun: true) }
         case let .build(answer):
             guard book.isAskingToBuild else { break }
             book.isAskingToBuild = false

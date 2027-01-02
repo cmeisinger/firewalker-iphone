@@ -53,7 +53,7 @@ struct AssignView: View {
             .plainPage(block.title(asLine6: model.asLine6))
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .safeAreaInset(edge: .top) {
-                Text("Save the preset to keep this.").font(.subheadline).foregroundStyle(Look.muted).frame(maxWidth: .infinity)
+                Text(model.isOffline ? "A preset with changes here cannot be sent to the pedal yet." : "Save the preset to keep this.").font(.subheadline).multilineTextAlignment(.center).foregroundStyle(Look.muted).frame(maxWidth: .infinity)
                     .padding(.bottom, 4).background(Look.ground)
             }
             .navigationDestination(for: LiveModel.KnobKey.self) { KnobMover(model: model, block: $0.block, param: $0.param) }

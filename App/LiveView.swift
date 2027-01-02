@@ -96,10 +96,16 @@ struct LiveView: View {
                 if let new { inSheet = new }
             }
             .sheet(isPresented: showsSheet(isWide: isWide)) {
-                ScrollView {
-                    if let block = openBlock ?? inSheet { KnobPanel(model: model, block: block).padding(16) }
-                }
+                VStack(spacing: 0) {
+                    ScrollView {
+                        if let block = openBlock ?? inSheet { KnobPanel(model: model, block: block).padding(16) }
+                    }
                     .id((openBlock ?? inSheet)?.id) // each block starts at the top
+                    // Undo and A/B are what somebody wants after each turn of a knob.
+                    if let now = model.now, !model.isReadOnly {
+                        steps(now).padding(.horizontal, 16).padding(.vertical, 8).overlay(alignment: .top) { Look.line.frame(height: 1) }
+                    }
+                }
                     .notice(link.message)
                     .page()
                     // It stays as high as it is while somebody goes from block to block.
@@ -189,7 +195,7 @@ struct LiveView: View {
     /// On an iPad the knobs are on the page, and on an iPhone on its side they are beside the blocks.
     private func showsSheet(isWide: Bool) -> Binding<Bool> {
         // The sheet also goes when the phone is turned on its side, and then the knobs show there.
-        Binding(get: { isEditing && !isWide && !isLow && !hasPage && openBlock != nil }, set: { if !$0, hasSheet { model.open = nil } })
+        Binding(get: { isEditing && !isWide && !isLow && !hasPage && model.asked == nil && openBlock != nil }, set: { if !$0, hasSheet { model.open = nil } })
     }
 
     private var openBlock: Playing.Block? { model.now?.wholeBlocks.first { $0.id == model.open } }
@@ -288,15 +294,7 @@ struct LiveView: View {
             }
             .buttonStyle(.plain).disabled(!model.isThere)
             .accessibilityLabel(recorder.isOn ? "Stop recording" : "Record an idea")
-            .onChange(of: recorder) { old, new in
-                if old.isOn, !new.isOn { ended(new) }
-            }
         }
-    }
-
-    private func ended(_ recorder: PiLink.Recorder) {
-        if let problem = recorder.problem { link.say(problem) } else if recorder.isKept == true { model.say("Kept under Ideas.") }
-        else if recorder.isKept == false { link.say("Nothing was heard, so nothing was kept.") }
     }
 
     private func menu(_ now: Playing) -> some View {
@@ -344,7 +342,9 @@ struct LiveView: View {
         let taken = Date(timeIntervalSince1970: TimeInterval(unsaved.taken)).formatted(date: .abbreviated, time: .shortened)
         let what = isHere ? "Unsaved changes" : "\(model.label(link.presets.first { $0.index == unsaved.index })) \(unsaved.name) has unsaved changes"
         return VStack(alignment: .leading, spacing: 8) {
-            Text("\(what) from \(taken)." + (now.edited ? " To bring them back, first \(isHere ? "undo" : "save or undo") what you just changed." : ""))
+            Text("\(what) from \(taken)." + (now.edited ? " To bring them back, first \(isHere ? "undo" : "save or undo") what you just changed."
+                : isHere ? "" : " Bringing them back loads \(model.label(link.presets.first { $0.index == unsaved.index })).")
+                + " If you leave them, they are kept under Earlier versions.")
             HStack(spacing: 16) {
                 Button("Bring back") { model.bringBack(true) }.disabled(now.edited || !model.isThere).frame(minHeight: 44)
                 Button("Leave them") { model.bringBack(false) }.disabled(!model.isThere).frame(minHeight: 44)
@@ -401,15 +401,19 @@ struct LiveView: View {
     private func play(_ now: Playing, isWide: Bool) -> some View {
         VStack(spacing: 12) {
             if isLow {
-                HStack(spacing: 12) {
-                    neighbor(-1).frame(width: 64)
-                    ForEach(now.snapshots.indices, id: \.self) { snapshot($0, now, 120, isSmall: false) }
-                    neighbor(1).frame(width: 64)
-                }
-                // The arrows have no room for names, so this says where they go.
-                if let on {
-                    let next = on.list.songs.indices.contains(on.at + 1) ? "Next: \(set.name(of: on.list.songs[on.at + 1]))" : "The last one"
-                    Text("Song \(on.at + 1) of \(on.list.songs.count) · \(next)").font(.subheadline).foregroundStyle(Look.muted).lineLimit(1)
+                HStack(spacing: 12) { ForEach(now.snapshots.indices, id: \.self) { snapshot($0, now, 96, isSmall: false) } }.opacity(now.comparing ? 0.5 : 1)
+                // In a row of their own: beside the snapshots, a tap a little too far would load another preset.
+                if !model.isReadOnly {
+                    Group {
+                        if now.comparing { steps(now) } else {
+                            HStack(spacing: 12) {
+                                neighbor(-1)
+                                if let on { Text("Song \(on.at + 1) of \(on.list.songs.count)").font(.subheadline).foregroundStyle(Look.muted).lineLimit(1).fixedSize() }
+                                neighbor(1)
+                            }
+                        }
+                    }
+                    .frame(height: 56).padding(.top, 4)
                 }
             } else {
                 Grid(horizontalSpacing: 12, verticalSpacing: 12) {
@@ -419,8 +423,13 @@ struct LiveView: View {
                         }
                     }
                 }
+                .opacity(now.comparing ? 0.5 : 1)
                 if let on { Text("Song \(on.at + 1) of \(on.list.songs.count) · \(on.list.name)").font(.subheadline).foregroundStyle(Look.muted).lineLimit(1) }
-                if !model.isReadOnly { HStack(spacing: 12) { neighbor(-1, isWide: isWide); neighbor(1, isWide: isWide) }.frame(height: isWide ? 96 : 72) }
+                if !model.isReadOnly {
+                    // Nothing else works while the saved version plays, so the way back is here.
+                    Group { if now.comparing { steps(now) } else { HStack(spacing: 12) { neighbor(-1, isWide: isWide); neighbor(1, isWide: isWide) } } }
+                        .frame(height: isWide ? 96 : 72)
+                }
             }
         }
         .padding(16)
@@ -441,15 +450,15 @@ struct LiveView: View {
             Button { if on == nil { model.step(by) } else { set.step(by) } } label: {
                 HStack(spacing: 8) {
                     if by < 0, on == nil || song != nil { Image(systemName: "chevron.left") }
-                    if !isLow {
-                        VStack(alignment: by < 0 ? .leading : .trailing, spacing: 2) {
-                            Text(model.label(preset)).font(isWide ? .headline : .footnote.weight(.semibold)).foregroundStyle(Look.muted)
-                            Text(name).foregroundStyle(isMuted ? Look.muted : Look.text)
-                                .font(isWide ? .title2.weight(.semibold) : .headline).lineLimit(2).minimumScaleFactor(0.7)
-                                .multilineTextAlignment(by < 0 ? .leading : .trailing)
-                        }
-                        .frame(maxWidth: .infinity, alignment: by < 0 ? .leading : .trailing)
+                    // On its side there is only room for one line.
+                    let layout = isLow ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(alignment: by < 0 ? .leading : .trailing, spacing: 2))
+                    layout {
+                        Text(model.label(preset)).font(isWide ? .headline : .footnote.weight(.semibold)).foregroundStyle(Look.muted)
+                        Text(name).foregroundStyle(isMuted ? Look.muted : Look.text)
+                            .font(isWide ? .title2.weight(.semibold) : .headline).lineLimit(isLow ? 1 : 2).minimumScaleFactor(0.7)
+                            .multilineTextAlignment(by < 0 ? .leading : .trailing)
                     }
+                    .frame(maxWidth: .infinity, alignment: by < 0 ? .leading : .trailing)
                     if by > 0, on == nil || song != nil { Image(systemName: "chevron.right") }
                 }
                 .dynamicTypeSize(...DynamicTypeSize.xxLarge) // their height is fixed
@@ -498,7 +507,12 @@ struct LiveView: View {
             }
             if !isWide, !model.isReadOnly {
                 // While something is moved, the way out is here, and nothing below it jumps.
-                Group { if model.moving != nil { moving(now) } else { steps(now) } }.padding(.horizontal, 16).padding(.vertical, 8)
+                Group {
+                    if model.moving != nil { moving(now) }
+                    else if hasSheet, openBlock != nil { Color.clear.frame(height: 52) } // the sheet over them has the same
+                    else { steps(now) }
+                }
+                .padding(.horizontal, 16).padding(.vertical, 8)
             }
         }
         .opacity(model.isThere ? 1 : 0.5)

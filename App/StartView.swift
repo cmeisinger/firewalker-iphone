@@ -119,7 +119,7 @@ struct PagesView: View {
                         live.choose(slot)
                         model.go(.live)
                     }
-                case .tuner: TunerView(pedal: link)
+                case .tuner: TunerView(pedal: link) { live.record() }
                 case .tracks: RootPage(model: model, page: .tracks, place: place)
                 case .ideas: RootPage(model: model, page: .ideas, place: place)
                 case .setlists: RootPage(model: model, page: .setlists, place: place)
@@ -129,7 +129,7 @@ struct PagesView: View {
             } above: {
                 Strips(onOpen: { model.open(setlist: $0) }, songs: model.songs, set: model.set, link: link, hasPlayer: !model.showsPlayer, hasRecorder: !model.showsRecorder, hasSong: place == .live && isEditing)
             } }
-            .modifier(Notices(link: link, isOn: place != .live && place != .presets))
+            .modifier(Notices(link: link, live: live, isOn: place != .live && place != .presets))
             .page()
         }
     }
@@ -146,9 +146,18 @@ private struct WithTrouble<Content: View>: View {
 /// What the Pi refused. Live and the presets have a place of their own for it.
 private struct Notices: ViewModifier {
     @ObservedObject var link: PiLink
+    @ObservedObject var live: LiveModel
     let isOn: Bool
 
-    func body(content: Content) -> some View { content.notice(isOn ? link.message : "", above: Bar.height) }
+    func body(content: Content) -> some View {
+        content.notice(!isOn ? "" : link.message.isEmpty ? live.news : link.message, above: Bar.height, isWarning: !link.message.isEmpty)
+            // On every page, as a recording also ends by itself, such as when the tuner opens.
+            .onChange(of: link.recorder) { old, new in
+                guard old?.isOn == true, let new, !new.isOn else { return }
+                if let problem = new.problem { link.say(problem) } else if new.isKept == true { live.say("Kept under Ideas.") }
+                else if new.isKept == false { link.say("Nothing was heard, so nothing was kept.") }
+            }
+    }
 }
 
 /// The start page: whether the pedal is there, and where to go from here.

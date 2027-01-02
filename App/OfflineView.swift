@@ -13,6 +13,7 @@ final class OfflineModel: ObservableObject {
     let set: SetModel
     /// Only to say that the pedal is there again. Nothing goes to it from here.
     private let watch: PiLink
+    let photos = Photos()
     @Published var place = Bar.Place.live
     @Published private(set) var isPedalThere = false
     private var following: AnyCancellable?
@@ -66,7 +67,12 @@ struct OfflineView: View {
                     }
                 case .tuner: needsPedal("The tuner needs the pedal.", "tuningfork")
                 case .ideas: needsPedal("Your ideas are on your Pi, and recording needs the pedal.", "lightbulb")
-                case .tracks, .setlists, .gear, .settings, .more: needsPedal("\(model.place == .more ? "Tracks, set lists, gear and settings are" : "This is") on your Pi.", model.place.icon)
+                case .gear: gear
+                case .more:
+                    needsPedal("Tracks, set lists and settings are on your Pi.", model.place.icon) {
+                        Button("Read about the gear") { model.place = .gear }.buttonStyle(BigButton()).frame(width: 240)
+                    }
+                case .tracks, .setlists, .settings: needsPedal("This is on your Pi.", model.place.icon)
                 case .live, .start: LiveView(model: model.live, set: model.set) { if $0 == .presets { model.place = .presets } else { onLeave() } }
                 }
             }
@@ -103,10 +109,21 @@ struct OfflineView: View {
         .accessibilityElement(children: .contain).accessibilitySortPriority(1)
     }
 
-    private func needsPedal(_ words: String, _ icon: String) -> some View {
+    /// The same pages as with the pedal, from the copy.
+    private var gear: some View {
+        NavigationStack {
+            GearPage(model: model.live).environment(\.isFirstPage, true).navigationDestination(for: MorePage.self) { page in
+                if case let .oneGear(id) = page { OneGearPage(model: model.live, photos: model.photos, id: id) { _ in } }
+            }
+        }
+        .task { await model.photos.load(model.link) }
+    }
+
+    private func needsPedal(_ words: String, _ icon: String, @ViewBuilder _ more: () -> some View = { EmptyView() }) -> some View {
         VStack(spacing: 16) {
             Image(systemName: icon).font(.largeTitle).foregroundStyle(Look.muted).accessibilityHidden(true)
             Text(words).multilineTextAlignment(.center)
+            more()
             // Its place stays free, so that the sentence does not move.
             Button("Go to pedal", action: onLeave).buttonStyle(BigButton()).frame(width: 240).opacity(model.isPedalThere ? 1 : 0).disabled(!model.isPedalThere)
                 .accessibilityHidden(!model.isPedalThere)

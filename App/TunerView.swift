@@ -14,7 +14,12 @@ struct TunerView: View {
     @Environment(\.verticalSizeClass) private var height
     @Environment(\.dynamicTypeSize) private var textSize
 
-    init(pedal: PiLink) { _model = StateObject(wrappedValue: TunerModel(pedal: pedal)) }
+    private let onStopRecording: () -> Void
+
+    init(pedal: PiLink, onStopRecording: @escaping () -> Void) {
+        self.onStopRecording = onStopRecording
+        _model = StateObject(wrappedValue: TunerModel(pedal: pedal))
+    }
 
     private var isRight: Bool { model.pitch?.isRight == true }
 
@@ -54,6 +59,8 @@ struct TunerView: View {
         .onAppear { if UIApplication.shared.applicationState != .background { model.start() } }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in model.start() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in model.stop() }
+        .onReceive(model.pedal.$recorder.receive(on: DispatchQueue.main)) { // it tells before it changes
+            if $0?.isOn != true { model.goOn() } }
         .onDisappear { model.stop() }
     }
 
@@ -62,16 +69,18 @@ struct TunerView: View {
             note(min(space.width * 0.5, space.height * (isLow ? 0.28 : 0.36), 280))
             Text(model.words).font(isLow ? .title3 : .title2).multilineTextAlignment(.center).lineLimit(3).minimumScaleFactor(0.6)
                 .foregroundStyle(isRight ? Look.good : Look.text).frame(minHeight: isLow ? 24 : 56)
-            Group {
+            if model.isHeldUp {
+                Button("Stop and tune") { onStopRecording() }.buttonStyle(BigButton(kind: .main)).frame(maxWidth: 320)
+            } else { Group {
                 switch look {
                 case .needle: needle
                 case .strobe: strobe
                 case .pedal: boxes
                 }
             }
-            .frame(maxWidth: 640).frame(height: isLow ? 48 : min(max(space.height * 0.12, 64), 120))
+            .frame(maxWidth: 640).frame(height: isLow ? 48 : min(max(space.height * 0.12, 64), 120)) }
         }
-        .accessibilityElement(children: .ignore)
+        .accessibilityElement(children: model.isHeldUp ? .contain : .ignore)
         .accessibilityLabel(model.pitch.map { "\($0.name) \($0.octave), \(model.words)" } ?? model.words)
         .accessibilityAddTraits(.updatesFrequently)
         .onChange(of: model.words) { if $1 == "in tune" { AccessibilityNotification.Announcement("In tune").post() } }
@@ -175,7 +184,7 @@ struct TunerView: View {
     private var aboutMuting: String {
         if model.pedal.state?.readOnly == true { return "Your Pi only looks at the pedal now, so it cannot mute it." }
         return switch model.mute {
-        case .off: "Damp the strings before you mute, or it can crackle."
+        case .off: "Opens the pedal's own tuner, which silences it. Damp the strings first, or it can crackle."
         case .on: "Your sound comes back when you leave this page."
         case .silent: "The pedal is silent already, so there is nothing to mute. Its own tuner may be open."
         case .failed: "The pedal did not go silent, so you are still heard. Its own tuner may be set to let the sound through."

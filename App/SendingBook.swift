@@ -143,6 +143,8 @@ struct SendingBook {
     var hindrance = ""
     /// Somebody tapped the button, and has to know first that building can be heard.
     var isAskingToBuild = false
+    /// How many tries the preset that plays has.
+    var tries = 0
     var isNumbered = false
     /// Gear has Line 6's names.
     var asLine6 = false
@@ -362,7 +364,7 @@ struct SendingBook {
                 : chosen.isEmpty ? stays == pending.count ? "None of these can be sent yet." : "Tick what you want to send."
                 : isOnlyGone ? "A copy is kept on your Pi."
                 : !hindrance.isEmpty && chosen.contains(where: isBuilt) ? asOnPedal(hindrance)
-                : "Nothing is sent before you tap. What is replaced is backed up first.")
+                : "Each preset you send replaces the one in its slot on the pedal. The old one is backed up first.")
         let words = chosen.isEmpty && open > 0 ? "Answer \(count(open, "question")) first" : sendWords
         let canSend = !chosen.isEmpty && isConnected && !isReadOnly && !isFresh
         return .init(line: line, words: words, kind: .send(isOnlyGone: isOnlyGone, canTap: canSend))
@@ -490,7 +492,8 @@ struct SendingBook {
         return Question(
             title: "The pedal builds \(self.count(count, "preset"))",
             text: "Each takes some seconds and can be heard. Turn your amp down, and leave the pedal alone.\n\n"
-                + "Afterwards, Undo and the tries of the preset that plays now are gone.",
+                + "What plays now is loaded again afterwards. After that, Undo cannot go back any further."
+                + (tries == 0 ? "" : " The preset that is playing has \(tries == 1 ? "one try" : "\(tries) tries"), which will be gone. Save the one you want first."),
             answers: [.init(words: "Not now", isDangerous: false), .init(words: "Build and send", isDangerous: false)]
         )
     }

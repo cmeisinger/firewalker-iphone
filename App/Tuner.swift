@@ -106,7 +106,8 @@ struct Rings {
     }
 }
 
-/// The Pi listens to the string while this is open, and stops a track or a recording for it.
+/// The Pi listens to the string while this is open, and stops a track for it. It would also stop a recording, so that is
+/// asked about first.
 @MainActor
 final class TunerModel: ObservableObject {
     /// How long a note stays after the string is quiet, in seconds.
@@ -122,6 +123,8 @@ final class TunerModel: ObservableObject {
     @Published private(set) var words = noNote
     @Published private(set) var mute = Heard.Mute.off
     @Published private(set) var isOpen = false
+    /// An idea is recorded, and nobody has said yet to stop that.
+    @Published private(set) var isHeldUp = false
     /// Not published, as the strobe looks at it with each picture.
     private(set) var rings = Rings()
 
@@ -139,6 +142,8 @@ final class TunerModel: ObservableObject {
 
     func start() {
         guard links == nil else { return }
+        isHeldUp = pedal.recorder?.isOn == true
+        if isHeldUp { return words = "An idea is being recorded. Stop it to tune." }
         #if DEBUG
             // The pretend pedal has no tuner.
             if let told = ProcessInfo.processInfo.environment["FIREWALKER_HZ"].flatMap(Double.init) { return pretend(told) }
@@ -148,12 +153,19 @@ final class TunerModel: ObservableObject {
         connect()
     }
 
+    /// Once the recording has ended, here or elsewhere.
+    func goOn() {
+        guard isHeldUp else { return }
+        (isHeldUp, words) = (false, Self.noNote)
+        start()
+    }
+
     /// The pedal is heard again once the link is closed.
     func stop() {
         for task in [again, quiet, silence] { task?.cancel() }
         (again, quiet, silence) = (nil, nil, nil)
         links?.finish()
-        links = nil
+        (links, isHeldUp) = (nil, false)
         forget(Self.noNote)
     }
 
