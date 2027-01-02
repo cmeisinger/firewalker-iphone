@@ -346,14 +346,8 @@ final class LiveTests: XCTestCase {
         _ = try find(words("BEGINSWITH 'Offline · only on this '"))
         keepPicture("offline-live-alone")
         keepPictureOnItsSide("offline-live-alone")
-        let unused = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Show ' AND label ENDSWITH ' unused slots'")).firstMatch
-        try tap(app.buttons["Presets"], until: unused)
-        for _ in 0..<5 where !unused.isHittable { app.swipeUp() }
         // One that nobody uses.
-        let empty = app.buttons["02A New Preset"]
-        try tap(unused, until: empty)
-        for _ in 0..<5 where !empty.isHittable { app.swipeDown() }
-        try tap(empty, until: words("== 'This preset has no blocks yet.'"))
+        try openAnEmptyOne()
         func add(_ name: String, until next: XCUIElement) throws {
             let find = app.textFields["Find by name"]
             for _ in 0..<5 where !(app.buttons["Add a block…"].exists && app.buttons["Add a block…"].isHittable) { app.swipeUp() }
@@ -465,6 +459,20 @@ extension LiveTests {
         addTeardownBlock { Self.hasCopy = false }
         try await openWithACopy()
         try tap(copy, until: effect)
+    }
+
+    /// Open a slot that nobody uses. The app remembers whether the list shows those.
+    fileprivate func openAnEmptyOne() throws {
+        try tap(app.buttons["Presets"], until: app.textFields["Find a preset"])
+        let (empty, unused) = (app.buttons["02A New Preset"], app.buttons.matching(
+            NSPredicate(format: "label BEGINSWITH 'Show ' AND label ENDSWITH ' unused slots'")
+        ).firstMatch)
+        if !empty.waitForExistence(timeout: 2) {
+            for _ in 0..<5 where !(unused.exists && unused.isHittable) { app.swipeUp() }
+            try tap(find(unused), until: empty)
+        }
+        for _ in 0..<5 where !empty.isHittable { app.swipeDown() }
+        try tap(empty, until: words("== 'This preset has no blocks yet.'"))
     }
 
     /// Switch the first effect of the preset that shows, and save that.
