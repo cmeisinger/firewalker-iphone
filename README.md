@@ -226,8 +226,8 @@ You need Xcode with iPhone and iPad simulators, [Rust](https://rustup.rs), and a
 
     tools/test.sh ../firewalker
 
-This builds Firewalker's server, starts it with its pretend pedal, and uses the app on a simulated iPhone and iPad, side
-by side. Add `iPhone` or `iPad` to test on only one of them. The results are in `build/`.
+This builds Firewalker's server, starts it with its pretend pedal, and uses the app on a simulated iPhone. Add `iPad` to
+test on that instead, which is not done by itself for now. The results are in `build/`.
 
 GitHub runs the same tests for every pull request that changes more than text.
 
