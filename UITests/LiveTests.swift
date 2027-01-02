@@ -132,7 +132,7 @@ final class LiveTests: XCTestCase {
         XCTFail("the live link did not come back")
     }
 
-    private func snapshot(_ number: Int) -> XCUIElement {
+    fileprivate func snapshot(_ number: Int) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Snapshot \(number)")).firstMatch
     }
 
@@ -950,6 +950,8 @@ extension LiveTests {
             let other = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Fender Twin Reverb,'")).firstMatch
             settled(other).tap()
             _ = try find(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Drive'")).firstMatch)
+            try await Task.sleep(for: .seconds(1))
+            XCTAssert(snapshot(1).isHittable, "the knobs cover the snapshots")
             keepPicture("knobs-of-another")
             app.swipeDown(velocity: .fast)
         }
@@ -991,8 +993,11 @@ extension LiveTests {
         try tap(app.buttons["Save…"], until: save)
         _ = try find(words("CONTAINS 'Gain from 4.2 to'"))
         keepPicture("save")
-        try tap(app.buttons["Save as new…"], until: app.textFields["Name"])
+        try tap(app.buttons["Save as new…"], until: app.textFields["Name of the new preset"])
         keepPicture("save-as-new")
+        app.textFields["Name of the new preset"].typeText(" and far more")
+        _ = try find(words("BEGINSWITH 'That is too long'"))
+        XCTAssertFalse(app.buttons["Save to 02A"].isEnabled)
         keepPictureOnItsSide("save-as-new")
         try tap(app.buttons["Back"], until: save)
         settled(save).tap()

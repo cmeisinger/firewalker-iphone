@@ -87,7 +87,10 @@ struct KnobRow: View {
     private var steps: some View {
         HStack(spacing: 16) {
             stepButton("minus", -1, "Less \(knob.name)")
-            Text(knob.inWords(value)).font(.title2.weight(.semibold)).monospacedDigit().frame(maxWidth: .infinity)
+            // Very large, the value is right above.
+            if textSize.isAccessibilitySize { Spacer() } else {
+                Text(knob.inWords(value)).font(.title2.weight(.semibold)).monospacedDigit().frame(maxWidth: .infinity)
+            }
             stepButton("plus", 1, "More \(knob.name)")
         }
     }

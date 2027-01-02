@@ -14,6 +14,9 @@ struct LiveView: View {
     @State private var words = ""
     /// Whether the knobs are in a sheet now.
     @State private var hasSheet = true
+    @State private var detent = PresentationDetent.medium
+    /// The last one, which still shows while the sheet slides away.
+    @State private var inSheet: Playing.Block?
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.verticalSizeClass) private var height
     @Environment(\.accessibilityReduceMotion) private var isCalm
@@ -51,11 +54,19 @@ struct LiveView: View {
                 link.message.isEmpty ? model.news : link.message, above: buttonsBelow(isWide: isWide), isWarning: !link.message.isEmpty
             )
             .onChange(of: isWide || isLow, initial: true) { hasSheet = !$1 }
-            .sheet(item: sheetBlock(isWide: isWide)) { block in
-                ScrollView { KnobPanel(model: model, block: block, onTools: tools).padding(16) }
+            .onChange(of: openBlock, initial: true) { old, new in
+                if old == nil || new == nil { detent = textSize.isAccessibilitySize ? .large : .medium }
+                if let new { inSheet = new }
+            }
+            .sheet(isPresented: showsSheet(isWide: isWide)) {
+                ScrollView {
+                    if let block = openBlock ?? inSheet { KnobPanel(model: model, block: block, onTools: tools).padding(16) }
+                }
+                    .id((openBlock ?? inSheet)?.id) // each block starts at the top
                     .notice(link.message)
                     .page()
-                    .presentationDetents(textSize.isAccessibilitySize ? [.large] : [.medium, .large])
+                    // It stays as high as it is while somebody goes from block to block.
+                    .presentationDetents(textSize.isAccessibilitySize ? [.large] : [.medium, .large], selection: $detent)
                     .presentationDragIndicator(.visible)
                     .presentationBackground(Look.ground)
                     // The snapshots above it still work, so that somebody can compare.
@@ -103,9 +114,9 @@ struct LiveView: View {
     }
 
     /// On an iPad the knobs are on the page, and on an iPhone on its side they are beside the blocks.
-    private func sheetBlock(isWide: Bool) -> Binding<Playing.Block?> {
+    private func showsSheet(isWide: Bool) -> Binding<Bool> {
         // The sheet also goes when the phone is turned on its side, and then the knobs show there.
-        Binding(get: { isEditing && !isWide && !isLow ? openBlock : nil }, set: { if $0 == nil, hasSheet { model.open = nil } })
+        Binding(get: { isEditing && !isWide && !isLow && openBlock != nil }, set: { if !$0, hasSheet { model.open = nil } })
     }
 
     private var openBlock: Playing.Block? { model.now?.wholeBlocks.first { $0.id == model.open } }
@@ -356,7 +367,17 @@ struct LiveView: View {
                     .padding(.horizontal, 16).padding(.bottom, 16)
                 }
             } else {
-                ScrollView { blocks(now).padding(.horizontal, 16).padding(.bottom, 16) }
+                ScrollViewReader { list in
+                    ScrollView {
+                        // Room for the last ones to go above the sheet.
+                        blocks(now).padding(.horizontal, 16).padding(.bottom, openBlock == nil ? 16 : size.height / 2)
+                    }
+                    .onChange(of: model.open) { _, open in
+                        guard let open else { return }
+                        // After the room below is there.
+                        Task { withAnimation(isCalm ? nil : .default) { list.scrollTo(open, anchor: .top) } }
+                    }
+                }
             }
             if !isWide, !model.isReadOnly { steps(now).padding(.horizontal, 16).padding(.vertical, 8) }
         }
@@ -416,7 +437,7 @@ struct LiveView: View {
                     Button { model.open = block.id } label: {
                         VStack(spacing: 6) {
                             PiPicture(link: link, name: block.picture ?? block.drawing, category: block.category).frame(height: 72)
-                            Text(block.title(asLine6: model.asLine6)).font(.subheadline.weight(.semibold)).lineLimit(2, reservesSpace: true).minimumScaleFactor(0.8)
+                            Text(block.title(asLine6: model.asLine6)).font(.subheadline.weight(.semibold)).lineLimit(textSize.isAccessibilitySize ? 3 : 2, reservesSpace: true).minimumScaleFactor(0.8)
                                 .multilineTextAlignment(.center)
                         }
                         .frame(maxWidth: .infinity).opacity(block.enabled ? 1 : 0.6).contentShape(.rect)

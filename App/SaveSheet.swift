@@ -26,7 +26,7 @@ struct SaveSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: isShort ? 8 : 16) {
                     if isNew { naming } else if let target { leaving(target) } else { saving }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading).padding(16)
@@ -34,8 +34,9 @@ struct SaveSheet: View {
             .scrollBounceBehavior(.basedOnSize)
             // Always in the same place, however long the list is.
             // On an iPhone on its side, the keyboard leaves room for one row of them.
-            let layout = isNew && height == .compact ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(spacing: 8))
-            layout { if isNew { newButtons } else if let target { leaveButtons(target) } else { saveButtons } }.padding(16)
+            let layout = isShort ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(spacing: 8))
+            layout { if isNew { newButtons } else if let target { leaveButtons(target) } else { saveButtons } }
+                .padding(.horizontal, 16).padding(.vertical, isShort ? 8 : 16)
         }
         .frame(maxWidth: 560)
         .page()
@@ -100,6 +101,9 @@ struct SaveSheet: View {
 
     // MARK: Saving as a new one
 
+    /// On an iPhone on its side, the keyboard leaves room for the name and what is wrong with it, and for nothing else.
+    private var isShort: Bool { isNew && height == .compact && !blank.isEmpty }
+
     /// Nothing is ever replaced. The next one after this is the easiest to find with a foot.
     private var blank: [PresetEntry] {
         let at = model.now?.preset ?? 0
@@ -112,11 +116,12 @@ struct SaveSheet: View {
 
     @ViewBuilder
     private var naming: some View {
-        title("Save as new")
+        if !isShort { title("Save as new") }
         if blank.isEmpty { Text("Every slot has a preset. Delete one that you do not need first.") } else {
-            Text("Your changes go to a slot that nobody uses. \(label) stays as it was last saved.").foregroundStyle(Look.muted)
+            let what = Text("Your changes go to a slot that nobody uses. \(label) stays as it was last saved.").foregroundStyle(Look.muted)
+            if !isShort { what }
             TextField("Name", text: $name, prompt: Text("Name").foregroundStyle(Look.muted)).focused($isNaming)
-                .autocorrectionDisabled().submitLabel(.done).field()
+                .autocorrectionDisabled().submitLabel(.done).field().accessibilityLabel("Name of the new preset")
             let problem = PedalName.problem(newName, longest: 16)
             Text(problem ?? (newName.count >= 12 ? "\(newName.count) of 16" : " ")).font(.subheadline).foregroundStyle(Look.muted)
             HStack {
@@ -127,6 +132,7 @@ struct SaveSheet: View {
                 }
             }
             .frame(minHeight: 44)
+            if isShort { what }
         }
     }
 
