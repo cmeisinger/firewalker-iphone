@@ -41,7 +41,7 @@ struct TunerView: View {
                 Spacer(minLength: 0)
                 mute(isLow: isLow)
             }
-            .padding(.horizontal, 16).padding(.vertical, isLow ? 4 : 12)
+            .padding(.horizontal, 16).padding(.vertical, isLow ? 14 : 16)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay {
                 // Seen from the corner of an eye.
@@ -59,7 +59,7 @@ struct TunerView: View {
 
     private func face(_ space: CGSize, isLow: Bool) -> some View {
         VStack(spacing: isLow ? 4 : 16) {
-            note(min(space.width * 0.5, space.height * (isLow ? 0.34 : 0.36), 280))
+            note(min(space.width * 0.5, space.height * (isLow ? 0.28 : 0.36), 280))
             Text(model.words).font(isLow ? .title3 : .title2).multilineTextAlignment(.center).lineLimit(3).minimumScaleFactor(0.6)
                 .foregroundStyle(isRight ? Look.good : Look.text).frame(minHeight: isLow ? 24 : 56)
             Group {
@@ -77,17 +77,20 @@ struct TunerView: View {
         .onChange(of: model.words) { if $1 == "in tune" { AccessibilityNotification.Announcement("In tune").post() } }
     }
 
+    /// The letter is in the middle, above the words, and what belongs to it at its right.
     private func note(_ size: CGFloat) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 0) {
+        ZStack {
             // A dash as large as a note would look like a picture that did not load.
-            if model.pitch == nil { Image(systemName: "tuningfork").font(.system(size: 64)) }
             if let pitch = model.pitch {
                 Text(String(pitch.name.prefix(1))).font(.system(size: size, weight: .bold))
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(pitch.name.count > 1 ? "♭" : " ").font(.system(size: size * 0.45, weight: .semibold))
-                    Text("\(pitch.octave)").font(.system(size: size * 0.22, weight: .semibold)).foregroundStyle(Look.muted)
-                }
-            }
+                    .overlay(alignment: .init(horizontal: .trailing, vertical: .lastTextBaseline)) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            if pitch.name.count > 1 { Text("♭").font(.system(size: size * 0.45, weight: .semibold)) }
+                            Text("\(pitch.octave)").font(.system(size: size * 0.22, weight: .semibold)).foregroundStyle(Look.muted)
+                        }
+                        .fixedSize().alignmentGuide(.trailing) { $0[.leading] - size * 0.04 }
+                    }
+            } else { Image(systemName: "tuningfork").font(.system(size: 64)) }
         }
         .lineLimit(1).foregroundStyle(isRight ? Look.good : model.pitch == nil ? Look.muted : Look.text).frame(height: size * 1.05)
     }

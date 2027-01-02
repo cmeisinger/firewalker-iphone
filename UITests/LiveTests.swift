@@ -1107,7 +1107,7 @@ extension LiveTests {
         keepPicture("tuner")
         keepPictureOnItsSide("tuner")
         // The pretend pedal has no sound, so the app is told what it would hear.
-        for (name, hertz, says) in [("flat", "81.7", "low"), ("right", "82.41", "in tune")] {
+        for (name, hertz, says) in [("flat", "115.6", "low"), ("right", "82.41", "in tune")] {
             app.launchEnvironment["FIREWALKER_HZ"] = hertz
             open(try told("PI"), forgetEdits: true)
             try tap(find(app.buttons["Play"]), until: app.buttons["More"], still: Self.onStart)
