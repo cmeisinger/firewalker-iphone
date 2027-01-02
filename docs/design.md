@@ -27,7 +27,7 @@ does not look like another app. Somebody who picks other colors there still gets
 - **The bar at the bottom** is to have Live, Presets, Tuner and More on all pages. It comes together with the Live page, as
   there would be two different bars until then. For now the two buttons have words.
 
-## The Live page to come
+## The Live page
 Rules for all three: Live has two views, **Play** and **Edit**, in a switch at the top; the last one used stays. Play has nothing that
 can lose work. Snapshot, preset and block color never carry meaning alone: names are always there. A tap shows at once as pressed and
 becomes solid only when the pedal confirms. A lost connection dims everything and says so where the preset name is.

@@ -535,6 +535,9 @@ move over in this order, and the app works after each step. What has not moved y
   on the real pedal, which needs the owner's yes.
   Each `only_check` reads several slots from the pedal, and was not timed on a real one. So ask only for presets with other
   blocks, one at a time, and stop once the list is closed or Send is tapped.
+  If it answers `wait`, that holds for all presets that need building: say it once above the list, and stop checking.
+  The server also refuses changed assignments and footswitches, knobs out of range, and names and tempos that it cannot keep.
+  Firewalker's security review looks at the app once this is in, and before a release: tell that session the commit.
 - Firewalker's session has built a version number at `/api`, and a `request` number in each command that comes back with
   `accepted` or `error`. It was not merged on January 1, 2027. An older server refuses a command with that number, so ask
   `/api` first, and leave it out after a 404. The app does not use either yet.
