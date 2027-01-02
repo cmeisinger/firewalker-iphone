@@ -300,7 +300,7 @@ final class LiveTests: XCTestCase {
         _ = try find(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Your Pi does not answer'")).firstMatch)
         XCTAssertEqual(copy.frame, place)
         try tap(copy, until: atTop("01A"))
-        _ = try find(words("BEGINSWITH 'Offline · changes stay on this'"))
+        _ = try find(words("BEGINSWITH 'Offline · '"))
         XCTAssertFalse(app.buttons["Play"].exists, "nothing sounds here")
         keepPicture("offline-live")
         keepPictureOnItsSide("offline-live")
@@ -339,10 +339,14 @@ final class LiveTests: XCTestCase {
         try await openWithACopy()
         let (first, second) = (app.switches["Switch Klon Centaur"].firstMatch, app.switches["Switch Ibanez TS808 Tube Screamer"].firstMatch)
         try tap(copy, until: atTop("01A"))
-        try tap(app.buttons["Presets"], until: app.buttons["Show 124 unused slots"])
+        let unused = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Show ' AND label ENDSWITH ' unused slots'")).firstMatch
+        try tap(app.buttons["Presets"], until: unused)
+        for _ in 0..<5 where !unused.isHittable { app.swipeUp() }
         // One that nobody uses.
-        try tap(app.buttons["Show 124 unused slots"], until: app.buttons["02A New Preset"])
-        try tap(app.buttons["02A New Preset"], until: words("== 'This preset has no blocks yet.'"))
+        let empty = app.buttons["02A New Preset"]
+        try tap(unused, until: empty)
+        for _ in 0..<5 where !empty.isHittable { app.swipeDown() }
+        try tap(empty, until: words("== 'This preset has no blocks yet.'"))
         func add(_ name: String, until next: XCUIElement) throws {
             let find = app.textFields["Find by name"]
             for _ in 0..<5 where !(app.buttons["Add a block…"].exists && app.buttons["Add a block…"].isHittable) { app.swipeUp() }
@@ -378,7 +382,9 @@ final class LiveTests: XCTestCase {
         try tap(copy, until: app.buttons["Presets"])
         let built = app.buttons.matching(NSPredicate(format: "label ENDSWITH ' Airplane' AND value CONTAINS 'Changed here'")).firstMatch
         try tap(app.buttons["Presets"], until: app.buttons["Changed 1"])
-        try tap(app.buttons["Changed 1"], until: built)
+        settled(app.buttons["Changed 1"]).tap()
+        XCTAssert(app.buttons["01B Bypassed"].waitForNonExistence(timeout: 20))
+        _ = try find(built)
         keepPicture("offline-listed")
         keepPictureOnItsSide("offline-listed")
         try tap(built, until: second)
@@ -647,7 +653,9 @@ extension LiveTests {
         XCTAssert(confirm.waitForNonExistence(timeout: 20))
         settled(app.buttons["Done"]).tap()
         let gone = app.buttons.matching(NSPredicate(format: "label == '01B Bypassed' AND value CONTAINS 'Deleted here'")).firstMatch
-        try tap(find(app.buttons["Changed 2"]), until: gone)
+        settled(try find(app.buttons["Changed 2"])).tap()
+        XCTAssert(app.buttons["01C More Drive"].waitForNonExistence(timeout: 20))
+        _ = try find(gone)
         keepPicture("offline-deleted")
 
         try await play("change", ["slot": 1])

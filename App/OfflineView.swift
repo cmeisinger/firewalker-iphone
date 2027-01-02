@@ -70,7 +70,7 @@ struct OfflineView: View {
     private func go(_ place: Bar.Place) { if place == .start { onLeave() } else { model.place = place } }
 
     private var words: String {
-        model.isPedalThere ? "Your pedal is here." : model.link.pedal.keeps ? "Offline · changes stay on this \(Look.device)"
+        model.isPedalThere ? "Offline · your pedal is here" : model.link.pedal.keeps ? "Offline · changes stay on this \(Look.device)"
             : model.link.pedal.isOwn ? "Offline · changes are not kept" : "Offline · examples, changes are not kept"
     }
 

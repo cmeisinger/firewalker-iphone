@@ -255,7 +255,7 @@ struct PresetsView: View {
                     if preset.isPicked { Image(systemName: "checkmark").foregroundStyle(Look.accent) }
                     if state.mode == .delete, preset.canTap { Image(systemName: "trash").foregroundStyle(Look.danger) }
                 }
-                .padding(.leading, 16).padding(.vertical, 8).padding(.trailing, state.mode == .play ? 4 : 16)
+                .padding(.leading, 16).padding(.vertical, 8).padding(.trailing, state.mode == .play && !state.isOffline ? 4 : 16)
                 .frame(maxWidth: .infinity, minHeight: 64)
                 .contentShape(.rect)
             }
