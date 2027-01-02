@@ -38,11 +38,11 @@ struct PresetsState: Codable, Equatable {
     var question: Question?
 }
 
-/// The list with the Pi there. The page behind it only says when it is open, and plays what somebody taps.
+/// The list with the Pi there.
 struct LivePresetsView: View {
     @ObservedObject var link: PiLink
-    /// What the page has to do.
-    let onPage: (PresetsView.Action, _ at: Int, _ words: String) -> Void
+    /// Somebody wants to play this slot.
+    let onPlay: (Int) -> Void
     @State private var book = PresetBook()
     @AppStorage("showsUnusedPresets") private var showsUnused = false
     @AppStorage("onlyFavorites") private var isOnlyFavorites = false
@@ -57,11 +57,8 @@ struct LivePresetsView: View {
 
     var body: some View {
         let now = now
-        PresetsView(state: now.state, message: link.message) { action, at, words in
-            if action == .toStart || action == .menu { return onPage(action, at, words) }
-            if action == .preset, now.mode == .play, let preset = now.presets.first(where: { $0.index == at }) {
-                return onPage(.preset, at, preset.name)
-            }
+        PresetsView(state: now.state, message: link.message, hasBar: false) { action, at, words in
+            if action == .preset, now.mode == .play { return onPlay(at) }
             var next = self.now
             let command = next.tap(action, at, words)
             (book, showsUnused, isOnlyFavorites) = (next, next.showsUnused, next.isOnlyFavorites)
@@ -82,6 +79,8 @@ struct PresetsView: View {
     let state: PresetsState
     /// What went wrong, for a few seconds.
     var message = ""
+    /// The page's own bar. The app's is not a part of this.
+    var hasBar = true
     /// With the slot or the number of the answer, and the words that were on what somebody tapped, or that they typed.
     let onAction: (Action, _ at: Int, _ words: String) -> Void
     @State private var find = ""
@@ -104,9 +103,9 @@ struct PresetsView: View {
                 }
                 .frame(maxWidth: .infinity)
             }
-            bottom
+            if hasBar { bottom }
         }
-        .notice(message, above: isLow ? 44 : 64)
+        .notice(message, above: hasBar ? isLow ? 44 : 64 : 0)
         .page()
         .onAppear { find = state.find }
         .onChange(of: find) { _, words in if words != state.find { onAction(.find, 0, words) } }
@@ -273,8 +272,7 @@ struct PresetsView: View {
         }
     }
 
-    /// In the places of the page's own bar. Once the Live page is the app's own, all its pages get one with Live, Presets,
-    /// Tuner and More.
+    /// Offline, in the places of the page's own bar.
     private var bottom: some View {
         HStack {
             place("Start", icon: "house") { onAction(.toStart, 0, "") }.accessibilityLabel("Start page")

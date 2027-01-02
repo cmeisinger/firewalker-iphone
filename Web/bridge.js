@@ -146,6 +146,32 @@
     if (Object.hasOwn(START_BUTTONS, action)) document.getElementById(START_BUTTONS[action])?.click();
   };
 
+  /* Live, the list of presets and the bar at the bottom are the app's own. The rest is still this page's, above that bar. */
+
+  /** Which page is on, once somebody is past the start page. */
+  const insideNow = () => {
+    const get = (id) => document.getElementById(id);
+    if (isOffline || get("app")?.hidden !== false) return null;
+    // These are the page's own, and not in `window`.
+    return { page: pageNow(), isMenuOpen: !get("menu").hidden, isOffline: Boolean(offline) };
+  };
+
+  /** The app calls this to go to another page. `tools` is this page's own Live page, for what the app cannot do yet. */
+  window.firewalkerOpen = (page) => {
+    if (!insideNow()) return;
+    if (page === "start") document.getElementById("to-start").click();
+    else if (page === "menu") showMenu(document.getElementById("menu").hidden);
+    else openPage(page === "tools" ? "sound" : page);
+    if (page === "tools" && look === "stage" && !isEditing) document.getElementById("switch-stage").click();
+  };
+
+  /** The app calls this to say whether its own bar shows. */
+  window.firewalkerBar = (isShown) => {
+    // The page's rules take no style sheet from here, but they do take this.
+    const bar = document.getElementById("bottom-bar");
+    if (bar) bar.style.display = isShown ? "none" : "";
+  };
+
   /** A question of the page, for the app to ask. */
   const questionOf = (dialog) => ({
     title: dialog.querySelector("h2").textContent, text: dialog.querySelector("p").textContent,
@@ -214,16 +240,6 @@
     if (Object.hasOwn(targets, action) && (action === "answer" || !now.question)) targets[action]()?.click();
   };
 
-  /** The app calls this for what its own list of presets cannot do yet, as the Live page is still this page's. The page asks
-   *  about unsaved changes first. `name` is what the app listed there. */
-  window.firewalkerPlay = (action, at, name) => {
-    if (!presetsNow()) return;
-    if (action === "toStart") document.getElementById("to-start").click();
-    if (action === "menu") document.getElementById("open-menu").click();
-    // These are the page's own, and not in `window`.
-    if (action === "preset" && presets[at]?.name === name && !state.read_only) goTo(at);
-  };
-
   const followPages = () => {
     const get = (id) => document.getElementById(id);
     const start = get("start");
@@ -244,10 +260,11 @@
         asLine6: typeof asLine6 !== "undefined" && asLine6, // the page's own
       };
       const presets = presetsNow();
-      const text = JSON.stringify([startNow, presets]);
+      const inside = insideNow();
+      const text = JSON.stringify([startNow, presets, inside]);
       if (text === told) return;
       told = text;
-      tell({ type: "pages", start: startNow, presets });
+      tell({ type: "pages", start: startNow, presets, inside });
     };
 
     const changes = new MutationObserver(tellPages);
@@ -257,6 +274,7 @@
       if (!PRESET_QUESTIONS.includes(dialog.id)) changes.observe(dialog, { attributeFilter: ["open"] });
     }
     for (const id of ["app", "menu"]) if (get(id)) changes.observe(get(id), { attributeFilter: ["hidden"] });
+    for (const page of document.querySelectorAll("#app > .page")) changes.observe(page, { attributeFilter: ["hidden"] });
     changes.observe(document.body, { childList: true });
     tellPages();
   };

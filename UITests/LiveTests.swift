@@ -103,9 +103,11 @@ final class LiveTests: XCTestCase {
         settled(proceed, for: Self.onStart).tap()
 
         let before = try await state(address)
-        // A snapshot's button stays pressed, so iOS takes it for a switch.
-        let name = try XCTUnwrap((before["snapshots"] as? [String])?.last)
-        try settled(find(app.switches.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch)).tap()
+        try tap(find(app.buttons["More"]), until: app.links["Ideas"])
+        keepPicture("more")
+        try tap(app.buttons["Live"], until: snapshot(1))
+        let count = try XCTUnwrap(before["snapshots"] as? [String]).count
+        try settled(find(snapshot(count))).tap()
         keepPicture("live")
         XCUIDevice.shared.orientation = .landscapeLeft
         try await Task.sleep(for: .seconds(1))
@@ -122,13 +124,16 @@ final class LiveTests: XCTestCase {
         XCUIDevice.shared.press(.home)
         try await Task.sleep(for: .seconds(3))
         app.activate()
-        let first = try XCTUnwrap((before["snapshots"] as? [String])?.first)
-        try settled(find(app.switches.matching(NSPredicate(format: "label CONTAINS %@", first)).firstMatch)).tap()
+        try settled(find(snapshot(1))).tap()
         for _ in 0..<40 {
             if try await state(address)["snapshot"] as? Int == 0 { return }
             try await Task.sleep(for: .milliseconds(250))
         }
         XCTFail("the live link did not come back")
+    }
+
+    private func snapshot(_ number: Int) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Snapshot \(number)")).firstMatch
     }
 
     func testThePasscodeIsAskedForOnce() throws {
@@ -684,12 +689,11 @@ extension LiveTests {
         for _ in 0..<60 where try await ask(address, "/presets/0").0 != 200 { try await Task.sleep(for: .milliseconds(500)) }
         let before = try await slots()
         open(address, forgetEdits: true)
-        let menu = app.buttons["Menu"]
-        try tap(find(app.buttons["Play"]), until: menu, still: Self.onStart)
+        let list = app.buttons["Presets"]
+        try tap(find(app.buttons["Play"]), until: list, still: Self.onStart)
         let row = { (words: String) in self.app.buttons[words] }
         let first = row("01A Full Rig")
-        try tap(menu, until: app.links["Presets"])
-        try tap(app.links["Presets"], until: first)
+        try tap(list, until: first)
         keepPicture("presets")
         keepPictureOnItsSide("presets")
 
@@ -740,8 +744,7 @@ extension LiveTests {
         XCTAssertEqual(now[2...3].map(\.name), moved)
         settled(app.buttons["Done"]).tap()
 
-        try tap(find(row("01D More Drive")), until: app.buttons["Next preset"])
-        XCTAssertFalse(app.buttons["Edit"].exists)
+        try tap(find(row("01D More Drive")), until: app.buttons["01D, More Drive"])
     }
 }
 
@@ -804,7 +807,7 @@ extension LiveTests {
     /// Open one of the page's own pages from its menu.
     private func openFromMenu(_ name: String) throws {
         let link = app.links[name]
-        try tap(find(app.buttons["Menu"]), until: link)
+        try tap(find(app.buttons["More"]), until: link)
         settled(link).tap()
     }
 
@@ -824,7 +827,7 @@ extension LiveTests {
     func testSavingFiles() async throws {
         try await play("reset")
         open(try told("PI_WITH_PRESETS"), forgetEdits: true)
-        try tap(find(app.buttons["Play"]), until: app.buttons["Menu"], still: Self.onStart)
+        try tap(find(app.buttons["Play"]), until: app.buttons["More"], still: Self.onStart)
         try openFromMenu("Settings")
         let files = app.links.matching(NSPredicate(format: "label BEGINSWITH 'Files'")).firstMatch
         for _ in 0..<5 where !(files.exists && files.isHittable) { app.swipeUp() }
@@ -838,13 +841,13 @@ extension LiveTests {
     /// The Pi makes this one.
     func testDownloadingAnIdea() throws {
         open(try told("PI"), forgetEdits: true)
-        let record = words("== 'Record'")
+        let record = app.buttons["Record an idea"]
         try tap(find(app.buttons["Play"]), until: record, still: Self.onStart)
-        let stop = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Stop '")).firstMatch
+        let stop = app.buttons["Stop recording"]
         try tap(record, until: stop)
         Thread.sleep(forTimeInterval: 2)
         stop.tap()
-        _ = try find(words("== 'Record'"))
+        _ = try find(record)
         try openFromMenu("Ideas")
         let more = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Rename, download or delete'")).firstMatch
         let download = app.buttons["Download the sound"]
@@ -859,10 +862,94 @@ extension LiveTests {
 extension LiveTests {
     func testLiveOpensByItself() throws {
         open(try told("PI"), forgetEdits: true, goesOn: true)
-        let start = app.buttons["Start page"].firstMatch
-        _ = try find(start)
-        XCTAssertFalse(app.buttons["Play"].exists)
-        try tap(start, until: app.buttons["Play"])
-        XCTAssertFalse(start.waitForExistence(timeout: 5), "it went on again")
+        let (more, offline) = (app.buttons["More for this preset"], app.buttons["Work offline"])
+        _ = try find(more)
+        XCTAssertFalse(offline.exists)
+        try tap(more, until: app.buttons["Start page"])
+        try tap(app.buttons["Start page"], until: offline)
+        XCTAssertFalse(more.waitForExistence(timeout: 5), "it went on again")
+    }
+}
+
+/// The Live page with what it can change.
+extension LiveTests {
+    /// Wait until the pedal says so.
+    private func expect(_ address: String, _ what: String, _ isSo: ([String: Any]) -> Bool) async throws {
+        for _ in 0..<60 {
+            if try await isSo(state(address)) { return }
+            try await Task.sleep(for: .milliseconds(250))
+        }
+        XCTFail(what)
+    }
+
+    private func drive(_ state: [String: Any]) -> [String: Any] {
+        (state["blocks"] as? [[String: Any]])?.first { $0["based_on"] as? String == "Klon Centaur" } ?? [:]
+    }
+
+    private func gain(_ state: [String: Any]) -> Double {
+        (drive(state)["params"] as? [[String: Any]])?.first { $0["name"] as? String == "Gain" }?["value"] as? Double ?? -1
+    }
+
+    @MainActor
+    func testEditing() async throws {
+        let address = try told("PI_WITH_PRESETS")
+        Self.hasCopy = false // what is saved here is not for the other tests
+        try await play("reset")
+        for _ in 0..<60 where try await ask(address, "/presets/0").0 != 200 { try await Task.sleep(for: .milliseconds(500)) }
+        open(address, forgetEdits: true)
+        let pedal = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Klon Centaur'")).firstMatch
+        try tap(find(app.buttons["Play"]), until: app.buttons["More for this preset"], still: Self.onStart)
+        try tap(app.buttons["Edit"], until: pedal)
+        keepPicture("edit")
+        let wasOn = try await drive(state(address))["enabled"] as? Bool
+        settled(app.descendants(matching: .any)["Switch Klon Centaur"].firstMatch).tap()
+        try await expect(address, "the switch did not reach the pedal") { self.drive($0)["enabled"] as? Bool != wasOn }
+
+        // The whole row is the handle.
+        settled(pedal).tap()
+        let knob = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Gain'")).firstMatch
+        settled(try find(knob))
+            .coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: knob.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5)))
+        try await expect(address, "the knob did not reach the pedal") { self.gain($0) > 0.5 }
+        keepPicture("knobs")
+        keepPictureOnItsSide("knobs")
+        // On an iPhone they are in a sheet.
+        if UIDevice.current.userInterfaceIdiom == .phone { app.swipeDown(velocity: .fast) }
+
+        let turned = try await gain(state(address))
+        settled(app.buttons["Undo"]).tap()
+        try await expect(address, "nothing was undone") { self.gain($0) < turned }
+        settled(app.buttons["Redo"]).tap()
+        try await expect(address, "it was not done again") { self.gain($0) == turned }
+
+        let back = app.buttons["Back to your changes"]
+        try tap(app.buttons["Play the saved version"], until: back)
+        try tap(back, until: app.buttons["Save…"])
+        try await expect(address, "the changes did not come back") { $0["comparing"] as? Bool == false && self.gain($0) == turned }
+
+        // Another preset only after the question.
+        try tap(app.buttons["Play"], until: app.buttons["Next: 01B Bypassed"])
+        let stay = app.buttons["Stay here"]
+        try tap(app.buttons["Next: 01B Bypassed"], until: stay)
+        keepPicture("leaving")
+        settled(stay).tap()
+        XCTAssert(stay.waitForNonExistence(timeout: 20))
+        let still = try await state(address)
+        XCTAssertEqual(still["preset"] as? Int, 0)
+        XCTAssertEqual(still["edited"] as? Bool, true)
+
+        let save = app.buttons["Save to 01A"]
+        try tap(app.buttons["Edit"], until: app.buttons["Save…"])
+        try tap(app.buttons["Save…"], until: save)
+        _ = try find(words("CONTAINS 'Gain from 4.2 to'"))
+        keepPicture("save")
+        settled(save).tap()
+        try await expect(address, "it was not saved") { $0["edited"] as? Bool == false }
+        try tap(app.buttons["Play"], until: app.buttons["Next: 01B Bypassed"])
+        settled(app.buttons["Next: 01B Bypassed"]).tap()
+        try await expect(address, "the next one was not loaded") { $0["preset"] as? Int == 1 }
+        _ = try find(app.buttons["01B, Bypassed"])
+        keepPicture("play")
     }
 }
