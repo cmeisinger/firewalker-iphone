@@ -48,7 +48,7 @@ struct IdeasView: View {
             let leaving = copies.leaving
             copies.leaving = nil
             guard let leaving else { return }
-            if at == 1 { model.delete(leaving.idea) }
+            if at == 1 { Task { await copies.deleteHere(leaving, model.delete) } }
             if at == 2 { Task { await copies.deleteBoth(leaving.idea, model.delete) } }
         }
     }

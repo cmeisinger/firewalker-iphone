@@ -57,6 +57,28 @@ final class IdeaCopies: ObservableObject {
             if there.isThere { return "Only a part of it is on S3. Without the one on your Pi, you cannot get all of it back." }
             return "S3 has no copy of it. Both the sound and the guitar are deleted from your Pi. This cannot be undone."
         }
+
+        /// Whether the question says that it can come back from S3.
+        var canComeBack: Bool { canLook && there?.isWhole == true }
+    }
+
+    /// A question about deleting a copy, with what it said. Ideas have no backup, so that has to hold at the yes.
+    struct Dropping: Equatable {
+        var idea: CopiedIdea
+        /// The Pi had it too when it was asked.
+        var staysOnPi: Bool
+
+        var words: String {
+            staysOnPi ? "It stays on your Pi, and is not copied to S3 again."
+                : "Your Pi does not have it, so this may be the last copy. This cannot be undone."
+        }
+
+        /// Why nothing is deleted after all. Without the connection, nobody knows what the Pi still has.
+        func problem(isHere: Bool, isOnline: Bool) -> String? {
+            guard staysOnPi else { return nil }
+            if !isOnline { return "The connection to your Pi was lost, so nothing was deleted. Try again." }
+            return isHere ? nil : "Somebody deleted this idea from your Pi meanwhile, so nothing was deleted. Look again."
+        }
     }
 
     let link: PiLink
@@ -128,8 +150,9 @@ final class IdeaCopies: ObservableObject {
         await look()
     }
 
-    func deleteCopy(_ id: String) async {
-        if let problem = await link.tell("/remote/ideas/delete", ["id": id]).problem { return link.say(problem) }
+    func deleteCopy(_ asked: Dropping) async {
+        if let problem = asked.problem(isHere: isHere(asked.idea.id), isOnline: link.isOnline) { return link.say(problem) }
+        if let problem = await link.tell("/remote/ideas/delete", ["id": asked.idea.id]).problem { return link.say(problem) }
         link.say("Deleted from S3.")
         await list()
         await look()
@@ -145,6 +168,18 @@ final class IdeaCopies: ObservableObject {
         if turn == question, isHere(idea.id) { leaving = .init(idea: idea, there: there, canLook: true) }
     }
 
+    /// If the question said that it can come back from S3, the copy has to be there still.
+    func deleteHere(_ leaving: Leaving, _ delete: (Idea) -> Void) async {
+        if leaving.canComeBack {
+            link.say("Checking whether S3 still has the copy…")
+            guard let there = await link.read(There.self, at: "/remote/ideas/\(leaving.idea.id)") else {
+                return link.say("S3 did not say whether it still has the copy, so nothing was deleted. Try again.")
+            }
+            guard there.isWhole else { return link.say("The copy on S3 is gone or not whole any more, so nothing was deleted. Look again.") }
+        }
+        delete(leaving.idea)
+    }
+
     /// There first. If that goes wrong, it can be tried again from here.
     func deleteBoth(_ idea: Idea, _ delete: (Idea) -> Void) async {
         if let problem = await link.tell("/remote/ideas/delete", ["id": idea.id]).problem {
@@ -158,7 +193,7 @@ final class IdeaCopies: ObservableObject {
 struct CopiesList: View {
     @ObservedObject var copies: IdeaCopies
     @ObservedObject private var link: PiLink
-    @State private var deleting: CopiedIdea?
+    @State private var deleting: IdeaCopies.Dropping?
 
     init(copies: IdeaCopies) { (self.copies, link) = (copies, copies.link) }
 
@@ -176,14 +211,13 @@ struct CopiesList: View {
         }
         .task { await copies.list() }
         .alert(
-            "Delete \(deleting?.title ?? "") from S3?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+            "Delete \(deleting?.idea.title ?? "") from S3?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
             presenting: deleting
-        ) { idea in
+        ) { asked in
             Button("Keep it", role: .cancel) {}
-            Button("Delete from S3", role: .destructive) { Task { await copies.deleteCopy(idea.id) } }
-        } message: { idea in
-            Text(copies.isHere(idea.id) ? "It stays on your Pi, and is not copied to S3 again."
-                : "Your Pi does not have it, so this may be the last copy. This cannot be undone.")
+            Button("Delete from S3", role: .destructive) { Task { await copies.deleteCopy(asked) } }
+        } message: { asked in
+            Text(asked.words)
         }
     }
 
@@ -202,7 +236,7 @@ struct CopiesList: View {
                     .accessibilityLabel("Bring back \(idea.title)")
             }
             Menu {
-                Button("Delete from S3…", systemImage: "trash", role: .destructive) { deleting = idea }
+                Button("Delete from S3…", systemImage: "trash", role: .destructive) { deleting = .init(idea: idea, staysOnPi: isHere) }
             } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(.rect) }
                 .accessibilityLabel("More for \(idea.title)")
         }
