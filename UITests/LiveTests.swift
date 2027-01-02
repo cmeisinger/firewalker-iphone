@@ -103,7 +103,7 @@ final class LiveTests: XCTestCase {
         settled(proceed, for: Self.onStart).tap()
 
         let before = try await state(address)
-        try tap(find(app.buttons["More"]), until: app.links["Tracks"])
+        try tap(find(app.buttons["More"]), until: app.navigationBars["More"])
         keepPicture("more")
         try tap(app.buttons["Live"], until: snapshot(1))
         let count = try XCTUnwrap(before["snapshots"] as? [String]).count
@@ -868,11 +868,19 @@ extension LiveTests {
 
 /// What leaves the app as a file.
 extension LiveTests {
-    /// Open one of the page's own pages from its menu.
-    private func openFromMenu(_ name: String) throws {
-        let link = app.links[name]
-        try tap(find(app.buttons["More"]), until: link)
-        settled(link).tap()
+    /// Open one of the pages under More. On an iPad, the list of them stays there.
+    private func openFromMore(_ name: String, until next: XCUIElement) throws {
+        if !app.navigationBars["More"].exists { try tap(find(app.buttons["More"]), until: app.navigationBars["More"]) }
+        let row = app.navigationBars["More"].exists ? app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", name, name + ", ")).firstMatch : app.buttons[name]
+        // At the left, where the list is on an iPad too. The bar covers what is at the bottom.
+        let end = app.buttons["More"].frame.minY
+        for up in [true, false] {
+            for _ in 0..<5 where !(row.exists && row.isHittable && row.frame.maxY < end) {
+                let (low, high) = (CGVector(dx: 0.2, dy: 0.75), CGVector(dx: 0.2, dy: 0.35))
+                app.coordinate(withNormalizedOffset: up ? low : high).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: up ? high : low))
+            }
+        }
+        try tap(find(row), until: next)
     }
 
     /// iOS offers where to put the file. Its name has to be there.
@@ -886,39 +894,176 @@ extension LiveTests {
         XCTAssert(app.descendants(matching: .any).matching(identifier: "ActivityListView").firstMatch.waitForNonExistence(timeout: 20))
     }
 
-    /// The page makes these files itself, which the rules for what it may load must not prevent.
     @MainActor
     func testSavingFiles() async throws {
         try await play("reset")
         open(try told("PI_WITH_PRESETS"), forgetEdits: true)
         try tap(find(app.buttons["Play"]), until: app.buttons["More"], still: Self.onStart)
-        try openFromMenu("Settings")
-        let files = app.links.matching(NSPredicate(format: "label BEGINSWITH 'Files'")).firstMatch
-        for _ in 0..<5 where !(files.exists && files.isHittable) { app.swipeUp() }
-        try tap(find(files), until: app.buttons["Export this preset"])
-        settled(try find(app.buttons["Export this preset"])).tap()
+        let share = app.buttons["Share this preset"]
+        try openFromMore("Import and export", until: share)
+        settled(share).tap()
         try expectFile("01A Full Rig", "file-preset")
-        settled(try find(app.buttons["Export the whole setlist"])).tap()
+        settled(try find(app.buttons["Share all presets"])).tap()
         try expectFile("HX Stomp XL setlist", "file-setlist")
     }
 
-    /// The Pi makes this one.
     func testDownloadingAnIdea() throws {
         open(try told("PI"), forgetEdits: true)
-        let record = app.buttons["Record an idea"]
-        try tap(find(app.buttons["Play"]), until: record, still: Self.onStart)
-        let stop = app.buttons["Stop recording"]
+        try tap(find(app.buttons["Play"]), until: app.buttons["More"], still: Self.onStart)
+        let (record, stop) = (app.buttons["Record an idea"], app.buttons["Stop recording"])
+        // The Live page has such a button too.
+        try tap(app.buttons["Ideas"], until: app.navigationBars["Ideas"])
         try tap(record, until: stop)
         Thread.sleep(forTimeInterval: 2)
+        keepPicture("recording")
         stop.tap()
         _ = try find(record)
-        settled(app.buttons["Ideas"]).tap()
-        let more = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Rename, download or delete'")).firstMatch
-        let download = app.buttons["Download the sound"]
+        let more = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More for ' AND NOT label BEGINSWITH 'More for this'")).firstMatch
+        let download = app.buttons["Share the sound"]
         try tap(find(more), until: download)
         keepPicture("idea")
         settled(download).tap()
         try expectFile(" sound", "file-idea")
+    }
+}
+
+/// The pages under More.
+extension LiveTests {
+    /// Each of them opens, and shows what the Pi said.
+    @MainActor
+    func testThePagesUnderMore() async throws {
+        let address = try told("PI_WITH_PRESETS")
+        try await play("reset")
+        for _ in 0..<60 where try await ask(address, "/presets/0").0 != 200 { try await Task.sleep(for: .milliseconds(500)) }
+        try await backUp(address)
+        open(address, forgetEdits: true)
+        try tap(find(app.buttons["Play"]), until: app.buttons["More"], still: Self.onStart)
+        try tap(app.buttons["More"], until: app.navigationBars["More"])
+        keepPicture("more-list")
+        keepPictureOnItsSide("more-list")
+        let pages: [(name: String, title: String, shows: XCUIElement)] = [
+            ("Gear", "Gear", app.textFields.firstMatch.exists ? app.textFields.firstMatch : app.searchFields.firstMatch),
+            ("Backups", "Backups", app.buttons["Full system backup"]),
+            ("Import and export", "Import and export", app.buttons["Share this preset"]),
+            ("Device settings", "Device settings", words("BEGINSWITH 'The pedal did not say how it is set up'")),
+            ("Impulse responses", "Impulse responses", words("CONTAINS 'slots are used'")),
+            ("Firmware", "Firmware", app.buttons["Check for updates"]),
+            ("Wi-Fi", "Wi-Fi", words("CONTAINS 'This only works on a Raspberry Pi'")),
+            ("Copies on S3", "Copies on S3", app.buttons["Copy now"]),
+            ("Processor and memory", "Processor and memory", words("CONTAINS 'This only works on a Raspberry Pi'")),
+            ("Look and screen", "Look and screen", app.switches["Keep the screen on"]),
+            ("Lower bar", "Lower bar", words("BEGINSWITH 'Choose up to four pages'")),
+            ("Settings and privacy", "Settings and privacy", app.buttons["Privacy"]),
+        ]
+        for page in pages {
+            try openFromMore(page.name, until: app.navigationBars[page.title])
+            if page.name == "Settings and privacy" { app.swipeUp() } // it is the last one of a long page
+            _ = try find(page.shows, 30)
+            keepPicture("page \(page.name)")
+            leavePage(page.title)
+        }
+        // The other pretend pedal comes with all of the server.
+        open(try told("PI"), forgetEdits: true)
+        try tap(find(app.buttons["Play"]), until: app.buttons["More"], still: Self.onStart)
+        try openFromMore("Updates", until: app.navigationBars["Updates"])
+        _ = try find(words("BEGINSWITH 'Your Pi has version'"), 30)
+        keepPicture("page Updates")
+    }
+
+    /// Back to the list, where that does not stay.
+    private func leavePage(_ title: String) {
+        let back = app.navigationBars[title].buttons["More"].firstMatch
+        if back.exists { settled(back).tap() }
+    }
+
+    /// Somebody chooses what the bar has, and it stays that way.
+    func testTheLowerBar() throws {
+        open(try told("PI"), forgetEdits: true)
+        try tap(find(app.buttons["Play"]), until: app.buttons["More"], still: Self.onStart)
+        try openFromMore("Lower bar", until: app.navigationBars["Lower bar"])
+        let (tuner, tracks) = (app.switches["Tuner"].firstMatch, app.switches["Tracks"].firstMatch)
+        XCTAssertEqual(try find(tuner).value as? String, "1")
+        flick(tracks)
+        _ = try find(words("== 'Four are on. Switch one off first.'"))
+        XCTAssertEqual(tracks.value as? String, "0")
+        flick(tuner)
+        flick(tracks)
+        XCTAssert(app.buttons["Tuner"].waitForNonExistence(timeout: 20))
+        keepPicture("lower-bar")
+        try tap(app.buttons["Tracks"].firstMatch, until: app.navigationBars["Tracks"])
+        keepPicture("tracks")
+        // The others have their usual four again.
+        app.terminate()
+        app.launch()
+        try tap(find(app.buttons["Play"]), until: app.buttons["More"], still: Self.onStart)
+        XCTAssert(app.buttons["Tracks"].exists)
+        try openFromMore("Lower bar", until: app.navigationBars["Lower bar"])
+        flick(tracks)
+        flick(tuner)
+        _ = try find(app.buttons["Tuner"])
+    }
+
+    /// A tap on the words of a switch does nothing in a list, so this is where the switch itself is.
+    private func flick(_ element: XCUIElement) {
+        settled(element).coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        Thread.sleep(forTimeInterval: 1)
+    }
+
+    @MainActor
+    func testASetList() async throws {
+        let address = try told("PI_WITH_PRESETS")
+        try await play("reset")
+        open(address, forgetEdits: true)
+        try tap(find(app.buttons["Play"]), until: app.buttons["More"], still: Self.onStart)
+        try openFromMore("Set lists", until: app.navigationBars["Set lists"])
+        let name = app.textFields["Name"]
+        try tap(find(app.buttons["New set list…"]), until: name)
+        let list = "Friday \(Int.random(in: 100...999))"
+        name.typeText(list)
+        app.alerts.buttons["Create"].tap()
+        _ = try find(app.navigationBars[list])
+        try tap(find(app.buttons["Add songs…"]), until: app.buttons["01A Full Rig"])
+        for song in ["01C More Drive", "01A Full Rig"] { settled(app.buttons[song]).tap() }
+        keepPicture("add-songs")
+        settled(app.buttons["Add 2 songs"]).tap()
+        let first = app.buttons.matching(NSPredicate(format: "label CONTAINS 'More Drive' AND label BEGINSWITH '1'")).firstMatch
+        _ = try find(first)
+        keepPicture("set-list")
+        try tap(first, until: app.buttons["Next song"])
+        try await expect(address, "the first song does not play") { $0["preset"] as? Int == 2 }
+        keepPicture("set-list-live")
+        try tap(find(app.buttons["Play"]), until: words("CONTAINS 'Song 1 of 2'"))
+        keepPicture("set-list-play")
+        keepPictureOnItsSide("set-list-play")
+        settled(app.buttons["Next song"]).tap()
+        try await expect(address, "the second song does not play") { $0["preset"] as? Int == 0 }
+        _ = try find(words("CONTAINS 'Song 2 of 2'"))
+        XCTAssertFalse(app.buttons["Next song"].isEnabled)
+        // Nobody else should find it.
+        try tap(app.buttons["More"], until: app.navigationBars[list])
+        try tap(app.buttons["More for this set list"], until: app.buttons["Delete set list…"])
+        try tap(app.buttons["Delete set list…"], until: app.alerts.buttons["Delete"])
+        app.alerts.buttons["Delete"].tap()
+        XCTAssert(app.buttons["Next song"].waitForNonExistence(timeout: 20))
+    }
+
+    func testTheTuner() throws {
+        open(try told("PI"), forgetEdits: true)
+        try tap(find(app.buttons["Play"]), until: app.buttons["More"], still: Self.onStart)
+        app.buttons["Tuner"].tap()
+        Thread.sleep(forTimeInterval: 4)
+        keepPicture("tuner")
+        keepPictureOnItsSide("tuner")
+        // The pretend pedal has no sound, so the app is told what it would hear.
+        for (name, hertz, says) in [("flat", "115.6", "low"), ("right", "82.41", "in tune")] {
+            app.launchEnvironment["FIREWALKER_HZ"] = hertz
+            open(try told("PI"), forgetEdits: true)
+            try tap(find(app.buttons["Play"]), until: app.buttons["More"], still: Self.onStart)
+            app.buttons["Tuner"].tap()
+            _ = try find(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", says)).firstMatch)
+            keepPicture("tuner-\(name)")
+            keepPictureOnItsSide("tuner-\(name)")
+        }
     }
 }
 

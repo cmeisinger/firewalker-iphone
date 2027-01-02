@@ -7,6 +7,7 @@ struct LiveView: View {
     enum Way { case presets, start }
 
     @ObservedObject var model: LiveModel
+    @ObservedObject var set: SetModel
     let onGo: (Way) -> Void
 
     @AppStorage("isEditing") private var wantsToEdit = false
@@ -280,8 +281,8 @@ struct LiveView: View {
         if let recorder = link.recorder {
             Button { model.record() } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: recorder.isOn ? "stop.fill" : "circle.fill").foregroundStyle(recorder.isOn ? Look.text : Color(hex: 0xFF5A4A))
-                    if recorder.isOn { Text(recorder.seconds.map { String(format: "Stop %d:%02d", $0 / 60, $0 % 60) } ?? "Starting…").monospacedDigit() }
+                    Image(systemName: recorder.isOn ? "stop.fill" : "circle.fill").foregroundStyle(Color(hex: 0xFF5A4A))
+                    if recorder.isOn { Text(recorder.seconds.map { String(format: "%d:%02d", $0 / 60, $0 % 60) } ?? "…").monospacedDigit().fixedSize() }
                 }
                 .font(.headline).padding(.horizontal, 12).frame(minWidth: 44, minHeight: 44).background(Look.lifted, in: .rect(cornerRadius: 12))
             }
@@ -294,7 +295,7 @@ struct LiveView: View {
     }
 
     private func ended(_ recorder: PiLink.Recorder) {
-        if let problem = recorder.problem { link.say(problem) } else if recorder.isKept == true { model.say("Kept under Ideas, in More.") }
+        if let problem = recorder.problem { link.say(problem) } else if recorder.isKept == true { model.say("Kept under Ideas.") }
         else if recorder.isKept == false { link.say("Nothing was heard, so nothing was kept.") }
     }
 
@@ -405,6 +406,11 @@ struct LiveView: View {
                     ForEach(now.snapshots.indices, id: \.self) { snapshot($0, now, 120, isSmall: false) }
                     neighbor(1).frame(width: 64)
                 }
+                // The arrows have no room for names, so this says where they go.
+                if let on {
+                    let next = on.list.songs.indices.contains(on.at + 1) ? "Next: \(set.name(of: on.list.songs[on.at + 1]))" : "The last one"
+                    Text("Song \(on.at + 1) of \(on.list.songs.count) · \(next)").font(.subheadline).foregroundStyle(Look.muted).lineLimit(1)
+                }
             } else {
                 Grid(horizontalSpacing: 12, verticalSpacing: 12) {
                     ForEach(Array(stride(from: 0, to: now.snapshots.count, by: 2)), id: \.self) { first in
@@ -413,6 +419,7 @@ struct LiveView: View {
                         }
                     }
                 }
+                if let on { Text("Song \(on.at + 1) of \(on.list.songs.count) · \(on.list.name)").font(.subheadline).foregroundStyle(Look.muted).lineLimit(1) }
                 if !model.isReadOnly { HStack(spacing: 12) { neighbor(-1, isWide: isWide); neighbor(1, isWide: isWide) }.frame(height: isWide ? 96 : 72) }
             }
         }
@@ -420,32 +427,39 @@ struct LiveView: View {
         .opacity(model.isThere ? 1 : 0.5)
     }
 
+    /// The song that is on. On stage, the two large buttons go to the songs beside it.
+    private var on: (list: Setlist, at: Int)? { self.set.place(of: self.set.now) }
+
     @ViewBuilder
     private func neighbor(_ by: Int, isWide: Bool = false) -> some View {
         if !model.isReadOnly {
-            let preset = model.neighbor(by)
-            Button { model.step(by) } label: {
+            let on = on
+            let song = on.flatMap { on in on.list.songs.indices.contains(on.at + by) ? on.list.songs[on.at + by] : nil }
+            let preset = on == nil ? model.neighbor(by) : link.presets.first { $0.index == song?.preset }
+            let name = on == nil ? preset?.unused == true ? "Empty slot" : preset?.name ?? "" : song.map(set.name) ?? (by < 0 ? "No song before" : "No song after")
+            let isMuted = on == nil ? preset?.unused == true : song == nil
+            Button { if on == nil { model.step(by) } else { set.step(by) } } label: {
                 HStack(spacing: 8) {
-                    if by < 0 { Image(systemName: "chevron.left") }
+                    if by < 0, on == nil || song != nil { Image(systemName: "chevron.left") }
                     if !isLow {
                         VStack(alignment: by < 0 ? .leading : .trailing, spacing: 2) {
                             Text(model.label(preset)).font(isWide ? .headline : .footnote.weight(.semibold)).foregroundStyle(Look.muted)
-                            Text(preset?.unused == true ? "Empty slot" : preset?.name ?? "")
-                                .foregroundStyle(preset?.unused == true ? Look.muted : Look.text)
+                            Text(name).foregroundStyle(isMuted ? Look.muted : Look.text)
                                 .font(isWide ? .title2.weight(.semibold) : .headline).lineLimit(2).minimumScaleFactor(0.7)
                                 .multilineTextAlignment(by < 0 ? .leading : .trailing)
                         }
                         .frame(maxWidth: .infinity, alignment: by < 0 ? .leading : .trailing)
                     }
-                    if by > 0 { Image(systemName: "chevron.right") }
+                    if by > 0, on == nil || song != nil { Image(systemName: "chevron.right") }
                 }
                 .dynamicTypeSize(...DynamicTypeSize.xxLarge) // their height is fixed
                 .padding(.horizontal, 12).frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Look.raised, in: .rect(cornerRadius: 16)).contentShape(.rect)
             }
             .buttonStyle(Pressable())
-            .disabled(!model.isThere || now(\.comparing))
-            .accessibilityLabel("\(by < 0 ? "Previous" : "Next"): \(model.label(preset)) \(preset?.name ?? "")")
+            .disabled(!model.isThere || now(\.comparing) || on != nil && song == nil)
+            .accessibilityLabel(on != nil ? by < 0 ? "Previous song" : "Next song" : "\(by < 0 ? "Previous" : "Next"): \(model.label(preset)) \(preset?.name ?? "")")
+            .accessibilityValue(on == nil ? "" : name)
         }
     }
 

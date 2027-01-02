@@ -152,10 +152,10 @@ final class RootController: UIViewController {
     private func openSettled(_ address: PiAddress) {
         UserDefaults.standard.set(address.url.absoluteString, forKey: Self.kept)
         guard NoticeView.wasRead else {
-            let notice = NoticeView { [weak self] in self?.open(ScreensController(address: address)) }
+            let notice = NoticeView { [weak self] in self?.open(PiController(address: address)) }
             return show(DarkController(rootView: notice))
         }
-        open(ScreensController(address: address))
+        open(PiController(address: address))
     }
 
     private func open(_ copy: OfflineCopy) {
@@ -177,7 +177,7 @@ final class RootController: UIViewController {
         }
     }
 
-    private func open(_ screens: ScreensController) {
+    private func open(_ screens: PiController) {
         screens.onChoose = { [weak self] in self?.connect(byHand: true) }
         screens.onOffline = { [weak self] in if let copy = OfflineCopy() { self?.open(copy) } }
         screens.onNeedsFiles = { [weak self] in self?.connect(byHand: false) }

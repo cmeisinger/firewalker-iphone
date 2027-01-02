@@ -27,6 +27,8 @@ struct AboutView: View {
     var pi: [(what: String, value: String)] = []
     /// Only while no page has the edits open, as that would keep its own in their place.
     var bringsBack = false
+    /// It comes up over another page. Otherwise it is one of those under More.
+    var isSheet = true
     @State private var versions: [OfflineEdits.Version] = []
     @State private var wanted: OfflineEdits.Version?
     @State private var hasFailed = false
@@ -41,72 +43,71 @@ struct AboutView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                Group {
+        if isSheet {
+            NavigationStack { list.toolbar { Button("Done") { dismiss() } } }.tint(Look.accent).preferredColorScheme(.dark)
+        } else { list }
+    }
+
+    private var list: some View {
+        List {
+            Group {
+                Section {
+                    LockSwitch()
+                } footer: {
+                    SwiftUI.Text("Before the app opens, and after 5 minutes in another app.")
+                }
+                Section("Before you play") {
+                    ForEach(NoticeView.points) { SwiftUI.Text($0.words) }
+                }
+                if !versions.isEmpty {
                     Section {
-                        LockSwitch()
-                    } footer: {
-                        SwiftUI.Text("Before the app opens, and after 5 minutes in another app.")
-                    }
-                    Section("Before you play") {
-                        ForEach(NoticeView.points) { SwiftUI.Text($0.words) }
-                    }
-                    if !versions.isEmpty {
-                        Section {
-                            ForEach(versions) { version in
-                                Button { wanted = version } label: {
-                                    LabeledContent(
-                                        version.date.formatted(date: .abbreviated, time: .shortened), value: Self.inWords(version)
-                                    )
-                                }
+                        ForEach(versions) { version in
+                            Button { wanted = version } label: {
+                                LabeledContent(
+                                    version.date.formatted(date: .abbreviated, time: .shortened), value: Self.inWords(version)
+                                )
                             }
-                        } header: {
-                            SwiftUI.Text("Earlier offline changes")
-                        } footer: {
-                            SwiftUI.Text("Changes that were here before, and were not sent. Tap one to bring it back.")
                         }
-                    }
-                    if !pi.isEmpty {
-                        Section("Your Pi") { ForEach(pi, id: \.what) { LabeledContent($0.what, value: $0.value) } }
-                    }
-                    Section {
-                        ForEach(Text.allCases, id: \.self) { text in
-                            NavigationLink(text.title) { TextView(text: text) }
-                        }
-                        Link("Help and questions", destination: Self.project.appending(path: "issues"))
-                        Link("Source code", destination: Self.project)
+                    } header: {
+                        SwiftUI.Text("Earlier offline changes")
                     } footer: {
-                        SwiftUI.Text("Who made the photos of the gear is in the menu of the screens, under Settings, Photo credits.")
-                    }
-                    Section {
-                        LabeledContent("Version", value: version)
-                        SwiftUI.Text(Self.independence).font(.footnote).foregroundStyle(Look.muted)
+                        SwiftUI.Text("Changes that were here before, and were not sent. Tap one to bring it back.")
                     }
                 }
-                .listRowBackground(Look.raised)
-                .listRowSeparatorTint(Look.line)
-            }
-            .scrollContentBackground(.hidden)
-            .background(Look.ground)
-            .navigationTitle("Settings and privacy")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Done") { dismiss() } }
-            .alert("Bring these changes back?", isPresented: .constant(wanted != nil), presenting: wanted) { version in
-                Button("Cancel", role: .cancel) { wanted = nil }
-                Button("Bring back") {
-                    wanted = nil
-                    do { try OfflineEdits().bringBack(version) } catch { hasFailed = true }
-                    versions = OfflineEdits().earlierVersions()
+                if !pi.isEmpty {
+                    Section("Your Pi") { ForEach(pi, id: \.what) { LabeledContent($0.what, value: $0.value) } }
                 }
-            } message: { version in
-                SwiftUI.Text("\(Self.inWords(version)) on this device. Nothing is sent to the pedal yet.")
+                Section {
+                    ForEach(Text.allCases, id: \.self) { text in
+                        NavigationLink(text.title) { TextView(text: text) }
+                    }
+                    Link("Help and questions", destination: Self.project.appending(path: "issues"))
+                    Link("Source code", destination: Self.project)
+                } footer: {
+                    SwiftUI.Text("Who made the photos of the gear is under More, Look and screen, Photo credits.")
+                }
+                Section {
+                    LabeledContent("Version", value: version)
+                    SwiftUI.Text(Self.independence).font(.footnote).foregroundStyle(Look.muted)
+                }
             }
-            .alert("That did not work", isPresented: $hasFailed) {} message: { SwiftUI.Text("Nothing was changed.") }
-            .onAppear { if bringsBack { versions = OfflineEdits().earlierVersions() } }
+            .listRowBackground(Look.raised)
+            .listRowSeparatorTint(Look.line)
         }
-        .tint(Look.accent)
-        .preferredColorScheme(.dark)
+        .plainList()
+        .navigationTitle("Settings and privacy")
+        .alert("Bring these changes back?", isPresented: .constant(wanted != nil), presenting: wanted) { version in
+            Button("Cancel", role: .cancel) { wanted = nil }
+            Button("Bring back") {
+                wanted = nil
+                do { try OfflineEdits().bringBack(version) } catch { hasFailed = true }
+                versions = OfflineEdits().earlierVersions()
+            }
+        } message: { version in
+            SwiftUI.Text("\(Self.inWords(version)) on this device. Nothing is sent to the pedal yet.")
+        }
+        .alert("That did not work", isPresented: $hasFailed) {} message: { SwiftUI.Text("Nothing was changed.") }
+        .onAppear { if bringsBack { versions = OfflineEdits().earlierVersions() } }
     }
 }
 

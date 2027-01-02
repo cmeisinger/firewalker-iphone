@@ -14,12 +14,8 @@ final class PartsTests: XCTestCase {
         XCTAssertEqual(PiAddress("https://pedal.example.com")?.shown, "https://pedal.example.com")
     }
 
-    func testWhatAPageAsksForGoesToThePi() throws {
-        let pi = try XCTUnwrap(PiAddress("192.168.1.20:8088"))
-        let asked = try XCTUnwrap(URL(string: "firewalker://pi/versions/3/2026-12-28%2010%2F30?side=left%20one"))
-        XCTAssertEqual(pi.of(asked)?.absoluteString,
-                       "http://192.168.1.20:8088/versions/3/2026-12-28%2010%2F30?side=left%20one")
-        XCTAssertEqual(pi.live("/live")?.absoluteString, "ws://192.168.1.20:8088/live")
+    func testTheAddressOfTheLiveLink() {
+        XCTAssertEqual(PiAddress("192.168.1.20:8088")?.live("/live")?.absoluteString, "ws://192.168.1.20:8088/live")
         XCTAssertEqual(PiAddress("https://pedal.example.com")?.live("/live")?.absoluteString, "wss://pedal.example.com/live")
     }
 
@@ -39,19 +35,6 @@ final class PartsTests: XCTestCase {
         for page in ["<!DOCTYPE html>", "", "OK"] { XCTAssertFalse(Finder.isBuild(page), page) }
     }
 
-    @MainActor
-    func testTheScreensAreInTheApp() throws {
-        let page = try XCTUnwrap(Screens.file("/"))
-        let text = String(decoding: page.data, as: UTF8.self)
-        // Whatever the page itself loads has to be there, as nothing else would have it.
-        for match in text.matches(of: /(?:src|href)="(\/[^"]+)"/) {
-            XCTAssertNotNil(Screens.file(String(match.1)), String(match.1))
-        }
-        XCTAssertNil(Screens.file("/models"))
-        XCTAssertNil(Screens.file("/../bridge.js"))
-        XCTAssertNil(Screens.file("/from.json"))
-    }
-
     func testHowLongTheAppWorks() throws {
         let list = """
         <?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>
@@ -63,11 +46,6 @@ final class PartsTests: XCTestCase {
         XCTAssertNil(Validity.inWords(nil))
         XCTAssertEqual(Validity.inWords(end, now: end.addingTimeInterval(-5 * 86400))?.isUrgent, false)
         XCTAssertEqual(Validity.inWords(end, now: end.addingTimeInterval(-86400))?.isUrgent, true)
-    }
-
-    @MainActor
-    func testTextForThePage() {
-        XCTAssertEqual(ScreensController.quoted("a \"b\"\n\\"), #""a \"b\"\n\\""#)
     }
 
     func testAPiThatSendsTheAppToHttps() throws {
@@ -120,27 +98,10 @@ final class PartsTests: XCTestCase {
         XCTAssertNotNil(Bundle.main.url(forResource: "PrivacyInfo", withExtension: "xcprivacy"))
     }
 
-    /// The names of the actions, and of what the page says, are in both files.
-    func testThePagesAndTheBridgeKnowEachOther() throws {
-        let bridge = try String(contentsOf: Bundle.main.bundleURL.appending(path: "Web/bridge.js"), encoding: .utf8)
-        for action in PagesModel.Action.allCases where action != .goOffline { XCTAssert(bridge.contains("\(action.rawValue): \""), action.rawValue) }
-        func asSent(_ value: some Encodable) throws -> [String: Any] {
-            try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(value)) as? [String: Any])
-        }
-        let startSent = try asSent(StartState())
-        for name in startSent.keys {
-            XCTAssertNotNil(bridge.range(of: "\\b\(name)[:,]", options: .regularExpression), name)
-        }
-        XCTAssertEqual(StartState.fromPage(startSent), StartState())
-        XCTAssertNil(StartState.fromPage(["isShown": true]))
-        XCTAssertNil(StartState.fromPage(NSNull()))
-        for name in ["askToSend"] { XCTAssert(bridge.contains("window.\(name) = "), name) }
-    }
-
-    /// The page says what a file is called.
+    /// Somebody else can have named the idea.
     func testAFileStaysInItsFolder() {
         for (name, kept) in ["Riff sound.wav": "Riff sound.wav", "../../x": "_.._x", "..": "file", "": "file", "a/b": "a_b"] {
-            let place = Screens.place(for: name)
+            let place = PiFiles.place(for: name)
             XCTAssertEqual(place.lastPathComponent, kept, name)
             XCTAssertEqual(place.deletingLastPathComponent().deletingLastPathComponent().standardizedFileURL.path,
                            FileManager.default.temporaryDirectory.standardizedFileURL.path, name)

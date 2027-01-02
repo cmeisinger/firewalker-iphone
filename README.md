@@ -5,7 +5,7 @@ Stomp XL through a Raspberry Pi.
 
     HX Stomp XL --USB-- Raspberry Pi with Firewalker --Wi-Fi-- this app
 
-The app shows the same screens that Firewalker shows in a browser: presets, snapshots, blocks and knobs, the tuner,
+The app has the same pages that Firewalker shows in a browser: presets, snapshots, blocks and knobs, the tuner,
 tracks, set lists and settings. Away from the Pi, it opens a [copy of your presets](#away-from-the-pi), to look
 through and to work on.
 
@@ -172,23 +172,29 @@ What you change while the app is connected changes the real pedal. See [before y
 
 ## How it fits together
 
-The app is a small native shell, in Swift and without other libraries, around a web view. The screens come from the Pi,
-so they always fit the version that runs there. Everything they ask for goes through Swift.
+The app is written in Swift and SwiftUI, without other libraries and without a web view. It draws all of its pages itself, and
+asks Firewalker on the Pi for everything that they show, through [its API](https://github.com/cmeisinger/firewalker/blob/main/docs/api.md).
 
 | File | Job |
 |---|---|
-| `App/AppDelegate.swift` | Starts the app, and switches between the search and the screens |
+| `App/AppDelegate.swift` | Starts the app, and switches between the search, the pages and Offline |
 | `App/Finder.swift`, `App/ConnectView.swift` | Look for the Pi, and ask for its address |
 | `App/PiAddress.swift` | Makes an address out of what people type |
-| `App/ScreensController.swift` | Shows the screens in the web view, and hands over files to save |
-| `App/Screens.swift` | Gets the screens, and all they ask for, from the Pi |
+| `App/PiController.swift`, `App/StartView.swift`, `App/Bar.swift` | The app with one Pi: which page is on, the start page, and the bar at the bottom |
+| `App/PiFiles.swift` | Gets a file to keep from the Pi, and sees to it that nothing leads to another computer |
+| `App/LiveView.swift`, `App/LiveModel.swift` | The Live page and its rules |
+| `App/MoreView.swift`, `App/Chosen.swift` | The list under More, what shows above the bar, and what somebody chose on this phone |
+| `App/BackupPages.swift`, `App/FilePages.swift`, `App/PedalPages.swift`, `App/PiPages.swift`, `App/GearPages.swift` | The pages under More |
+| `App/Songs.swift`, `App/PlayerCard.swift`, `App/TracksView.swift`, `App/IdeasView.swift` | Tracks and ideas, and the player for both |
+| `App/Setlists.swift`, `App/SetlistViews.swift` | Set lists, and which song is on |
+| `App/Tuner.swift`, `App/TunerView.swift` | The tuner |
 | `App/OfflineCopy.swift` | Makes and keeps the copy for when the Pi is not there |
 | `App/OfflineEdits.swift` | Keeps the presets that are changed offline |
 | `App/OfflineView.swift`, `App/OfflineLink.swift` | The app without the Pi: the same pages, with the phone in its place |
 | `App/OfflinePedal.swift`, `App/OfflinePreset.swift`, `App/NewBlocks.swift` | What the pedal would do with a change, for a preset of the copy |
 | `App/LiveLinks.swift` | Holds the live links to the Pi, for the pedal and the tuner |
-| `App/StartView.swift`, `App/SendingView.swift`, `App/PresetsView.swift`, `App/PasscodeView.swift` | The start page, the list of offline changes, the list of presets and the passcode, drawn by the app over the page's own |
-| `App/PiLink.swift` | The app's own connection to the Pi, for the start page, the passcode and the list of presets |
+| `App/SendingView.swift`, `App/PresetsView.swift`, `App/PasscodeView.swift` | The list of offline changes, the list of presets, and the passcode |
+| `App/PiLink.swift`, `App/PiAsking.swift` | The connection to the Pi: what it says, and what it is told |
 | `App/PresetBook.swift` | What the list of presets shows and asks, and what it has the Pi do |
 | `App/SendingBook.swift`, `App/StoredPreset.swift`, `App/Sender.swift` | What the list of offline changes shows and asks, how two presets differ, and sending them to the Pi |
 | `App/Look.swift` | The colors, buttons and cards that all of the app's own pages share. [design.md](docs/design.md) has the rules |
@@ -198,8 +204,7 @@ so they always fit the version that runs there. Everything they ask for goes thr
 | `App/Validity.swift` | Reads until when iOS opens this copy of the app |
 | `App/PRIVACY.txt`, `NOTICE.txt`, `LICENSE.txt` | Copies of the files in the main folder, which the app shows. A test compares them |
 | `App/PrivacyInfo.xcprivacy` | Tells Apple what the app keeps and why |
-| `Web/bridge.js` | Gives the screens what they need from the app: the live link, keeping the screen on, and the app's own pages |
-| `Web/screens/` | A copy of Firewalker's screens, for when the Pi cannot give its own. `from.json` names the commit |
+| `tools/firewalker-commit` | The commit of Firewalker that the tests run against |
 
 [Where the app stands](docs/handover.md) explains the decisions behind this, and what the Pi's server does.
 
@@ -213,11 +218,6 @@ address from the environment variable `FIREWALKER_ADDRESS`, if it is set.
 - **Do not commit your team ID.** Choosing a Team in Xcode writes it into `Firewalker.xcodeproj/project.pbxproj`. Take
   that change out before you commit. `install.sh` does not need it: it uses `TEAM=`, then `team.txt`, which Git
   ignores, then the certificate in your keychain.
-- **Never edit `Web/screens/` here.** Change the screens in Firewalker, then copy its `origin/main` from a clone beside
-  this one:
-
-      python3 tools/update-screens.py ../firewalker
-
 - **Never add Line 6's files** to the app or the repository.
 
 ## Tests
@@ -229,7 +229,7 @@ You need Xcode with iPhone and iPad simulators, [Rust](https://rustup.rs), and a
 This builds Firewalker's server, starts it with its pretend pedal, and uses the app on a simulated iPhone and iPad, side
 by side. Add `iPhone` or `iPad` to test on only one of them. The results are in `build/`.
 
-GitHub runs the same tests for every pull request that changes more than text, and checks that `Web/screens/` is an unchanged copy.
+GitHub runs the same tests for every pull request that changes more than text.
 
 ## What comes next
 
