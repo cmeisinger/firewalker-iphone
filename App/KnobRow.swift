@@ -8,6 +8,8 @@ struct KnobRow: View {
     let color: Color
     var movers: [Playing.Controller] = []
     var canTurn = true
+    /// Only the pedal can turn it.
+    var isLocked = false
     @Binding var fine: Int?
     let onTurn: (Double) -> Void
     /// Whether a finger is on it.
@@ -26,13 +28,15 @@ struct KnobRow: View {
         if knob.options.isEmpty { turning } else { choosing }
     }
 
+    @ViewBuilder
     private var mover: some View {
+        if isLocked { Image(systemName: "lock.fill").font(.footnote).foregroundStyle(Look.muted).accessibilityHidden(true) }
         ForEach(Array(movers.enumerated()), id: \.offset) { _, mover in
             Text(mover.inShort).font(.footnote).padding(.horizontal, 8).padding(.vertical, 2).background(Look.lifted, in: .capsule)
         }
     }
 
-    private var spokenMovers: String { movers.isEmpty ? "" : ", moved by \(movers.map(\.inShort).joined(separator: " and "))" }
+    private var spokenMovers: String { isLocked ? ", snapshots change it, so it needs the pedal" : movers.isEmpty ? "" : ", moved by \(movers.map(\.inShort).joined(separator: " and "))" }
 
     // MARK: Turning
 

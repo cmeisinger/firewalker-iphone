@@ -1,10 +1,11 @@
 import Foundation
 
-/// What the app keeps of a Pi, to look at without it: its screens, the presets of its newest backup, and the gear.
+/// What the app keeps of a Pi, to go on without it: the presets of its newest backup, and the gear.
 /// Line 6's own pictures stay on the Pi.
 struct OfflineCopy {
-    /// Goes up when another version of the app would keep something else. 2 is without Line 6's pictures.
-    static let format = 2
+    /// Goes up when another version of the app would keep something else. 2 is without Line 6's pictures, and 3 without the
+    /// Pi's own pages.
+    static let format = 3
 
     struct About: Codable, Equatable {
         struct File: Codable, Equatable {
@@ -77,12 +78,9 @@ struct Copier {
     let ask: @Sendable (String) async throws -> Answer
 
     /// Without these there is nothing to show.
-    private static let needed = ["/", "/app.js", "/app.css", "/placeholder", "/models"]
+    private static let needed = ["/placeholder", "/models"]
     /// A Pi may do without these, or its version may not have them.
-    private static let welcome = [
-        "/photos", "/settings", "/manifest.webmanifest", "/logo.svg", "/microphone.svg", "/stripes.svg",
-        "/stripes-yellow.svg", "/stripes-white.svg", "/icon-180.png",
-    ]
+    private static let welcome = ["/photos"]
     /// What can change while the Pi runs the same version. An older one does not have all of them.
     private static let changing = ["/own-presets", "/models", "/new-blocks"]
     /// How many are asked for at once. A small Pi has a pedal to look after too.
@@ -117,8 +115,8 @@ struct Copier {
             kept[OfflineCopy.plain(path)] = .init(name: name, type: answer.type)
         }
 
-        let screens = (Self.needed + Self.welcome).filter { !Self.changing.contains($0) }
-        try await each(screens) { path, answer in
+        let others = (Self.needed + Self.welcome).filter { !Self.changing.contains($0) }
+        try await each(others) { path, answer in
             try count(answer)
             answers[path] = answer
         }

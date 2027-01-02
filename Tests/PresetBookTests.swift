@@ -36,7 +36,7 @@ final class PresetBookTests: XCTestCase {
         _ = book.tap(.find, 0, "")
         _ = book.tap(.unused, 0, "")
         XCTAssertEqual(names(book).joined().count, 8)
-        _ = book.tap(.showFavorites, 0, "")
+        _ = book.tap(.show, 0, "favorites")
         XCTAssertEqual(book.state.empty, "No favorites yet. Tap All, then the star on a preset to add it here.")
         XCTAssertEqual(names(try self.book(playing: 5)).last, ["Café", "New Preset", "Bass"], "the one that plays shows")
     }
@@ -45,6 +45,37 @@ final class PresetBookTests: XCTestCase {
         let book = try book(settings: #"{"27":1,"5":"x"}"#)
         XCTAssertEqual(book.state.banks.joined().map(\.label), ["000", "001", "002", "003", "004", "006"])
         XCTAssertEqual(PresetBook.numbered("32D went to 01A"), "127 went to 000")
+    }
+
+    func testWithoutThePi() throws {
+        var book = try book()
+        book.favorites = [2]
+        let question = Question(title: "Put 01B back as it was?", text: "", answers: [
+            .init(words: "Keep changes", isDangerous: false), .init(words: "Put back", isDangerous: true),
+        ])
+        book.here = .init(changed: [1, 5], deleted: [5: "Solo"], taken: .now, questions: [1: question, 5: question])
+        XCTAssertEqual(book.state.changed, 2)
+        XCTAssertFalse(book.state.canMove)
+        XCTAssert(book.state.canDelete)
+        XCTAssert(book.state.from.hasPrefix("Your presets from "))
+        XCTAssertNil(book.tap(.star, 2, "01C AC-30"), "stars are on the Pi")
+        _ = book.tap(.show, 0, "changed")
+        XCTAssertEqual(names(book), [["Ram's Head", "Solo"]], "what was emptied has its old name here")
+        XCTAssertEqual(book.state.banks.joined().map(\.isDeletedHere), [false, true])
+
+        _ = book.tap(.putBack, 0, "")
+        XCTAssertNil(book.tap(.preset, 1, "Put back 01B Ram's Head"))
+        XCTAssertEqual(book.state.question, question)
+        XCTAssertNil(book.tap(.answer, 0, question.title))
+        XCTAssertNil(book.state.question)
+        _ = book.tap(.preset, 1, "Put back 01B Ram's Head")
+        XCTAssertEqual(book.tap(.answer, 1, question.title), .putBack(index: 1))
+
+        // Without changes there is nothing to choose.
+        book.here = .init(changed: [], deleted: [:], taken: .now, questions: [:])
+        book.refresh()
+        XCTAssertEqual(book.state.which, .all)
+        XCTAssertEqual(book.state.mode, .play)
     }
 
     func testStarring() throws {

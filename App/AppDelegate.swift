@@ -161,19 +161,32 @@ final class RootController: UIViewController {
     private func open(_ copy: OfflineCopy) {
         // The address is only for show. Nothing is asked for there.
         guard let address = PiAddress(copy.about.address.absoluteString) else { return }
-        settle(for: address) { [weak self] in self?.open(ScreensController(address: address, copy: copy)) }
+        settle(for: address) { [weak self] in
+            let leave = { [weak self] in
+                // Somebody was here for a while, and wants to see what there is before something opens.
+                PagesModel.goesOnByItself = false
+                self?.connect(byHand: false)
+            }
+            guard let offline = OfflineController(address: address, copy: copy, onLeave: leave) else {
+                self?.say("The copy cannot be opened", "Connect to your Pi once, and the app makes a new one. Your changes are still here.") {
+                    self?.connect(byHand: true)
+                }
+                return
+            }
+            self?.show(offline)
+        }
     }
 
     private func open(_ screens: ScreensController) {
         screens.onChoose = { [weak self] in self?.connect(byHand: true) }
-        screens.onLeave = { [weak self] in self?.connect(byHand: false) }
+        screens.onOffline = { [weak self] in if let copy = OfflineCopy() { self?.open(copy) } }
         screens.onNeedsFiles = { [weak self] in self?.connect(byHand: false) }
         show(screens)
     }
 
     private func show(_ next: UIViewController) {
         if let shown {
-            (shown as? ScreensController)?.finish()
+            (shown as? Closing)?.finish()
             shown.dismiss(animated: false)
             shown.willMove(toParent: nil)
             shown.view.removeFromSuperview()

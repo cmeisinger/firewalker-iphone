@@ -269,19 +269,13 @@ final class LiveTests: XCTestCase {
         for each in forget { app.launchEnvironment[each] = "1" }
         open(address)
         for each in forget { app.launchEnvironment[each] = nil }
-        // Nothing on screen says when the copy is done. A slow computer gets more time.
-        for seconds in [10, 30, 90] {
-            _ = try find(app.buttons["Connected to \(address). Change"])
-            try await Task.sleep(for: .seconds(seconds))
-            app.terminate()
-            open("127.0.0.1:9") // nobody is there
-            if copy.waitForExistence(timeout: 10) {
-                Self.hasCopy = true
-                break
-            }
-            app.terminate()
-            open(address)
-        }
+        // The button waits for the copy.
+        let ready = app.buttons.matching(NSPredicate(format: "label == 'Work offline' AND enabled == YES")).firstMatch
+        _ = try find(ready, 240)
+        _ = try find(words("BEGINSWITH 'Offline has your presets from '"))
+        Self.hasCopy = true
+        openAgain()
+        _ = try find(copy)
     }
 
     /// End the app, as iOS may do at any time, and open it where no Pi is.
@@ -305,88 +299,98 @@ final class LiveTests: XCTestCase {
         let place = copy.frame
         _ = try find(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Your Pi does not answer'")).firstMatch)
         XCTAssertEqual(copy.frame, place)
-        settled(copy).tap()
-        // The preset's name is a button in the page.
-        let anything = app.webViews.descendants(matching: .any)
-        _ = try find(anything.matching(NSPredicate(format: "label CONTAINS 'Changes are not on your pedal'")).firstMatch)
-        _ = try find(anything.matching(NSPredicate(format: "label CONTAINS 'Full Rig'")).firstMatch)
+        try tap(copy, until: atTop("01A"))
+        _ = try find(words("BEGINSWITH 'Offline · changes stay on this'"))
+        XCTAssertFalse(app.buttons["Play"].exists, "nothing sounds here")
         keepPicture("offline-live")
-        try tap(find(app.buttons["Menu"]), until: app.links["Presets"])
-        try tap(app.links["Presets"], until: words("CONTAINS 'More Drive'"))
+        keepPictureOnItsSide("offline-live")
+        try tap(app.buttons["Presets"], until: app.buttons["01C More Drive"])
+        _ = try find(words("BEGINSWITH 'Your presets from '"))
+        XCTAssertFalse(app.buttons["Favorite 01C More Drive"].exists, "stars are on the Pi")
         keepPicture("offline-presets")
-        try tap(find(app.buttons["Start page"].firstMatch), until: copy)
+        try tap(app.buttons["Tuner"], until: words("== 'The tuner needs the pedal.'"))
+        keepPicture("offline-tuner")
+        try tap(app.buttons["Leave Offline"], until: copy)
 
         // What is changed stays, also if the app is ended right after it.
-        settled(copy).tap()
-        let effect = app.switches.matching(NSPredicate(format: "label == 'Klon Centaur on'")).firstMatch
-        XCTAssertEqual(try find(effect).value as? String, "1")
-        settled(effect).tap()
-        for _ in 0..<40 where effect.value as? String != "0" { try await Task.sleep(for: .milliseconds(250)) }
-        XCTAssertEqual(effect.value as? String, "0")
+        try tap(copy, until: effect)
+        XCTAssertEqual(try find(effect).value as? String, "On")
+        try flip()
         openAgain()
-        _ = try find(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'You changed 1 preset on this'")).firstMatch)
+        _ = try find(words("CONTAINS 'You changed 1 preset on this'"))
         keepPicture("offline-changed")
-        settled(copy).tap()
-        XCTAssertEqual(try find(effect).value as? String, "0", "the change is gone")
+        try tap(copy, until: effect)
+        XCTAssertEqual(try find(effect).value as? String, "Off", "the change is gone")
         keepPicture("offline-changed-live")
+
+        // A knob too.
+        try turnUp("Gain")
+        let gain = knob("Gain").value as? String
+        openAgain()
+        try tap(find(copy), until: effect)
+        try openKnobs()
+        XCTAssertEqual(try find(knob("Gain")).value as? String, gain)
+        keepPicture("offline-knobs")
     }
 
     /// A preset from nothing, as in an airplane. The app is ended after each part, and nothing may be lost.
     @MainActor
     func testBuildingAPresetWithoutThePi() async throws {
         try await openWithACopy()
-        let (first, second) = (app.switches["Klon Centaur on"], app.switches["Ibanez TS808 Tube Screamer on"])
-        settled(copy).tap()
-        // The one before the first is the last, which is empty.
-        let atStart = app.buttons["Add a block at the start"]
-        try tap(find(app.buttons["Previous preset"]), until: words("CONTAINS 'This preset has no blocks'"))
-        try tap(atStart, until: app.buttons["Mono: Klon Centaur"])
-        keepPicture("offline-add")
-        try tap(app.buttons["Mono: Klon Centaur"], until: first)
-        // The page shows the new block's knobs, and the row of blocks can be above the screen then. The tests would scroll to
-        // it by themselves, but that tap never reaches the page. So this scrolls as a finger does.
-        let after = try find(app.buttons["Add a block after Klon Centaur"])
-        if !settled(after).isHittable {
-            let from = first.coordinate(withNormalizedOffset: CGVector(dx: -1.5, dy: 0.5))
-            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 450)))
+        let (first, second) = (app.switches["Switch Klon Centaur"].firstMatch, app.switches["Switch Ibanez TS808 Tube Screamer"].firstMatch)
+        try tap(copy, until: atTop("01A"))
+        try tap(app.buttons["Presets"], until: app.buttons["Show 124 unused slots"])
+        // One that nobody uses.
+        try tap(app.buttons["Show 124 unused slots"], until: app.buttons["02A New Preset"])
+        try tap(app.buttons["02A New Preset"], until: words("== 'This preset has no blocks yet.'"))
+        func add(_ name: String, until next: XCUIElement) throws {
+            let find = app.textFields["Find by name"]
+            for _ in 0..<5 where !(app.buttons["Add a block…"].exists && app.buttons["Add a block…"].isHittable) { app.swipeUp() }
+            try tap(app.buttons["Add a block…"], until: find)
+            settled(find).tap()
+            find.typeText(name)
+            let found = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", name)).firstMatch
+            settled(try self.find(found)).tap()
+            _ = try self.find(next)
         }
-        try tap(after, until: app.buttons["Mono: Ibanez TS808 Tube Screamer"])
-        try tap(app.buttons["Mono: Ibanez TS808 Tube Screamer"], until: second)
+        try add("Klon", until: first)
+        closeKnobs()
+        try add("TS808", until: second)
         keepPicture("offline-built")
 
         openAgain()
         _ = try find(words("CONTAINS 'You changed 1 preset on this'"))
-        settled(copy).tap()
-        _ = try find(second)
+        try tap(copy, until: second)
         XCTAssert(first.exists)
 
-        // A button that opens a question is no plain button to the tests.
-        let saveAs = words("== 'Save as new…'")
-        try tap(find(words("== 'Save…'")), until: saveAs)
-        let name = app.textFields["Name"]
-        try tap(saveAs, until: name)
-        settled(name).tap()
+        let name = app.textFields["Name of the new preset"]
+        try tap(find(app.buttons["Save here…"]), until: app.buttons["Save as new…"])
+        keepPicture("offline-save")
+        try tap(app.buttons["Save as new…"], until: name)
         name.typeText("Airplane")
         // The keyboard must not cover it.
         try tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Save to '")).firstMatch,
-                until: words("CONTAINS 'Changed here'"))
+                until: words("CONTAINS '· Changed here, Airplane'"))
         keepPicture("offline-saved")
 
         openAgain()
         _ = try find(words("CONTAINS 'You changed 1 preset on this'"))
-        settled(copy).tap()
-        try tap(find(app.buttons["Menu"]), until: app.links["Presets"])
-        let built = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Airplane' AND NOT label BEGINSWITH 'Favorite'"))
-            .firstMatch
-        try tap(app.links["Presets"], until: built)
+        try tap(copy, until: app.buttons["Presets"])
+        let built = app.buttons.matching(NSPredicate(format: "label ENDSWITH ' Airplane' AND value CONTAINS 'Changed here'")).firstMatch
+        try tap(app.buttons["Presets"], until: app.buttons["Changed 1"])
+        try tap(app.buttons["Changed 1"], until: built)
         keepPicture("offline-listed")
+        keepPictureOnItsSide("offline-listed")
         try tap(built, until: second)
         XCTAssert(first.exists)
 
-        try tap(find(words("== 'Back to the backup…'")), until: app.buttons["Put back"])
-        app.buttons["Put back"].tap()
-        for _ in 0..<40 where second.exists { try await Task.sleep(for: .milliseconds(250)) }
-        XCTAssertFalse(second.exists)
+        try tap(app.buttons["More for this preset"], until: app.buttons["Put back…"])
+        keepPicture("offline-menu")
+        settled(app.buttons["Put back…"]).tap()
+        let back = try find(app.alerts.buttons["Put back"])
+        keepPicture("offline-put-back")
+        settled(back).tap()
+        XCTAssert(second.waitForNonExistence(timeout: 20))
         openAgain()
         _ = try find(copy)
         XCTAssertFalse(words("CONTAINS 'You changed'").exists)
@@ -402,11 +406,43 @@ extension LiveTests {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND value ENDSWITH 'icked'", name)).firstMatch
     }
 
-    private var effect: XCUIElement { app.switches["Klon Centaur on"] }
+    /// The switch of the first effect.
+    private var effect: XCUIElement { app.switches["Switch Klon Centaur"].firstMatch }
 
-    /// The preset in this slot, at the top of its page.
-    private func shown(_ label: String) -> XCUIElement {
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch
+    /// The name on top of Live, with its slot.
+    private func atTop(_ label: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", "\(label),", "\(label) · ")).firstMatch
+    }
+
+    private func knob(_ name: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'knob' AND label BEGINSWITH %@", name)).firstMatch
+    }
+
+    private func flip() throws {
+        let was = try find(effect).value as? String
+        settled(effect).tap()
+        for _ in 0..<40 where effect.value as? String == was { Thread.sleep(forTimeInterval: 0.25) }
+        XCTAssertNotEqual(effect.value as? String, was)
+    }
+
+    /// Offline, another preset is only in the list.
+    private func goTo(_ row: String) throws {
+        try tap(app.buttons["Presets"], until: app.buttons[row])
+        try tap(app.buttons[row], until: atTop(String(row.prefix(3))))
+        _ = try find(effect)
+    }
+
+    private func openKnobs() throws {
+        let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Klon Centaur, '")).firstMatch
+        if !knob("Gain").exists { try tap(find(card), until: knob("Gain")) }
+    }
+
+    /// On an iPhone they are in a sheet over the page.
+    private func closeKnobs() {
+        if UIDevice.current.userInterfaceIdiom == .phone, knob("Gain").exists {
+            app.swipeDown(velocity: .fast)
+            XCTAssert(knob("Gain").waitForNonExistence(timeout: 20))
+        }
     }
 
     /// Start with a new copy, and leave none that a later test would take for the pedal's first presets.
@@ -415,33 +451,30 @@ extension LiveTests {
         Self.hasCopy = false
         addTeardownBlock { Self.hasCopy = false }
         try await openWithACopy()
-        settled(copy).tap()
+        try tap(copy, until: effect)
     }
 
     /// Switch the first effect of the preset that shows, and save that.
     @MainActor
-    private func change(_ label: String) async throws {
-        _ = try find(shown(label))
-        let was = try find(effect).value as? String
-        settled(effect).tap()
-        for _ in 0..<40 where effect.value as? String == was { try await Task.sleep(for: .milliseconds(250)) }
-        XCTAssertNotEqual(effect.value as? String, was)
-        let save = app.buttons["Save to \(label)"]
-        try tap(find(words("== 'Save…'")), until: save)
+    private func change(_ label: String) throws {
+        _ = try find(atTop(label))
+        try flip()
+        let save = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Save on this '")).firstMatch
+        try tap(find(app.buttons["Save here…"]), until: save)
         settled(save).tap()
         XCTAssert(save.waitForNonExistence(timeout: 20))
+        _ = try find(words("BEGINSWITH '\(label) · Changed here'"))
     }
 
     /// Turn a knob of the first effect up by about a fifth of its way.
     @MainActor
-    private func turnUp(_ name: String) async throws {
-        let knob = app.sliders[name]
-        let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Klon Centaur'")).firstMatch
-        try tap(find(card), until: knob)
+    private func turnUp(_ name: String) throws {
+        try openKnobs()
+        let knob = knob(name)
         let was = settled(knob).value as? String ?? ""
-        let middle = knob.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        middle.press(forDuration: 0.1, thenDragTo: middle.withOffset(CGVector(dx: 70, dy: 0)))
-        for _ in 0..<40 where knob.value as? String == was { try await Task.sleep(for: .milliseconds(250)) }
+        knob.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: knob.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
+        for _ in 0..<40 where knob.value as? String == was { Thread.sleep(forTimeInterval: 0.25) }
         XCTAssertNotEqual(knob.value as? String, was)
     }
 
@@ -480,14 +513,14 @@ extension LiveTests {
     @MainActor
     func testSendingAndAnswering() async throws {
         try await begin()
-        _ = try find(shown("01A"))
-        try await turnUp("Gain") // from 4.2
+        try turnUp("Gain") // from 4.2
         // As the pedal writes it, and not the mere number, which is below 1.
-        let turned = try XCTUnwrap(app.sliders["Gain"].value as? String)
+        let turned = try XCTUnwrap(knob("Gain").value as? String)
+        closeKnobs()
         XCTAssertNotNil(turned.range(of: "^[56][.][0-9]$", options: .regularExpression), turned)
-        for (at, label) in ["01A", "01B", "01C", "01D"].enumerated() {
-            if at > 0 { settled(app.buttons["Next preset"]).tap() }
-            try await change(label)
+        for (at, row) in ["01A Full Rig", "01B Bypassed", "01C More Drive", "01D Snapshots"].enumerated() {
+            if at > 0 { try goTo(row) }
+            try change(String(row.prefix(3)))
         }
         try await play("change", ["slot": 1])
         try await play("change", ["slot": 2])
@@ -525,7 +558,7 @@ extension LiveTests {
     @MainActor
     func testChangesAreForOnePedal() async throws {
         try await begin()
-        try await change("01A")
+        try change("01A")
         let other = try told("PI")
         app.terminate()
         open(other)
@@ -543,7 +576,7 @@ extension LiveTests {
     @MainActor
     func testTheQuestionOnceThePiIsBack() async throws {
         try await begin()
-        try await change("01A")
+        try change("01A")
         let before = try await slots()
         try await play("cut")
         addTeardownBlock { try await self.play("reconnect") }
@@ -570,7 +603,7 @@ extension LiveTests {
     @MainActor
     func testTheQuestionIsAskedAgain() async throws {
         try await begin()
-        try await change("01A")
+        try change("01A")
         app.terminate()
         open(try told("PI_WITH_PRESETS"))
         let question = app.alerts["You changed 1 preset offline"]
@@ -595,20 +628,27 @@ extension LiveTests {
     @MainActor
     func testSendingACopyAndADeletion() async throws {
         try await begin()
-        settled(try find(effect)).tap()
-        let name = app.textFields["Name"]
-        try tap(find(words("== 'Save…'")), until: words("== 'Save as new…'"))
-        try tap(words("== 'Save as new…'"), until: name)
+        try flip()
+        let name = app.textFields["Name of the new preset"]
+        try tap(find(app.buttons["Save here…"]), until: app.buttons["Save as new…"])
+        try tap(app.buttons["Save as new…"], until: name)
         // It has the old name. At its end, to take that away.
         settled(name).coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
         let old = name.value as? String ?? ""
         name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count) + "My Copy")
-        try tap(find(app.buttons["Save to 02A"]), until: shown("02A"))
-        for label in ["01D", "01C", "01B"] { try tap(find(app.buttons["Previous preset"]), until: shown(label)) }
-        let confirm = app.buttons["Delete"]
-        try tap(find(words("== 'Delete this preset'")), until: confirm)
+        try tap(find(app.buttons["Save to 02A"]), until: atTop("02A"))
+        try tap(app.buttons["Presets"], until: app.buttons["01B Bypassed"])
+        try tap(find(app.buttons["Edit"]), until: app.buttons["Delete presets…"])
+        try tap(app.buttons["Delete presets…"], until: app.buttons["Delete 01B Bypassed"])
+        let confirm = app.alerts.buttons["Delete"]
+        try tap(app.buttons["Delete 01B Bypassed"], until: confirm)
+        keepPicture("offline-delete")
         settled(confirm).tap()
         XCTAssert(confirm.waitForNonExistence(timeout: 20))
+        settled(app.buttons["Done"]).tap()
+        let gone = app.buttons.matching(NSPredicate(format: "label == '01B Bypassed' AND value CONTAINS 'Deleted here'")).firstMatch
+        try tap(find(app.buttons["Changed 2"]), until: gone)
+        keepPicture("offline-deleted")
 
         try await play("change", ["slot": 1])
         try await play("rename", ["slot": 4, "name": "Taken"])
@@ -635,11 +675,11 @@ extension LiveTests {
     @MainActor
     func testSendingAgainAfterTheConnectionWasLost() async throws {
         try await begin()
-        try await change("01A")
-        settled(app.buttons["Next preset"]).tap()
-        try await change("01B")
-        settled(app.buttons["Next preset"]).tap()
-        try await change("01C")
+        try change("01A")
+        try goTo("01B Bypassed")
+        try change("01B")
+        try goTo("01C More Drive")
+        try change("01C")
         let before = try await slots()
         try openTheList(until: "Send 3 presets")
         try tap(inList(tick("01A Full Rig")), until: app.buttons["Send 2 presets"])
@@ -671,11 +711,10 @@ extension LiveTests {
         // Closed right away, before there can be a new copy, Offline still has what was sent.
         openAgain()
         _ = try find(words("CONTAINS 'You changed 1 preset on this'"))
-        settled(copy).tap()
-        for (label, value) in [("01A", "0"), ("01B", "1"), ("01C", "0")] {
-            if label != "01A" { settled(app.buttons["Next preset"]).tap() }
-            _ = try find(shown(label))
-            XCTAssertEqual(try find(effect).value as? String, value, label)
+        try tap(copy, until: atTop("01A"))
+        for (row, value) in [("01A Full Rig", "Off"), ("01B Bypassed", "On"), ("01C More Drive", "Off")] {
+            try goTo(row)
+            XCTAssertEqual(try find(effect).value as? String, value, row)
         }
     }
 }

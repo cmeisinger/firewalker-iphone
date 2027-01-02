@@ -3,8 +3,7 @@ import UIKit
 
 /// Sends what was changed offline, once somebody asks for it. `SendingBook` has the rules, and this the connection.
 ///
-/// Only one may hold the edits. While the list is open that is this one, so the page hands them over first, and begins anew
-/// after it.
+/// Only one may hold the edits. Offline is closed while this is there.
 @MainActor
 final class Sender {
     /// What the start page shows of it.
@@ -31,7 +30,6 @@ final class Sender {
     private var shown = Shown()
     private var following: AnyCancellable?
     private var isOpen = false
-    private var isOpening = false
     private var isFinished = false
     /// Whether this Pi takes offline edits, once it has said so.
     private var takes: Bool?
@@ -48,10 +46,8 @@ final class Sender {
     var asLine6 = false
 
     var onShow: (Shown) -> Void = { _ in }
-    /// The page hands over what it holds, and keeps nothing from then on.
-    var onHold: () async -> Void = {}
-    /// The list is closed. Says whether the edits are other ones than before.
-    var onRelease: (_ isChanged: Bool) -> Void = { _ in }
+    /// The list is closed, and something was sent.
+    var onClose: () -> Void = {}
 
     init(link: PiLink, edits: OfflineEdits) {
         (self.link, self.edits) = (link, edits)
@@ -67,15 +63,12 @@ final class Sender {
         following = nil
     }
 
-    /// The page kept other edits.
+    /// There are other edits now.
     func readAgain() {
         guard !isOpen else { return }
         book.read(edits.kept())
         follow()
     }
-
-    /// Somebody was offline, and may have changed something since they were asked.
-    func askAgain() { hasAsked = false }
 
     // MARK: The Pi
 
@@ -126,7 +119,7 @@ final class Sender {
             hasAsked = false // nobody answered
         }
         // What cannot be sent would be asked about every time, and nobody could do anything about it.
-        guard canSend, isStartShown, book.own != nil, !hasAsked, !isOpen, !isOpening, book.canSendAny else { return }
+        guard canSend, isStartShown, book.own != nil, !hasAsked, !isOpen, book.canSendAny else { return }
         (hasAsked, isAsking) = (true, true)
     }
 
@@ -135,7 +128,7 @@ final class Sender {
         let count = book.pending.count
         now.list = isOpen ? book.state : nil
         now.count = takes == false || book.isReadOnly ? 0 : count
-        now.canSend = canSend && !isOpening
+        now.canSend = canSend
         if isAsking {
             now.question = Question(
                 title: "You changed \(count) preset\(count == 1 ? "" : "s") offline",
@@ -158,19 +151,12 @@ final class Sender {
     }
 
     func open() {
-        guard canSend, !isOpen, !isOpening, !isFinished else { return }
-        (isOpening, isAsking, hasAsked, hasKept) = (true, false, true, false)
-        show()
-        Task {
-            await onHold()
-            isOpening = false
-            if isFinished { return }
-            book.read(edits.kept())
-            book.open()
-            isOpen = true
-            follow()
-            await learnWords()
-        }
+        guard canSend, !isOpen, !isFinished else { return }
+        (isOpen, isAsking, hasAsked, hasKept) = (true, false, true, false)
+        book.read(edits.kept())
+        book.open()
+        follow()
+        Task { await learnWords() }
     }
 
     func act(_ action: SendingView.Action) {
@@ -192,7 +178,7 @@ final class Sender {
         guard !book.isSending else { return }
         isOpen = false
         backUpSent()
-        onRelease(hasKept)
+        if hasKept { onClose() }
     }
 
     /// Ask how the pedal writes what was turned offline. Without an answer, the list only says up or down.

@@ -40,6 +40,9 @@ struct PedalState: Decodable, Equatable {
 
     struct Settings: Decodable, Equatable {
         var presetNumbering: Int?
+
+        init(presetNumbering: Int?) { self.presetNumbering = presetNumbering }
+
         enum CodingKeys: String, CodingKey { case presetNumbering = "27" }
 
         init(from decoder: Decoder) {
@@ -57,9 +60,10 @@ struct PedalState: Decodable, Equatable {
     var isNumbered: Bool { settings?.presetNumbering == 1 }
 }
 
-/// The app's own connection to the Pi, without a page. It keeps to the same rules as Firewalker's page.
+/// The app's own connection to the Pi, without a page. It keeps to the same rules as Firewalker's page. `OfflineLink` is in
+/// its place without the Pi.
 @MainActor
-final class PiLink: ObservableObject {
+class PiLink: ObservableObject {
     /// Without news for this long, the Pi may not hear the app either. It says something every second.
     nonisolated static let quiet: TimeInterval = 2
     /// After this long the connection is given up, and made anew.
@@ -116,6 +120,18 @@ final class PiLink: ObservableObject {
     @Published private(set) var message = ""
     /// The Pi has no list of amps and effects, and so nothing of what the app needs.
     var onNeedsFiles: () -> Void = {}
+    /// What somebody should know after a command, which is no problem.
+    var onNews: (String) -> Void = { _ in }
+
+    /// The phone pretends to be the pedal.
+    var isOffline: Bool { false }
+    /// What plays could not be read from the backup.
+    var isDamaged: Bool { false }
+    /// Whether the pedal may be too weak for what plays, where nobody can know.
+    var powerInWords: String { "" }
+
+    /// The longest time between two tries to connect, in seconds.
+    var longestWait: TimeInterval = 5
 
     private let address: PiAddress
     private let session: URLSession
@@ -200,6 +216,15 @@ final class PiLink: ObservableObject {
         return true
     }
 
+    /// Show this in place of what a Pi says.
+    func pretend(_ state: PedalState, _ playing: Playing, _ presets: [PresetEntry]) {
+        if self.presets != presets { self.presets = presets }
+        take(state)
+        if playing != self.playing.value { self.playing.send(playing) }
+    }
+
+    func pretend(favorites: Set<Int>, notes: [Int: String]) { (self.favorites, self.notes) = (favorites, notes) }
+
     func setConnected(_ isConnected: Bool) { send("set_connected", ["connected": isConnected]) }
 
     /// What became of a command.
@@ -278,7 +303,7 @@ final class PiLink: ObservableObject {
             isOnline = false
             forgetRequests()
             askWhy()
-            let wait = Self.wait(afterTries: tries)
+            let wait = Self.wait(afterTries: tries, atMost: longestWait)
             tries += 1
             again = Task { [weak self] in
                 try? await Task.sleep(for: .seconds(wait))
@@ -357,7 +382,9 @@ final class PiLink: ObservableObject {
     }
 
     /// How long to wait before the next try, in seconds. The Pi may be starting, and a phone should not wear itself out.
-    nonisolated static func wait(afterTries tries: Int) -> TimeInterval { min(0.5 * pow(2, Double(min(tries, 10))), 5) }
+    nonisolated static func wait(afterTries tries: Int, atMost longest: TimeInterval = 5) -> TimeInterval {
+        min(0.5 * pow(2, Double(min(tries, 10))), longest)
+    }
 
     /// A refusal looks the same as a Pi that is out of reach.
     private func askWhy() {

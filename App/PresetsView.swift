@@ -1,21 +1,25 @@
 import SwiftUI
 
-/// The list of presets. `PresetBook` makes it, or offline the page, where `presetsNow` in `Web/bridge.js` reads it.
-struct PresetsState: Codable, Equatable {
+/// The list of presets, as `PresetBook` makes it.
+struct PresetsState: Equatable {
     /// What a tap on a preset does.
-    enum Mode: String, Codable { case play, move, delete }
+    enum Mode { case play, move, delete, putBack }
+    /// `changed` is what is only on this phone.
+    enum Which: String { case all, favorites, changed }
 
-    struct Preset: Codable, Equatable, Identifiable {
+    struct Preset: Equatable, Identifiable {
         var id: Int
         var label: String
         var name: String
-        /// What the page calls the button, as it does something else while moving or deleting.
+        /// What the button is called, as it does something else while moving or deleting.
         var spoken: String
         var canTap: Bool
         var isPlaying: Bool
         /// The one that is to be moved.
         var isPicked: Bool
         var isChangedHere: Bool
+        /// It is empty on this phone, and the name is that of what was there.
+        var isDeletedHere = false
         var isStarred: Bool
         var canStar: Bool
     }
@@ -25,20 +29,23 @@ struct PresetsState: Codable, Equatable {
     /// What to tap next, and how a move went.
     var notes: [String]
     var find: String
-    var isOnlyFavorites: Bool
+    var which: Which
+    /// How many are changed on this phone.
+    var changed = 0
+    var isOffline = false
+    /// How old the copy is.
+    var from = ""
     var canMove: Bool
     var canDelete: Bool
     /// What it says if there is nothing to list.
     var empty: String
     /// The button that shows or hides the slots that nobody uses.
     var unused: String
-    /// What the bar at the bottom says while the page is offline.
-    var offline: String
     /// Before it moves or deletes.
     var question: Question?
 }
 
-/// The list with the Pi there.
+/// The list with the Pi there, or with the copy.
 struct LivePresetsView: View {
     @ObservedObject var link: PiLink
     /// Somebody wants to play this slot.
@@ -46,22 +53,33 @@ struct LivePresetsView: View {
     @State private var book = PresetBook()
     @AppStorage("showsUnusedPresets") private var showsUnused = false
     @AppStorage("onlyFavorites") private var isOnlyFavorites = false
+    @State private var isOnlyChanged = false
 
     private var now: PresetBook {
         var now = book
         (now.presets, now.favorites, now.pedal) = (link.presets, link.favorites, link.state)
-        (now.showsUnused, now.isOnlyFavorites) = (showsUnused, isOnlyFavorites)
+        (now.showsUnused, now.which) = (showsUnused, isOnlyChanged ? .changed : isOnlyFavorites ? .favorites : .all)
+        if let pedal = (link as? OfflineLink)?.pedal {
+            let changed = pedal.changed
+            let questions = changed.compactMap { slot in
+                pedal.question(puttingBack: slot, now.pedal?.isNumbered == true ? PresetBook.numbered(pedal.presets[slot].label) : pedal.presets[slot].label)
+                    .map { (slot, $0) }
+            }
+            now.here = .init(changed: changed, deleted: pedal.deleted, taken: pedal.isOwn ? pedal.taken.map { Date(timeIntervalSince1970: TimeInterval($0)) } : nil,
+                             questions: Dictionary(uniqueKeysWithValues: questions))
+        }
         now.refresh()
         return now
     }
 
     var body: some View {
         let now = now
-        PresetsView(state: now.state, message: link.message, hasBar: false) { action, at, words in
+        PresetsView(state: now.state, message: link.message) { action, at, words in
             if action == .preset, now.mode == .play { return onPlay(at) }
             var next = self.now
             let command = next.tap(action, at, words)
-            (book, showsUnused, isOnlyFavorites) = (next, next.showsUnused, next.isOnlyFavorites)
+            (book, showsUnused, isOnlyChanged) = (next, next.showsUnused, next.which == .changed)
+            if next.which != .changed { isOnlyFavorites = next.which == .favorites }
             if let command { link.send(command.type, command.values) }
         }
         // So that it stays known when the Pi has counted on.
@@ -71,16 +89,12 @@ struct LivePresetsView: View {
 
 /// All presets by bank: to play one, to find, star, move and delete.
 struct PresetsView: View {
-    /// What somebody can tap. Offline, `firewalkerPresets` in `Web/bridge.js` knows the same names.
-    enum Action: String, CaseIterable {
-        case preset, star, find, showAll, showFavorites, move, delete, unused, answer, toStart, menu
-    }
+    /// What somebody can tap.
+    enum Action { case preset, star, find, show, move, delete, putBack, unused, answer }
 
     let state: PresetsState
     /// What went wrong, for a few seconds.
     var message = ""
-    /// The page's own bar. The app's is not a part of this.
-    var hasBar = true
     /// With the slot or the number of the answer, and the words that were on what somebody tapped, or that they typed.
     let onAction: (Action, _ at: Int, _ words: String) -> Void
     @State private var find = ""
@@ -103,9 +117,8 @@ struct PresetsView: View {
                 }
                 .frame(maxWidth: .infinity)
             }
-            if hasBar { bottom }
         }
-        .notice(message, above: hasBar ? isLow ? 44 : 64 : 0)
+        .notice(message)
         .page()
         .onAppear { find = state.find }
         .onChange(of: find) { _, words in if words != state.find { onAction(.find, 0, words) } }
@@ -120,6 +133,7 @@ struct PresetsView: View {
                 Spacer()
                 edit
             }
+            if !state.from.isEmpty { Text(state.from).font(.subheadline).foregroundStyle(Look.muted) }
             ForEach(state.notes, id: \.self) { note in
                 Text(note).frame(maxWidth: .infinity, alignment: .leading).padding(12)
                     .background(Look.raised, in: .rect(cornerRadius: 12))
@@ -141,7 +155,7 @@ struct PresetsView: View {
             }
             search.padding(.horizontal, 12).frame(height: 44).background(Look.raised, in: .rect(cornerRadius: 12))
                 .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Look.line) }
-            which.frame(width: 168)
+            which.frame(width: state.changed > 0 ? 260 : 168)
             edit
         }
         .padding(.vertical, 4)
@@ -150,11 +164,12 @@ struct PresetsView: View {
     @ViewBuilder
     private var edit: some View {
         if state.mode != .play {
-            Button("Done") { onAction(state.mode == .move ? .move : .delete, 0, "") }
+            Button("Done") { onAction(state.mode == .move ? .move : state.mode == .delete ? .delete : .putBack, 0, "") }
                 .bold().frame(minWidth: 44, minHeight: 44)
         } else if state.canMove || state.canDelete {
             Menu("Edit") {
                 if state.canMove { Button("Move presets", systemImage: "arrow.up.arrow.down") { onAction(.move, 0, "") } }
+                if state.changed > 0 { Button("Put back…", systemImage: "arrow.uturn.backward.circle") { onAction(.putBack, 0, "") } }
                 if state.canDelete {
                     Button("Delete presets…", systemImage: "trash", role: .destructive) { onAction(.delete, 0, "") }
                 }
@@ -178,10 +193,11 @@ struct PresetsView: View {
 
     private var which: some View {
         Picker("Presets to show", selection: Binding(
-            get: { state.isOnlyFavorites }, set: { onAction($0 ? .showFavorites : .showAll, 0, "") }
+            get: { state.which }, set: { onAction(.show, 0, $0.rawValue) }
         )) {
-            Text("All").tag(false)
-            Text("Favorites").tag(true)
+            Text("All").tag(PresetsState.Which.all)
+            Text("Favorites").tag(PresetsState.Which.favorites)
+            if state.changed > 0 { Text("Changed \(state.changed)").tag(PresetsState.Which.changed) }
         }
         .pickerStyle(.segmented)
     }
@@ -191,6 +207,7 @@ struct PresetsView: View {
         case .play: "Presets"
         case .move: "Move a preset"
         case .delete: "Delete a preset"
+        case .putBack: "Put a preset back"
         }
     }
 
@@ -229,11 +246,12 @@ struct PresetsView: View {
                         Text(preset.label).font(.subheadline.weight(.semibold)).monospacedDigit()
                             .foregroundStyle(preset.isPlaying ? AnyShapeStyle(Look.accent) : AnyShapeStyle(Look.muted))
                         Text(preset.name).font(.title3.weight(.semibold)).multilineTextAlignment(.leading)
-                            .foregroundStyle(Look.text)
-                        if preset.isChangedHere { Text("Changed here").font(.caption).foregroundStyle(Look.muted) }
+                            .foregroundStyle(Look.text).strikethrough(preset.isDeletedHere)
+                        if preset.isChangedHere, preset.isPlaying { here(preset) }
                     }
                     Spacer(minLength: 0)
-                    if preset.isPlaying { Text("Playing").font(.footnote.weight(.semibold)).foregroundStyle(Look.accent) }
+                    if preset.isChangedHere, !preset.isPlaying { here(preset) }
+                    if preset.isPlaying { Text(openInWords).font(.footnote.weight(.semibold)).foregroundStyle(Look.accent) }
                     if preset.isPicked { Image(systemName: "checkmark").foregroundStyle(Look.accent) }
                     if state.mode == .delete, preset.canTap { Image(systemName: "trash").foregroundStyle(Look.danger) }
                 }
@@ -243,10 +261,14 @@ struct PresetsView: View {
             }
             .disabled(!preset.canTap)
             .accessibilityLabel(preset.spoken)
-            .accessibilityValue([preset.isPlaying ? "Playing" : "", preset.isChangedHere ? "Changed here" : ""]
+            .accessibilityValue([preset.isPlaying ? openInWords : "", hereInWords(preset)]
                 .filter { !$0.isEmpty }.joined(separator: ", "))
             .accessibilityAddTraits(preset.isPlaying || preset.isPicked ? .isSelected : [])
-            if state.mode == .play {
+            if state.isOffline {
+                if preset.isStarred, state.mode == .play {
+                    Image(systemName: "star.fill").foregroundStyle(Look.accent).padding(.trailing, 20).accessibilityLabel("Favorite")
+                }
+            } else if state.mode == .play {
                 Button {
                     taps += 1
                     onAction(.star, preset.id, preset.spoken)
@@ -272,32 +294,19 @@ struct PresetsView: View {
         }
     }
 
-    /// Offline, in the places of the page's own bar.
-    private var bottom: some View {
-        HStack {
-            place("Start", icon: "house") { onAction(.toStart, 0, "") }.accessibilityLabel("Start page")
-            Spacer()
-            if !state.offline.isEmpty { Text(state.offline).font(.footnote).multilineTextAlignment(.center) }
-            Spacer()
-            place("Menu", icon: "line.3.horizontal") { onAction(.menu, 0, "") }
-        }
-        .padding(.horizontal, 16)
-        .background(Look.raised, ignoresSafeAreaEdges: .bottom)
-        .overlay(alignment: .top) { Look.line.frame(height: 1) }
+    /// Nothing sounds offline.
+    private var openInWords: String { state.isOffline ? "Open" : "Playing" }
+
+    private func hereInWords(_ preset: PresetsState.Preset) -> String {
+        preset.isDeletedHere ? "Deleted here" : preset.isChangedHere ? "Changed here" : ""
     }
 
-    private func place(_ words: String, icon: String, _ action: @escaping () -> Void) -> some View {
-        let layout = isLow ? AnyLayout(HStackLayout(spacing: 6)) : AnyLayout(VStackLayout(spacing: 2))
-        return Button(action: action) {
-            layout {
-                Image(systemName: icon).font(.title3).frame(height: 24)
-                Text(words).font(.caption)
-            }
-            .foregroundStyle(Look.text)
-            .frame(minWidth: 64, minHeight: isLow ? 44 : 56)
-            .contentShape(.rect)
+    private func here(_ preset: PresetsState.Preset) -> some View {
+        HStack(spacing: 6) {
+            Circle().frame(width: 8, height: 8)
+            Text(hereInWords(preset)).font(.footnote.weight(.semibold))
         }
-        .buttonStyle(Pressed())
+        .foregroundStyle(Look.here)
     }
 }
 

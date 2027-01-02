@@ -161,15 +161,16 @@ private struct KnobMover: View {
     var body: some View {
         List {
             Section("What moves it") {
+                if model.isLocked(block, param) { Text("Snapshots change this knob, so it needs the pedal.").foregroundStyle(Look.muted) }
                 row("Nothing", assignment == nil) { model.assign(block, param, to: nil) }
-                ForEach(Self.movers, id: \.inShort) { mover in
+                ForEach(Self.movers.filter { !model.isOffline || $0.kind != "snapshots" }, id: \.inShort) { mover in
                     let now = assignment?.controller
                     // All MIDI numbers are one choice.
                     let isNow = now?.kind == mover.kind && (mover.kind == "midi" || now?.number == mover.number)
                     row(name(mover), isNow) { model.assign(block, param, to: mover) }
                 }
             }
-            .listRowBackground(Look.raised)
+            .listRowBackground(Look.raised).disabled(model.isLocked(block, param))
             if let now = assignment?.controller, now.kind == "midi" {
                 Section {
                     Picker("MIDI number", selection: Binding(get: { now.number ?? 4 }, set: { number in

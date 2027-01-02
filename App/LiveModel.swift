@@ -103,6 +103,7 @@ final class LiveModel: ObservableObject {
 
     init(link: PiLink) {
         self.link = link
+        link.onNews = { [weak self] in self?.say($0) }
         // It tells before it changes, and what shows also depends on the connection.
         following = [
             link.playing.sink { [weak self] now in MainActor.assumeIsolated { self?.take(now) } },
@@ -113,7 +114,24 @@ final class LiveModel: ObservableObject {
     /// Whether what is tapped can reach the pedal.
     var isThere: Bool { link.isPedalThere && !link.isLate }
     var isReadOnly: Bool { link.state?.readOnly == true }
-    var canEdit: Bool { isThere && !isReadOnly && now?.comparing == false }
+    var canEdit: Bool { isThere && !isReadOnly && now?.comparing == false && !link.isDamaged }
+    var isOffline: Bool { link.isOffline }
+    /// What plays has changes that are only on this phone.
+    var isChangedHere: Bool { now.map { now in (link as? OfflineLink)?.pedal.changed.contains(now.preset) == true } == true }
+
+    /// The phone's copy has only one value for a knob that snapshots change.
+    func isLocked(_ block: Int, _ param: Int) -> Bool {
+        isOffline && now?.movers(of: block, param).contains { $0.kind == "snapshots" } == true
+    }
+
+    /// The question before what plays is as in the backup again.
+    var aboutPuttingBack: Question? { now.flatMap { now in (link as? OfflineLink)?.pedal.question(puttingBack: now.preset, label(preset)) } }
+    func putBack() {
+        guard let preset else { return }
+        Task {
+            if case let .refused(words) = await link.run("put_back", ["index": preset.index]) { link.say(words) } else { say("\(label(preset)) is as it was.") }
+        }
+    }
 
     var preset: PresetEntry? { now.flatMap { now in link.presets.first { $0.index == now.preset } } }
     func label(_ preset: PresetEntry?) -> String {
@@ -505,7 +523,7 @@ final class LiveModel: ObservableObject {
         isSaving = true
         if case let .leave(to) = asked.what { loadsAfterSaving = (to, asked.epoch) }
         Task {
-            if await run("save") { say("Saved in \(label)") } else { loadsAfterSaving = nil }
+            if await run("save") { say(isOffline ? "Saved on this \(Look.device)" : "Saved in \(label)") } else { loadsAfterSaving = nil }
             isSaving = false
         }
     }

@@ -13,6 +13,11 @@ enum Look {
     static let onAccent = Color(hex: 0x1D1503)
     static let danger = Color(hex: 0xFF8A7A)
     static let good = Color(hex: 0x5FC9B2)
+    /// What is only on this phone.
+    static let here = Color(hex: 0x7FB2F0)
+
+    /// What somebody holds.
+    @MainActor static var device: String { UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "phone" }
 }
 
 extension Color {

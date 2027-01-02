@@ -130,6 +130,19 @@ struct OfflinePedal {
         return (preset.name, (bases[slot]["taken"] as? Double).map(Date.init(timeIntervalSince1970:)), preset.blocks.isEmpty && !preset.isDamaged)
     }
 
+    /// What somebody has to know before a slot is as in the backup again.
+    @MainActor
+    func question(puttingBack slot: Int, _ label: String) -> Question? {
+        guard changed.contains(slot), let base = base(of: slot) else { return nil }
+        let day = base.taken?.formatted(date: .abbreviated, time: .omitted) ?? "that day"
+        let text = base.isEmpty
+            ? "The slot was empty on \(day). “\(presets[slot].name)” is only on this \(Look.device), and will be lost."
+            : "This brings back “\(base.name)”, as it was backed up on \(day). Everything you changed in this slot will be lost, also what you saved."
+        return Question(title: "Put \(label) back as it was?", text: text, answers: [
+            .init(words: "Keep changes", isDangerous: false), .init(words: "Put back", isDangerous: true),
+        ])
+    }
+
     /// Whether the preset that plays could not be read from the backup.
     var isDamaged: Bool { playing.isDamaged }
     var canBuild: Bool { new != nil && keeps && !playing.isDamaged }
@@ -148,7 +161,7 @@ struct OfflinePedal {
     }
 
     /// The saved version, with what is different in the snapshots that do not play now. As `/saved` of the Pi.
-    var saved: SavedVersion? {
+    var saved: Data? {
         let old = stored[slot]
         let ids = { (preset: OfflinePreset) in preset.blocks.map { "\($0["id"] ?? "") \($0["name"] ?? "")" } }
         let isAlike = ids(old) == ids(playing)
@@ -160,7 +173,7 @@ struct OfflinePedal {
             return switched.isEmpty ? nil : ["snapshot": at, "switched": switched, "has_more": false]
         }
         let all = old.described(in: snapshot).merging(["elsewhere": elsewhere]) { $1 }
-        return (try? JSONSerialization.data(withJSONObject: all)).flatMap(SavedVersion.read)
+        return try? JSONSerialization.data(withJSONObject: all)
     }
 
     /// What to say before saving, if the preset has a block that it did not have before.

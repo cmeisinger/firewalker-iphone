@@ -18,12 +18,14 @@ struct PresetBook: Equatable {
         case star(index: Int, isOn: Bool)
         case delete(index: Int, name: String, discard: Bool)
         case move(from: Int, to: Int, swap: Bool, name: String, discard: Bool)
+        case putBack(index: Int)
 
         var type: String {
             switch self {
             case .star: "set_favorite"
             case .delete: "delete_preset"
             case .move: "move_preset"
+            case .putBack: "put_back"
             }
         }
 
@@ -33,6 +35,7 @@ struct PresetBook: Equatable {
             case let .delete(index, name, discard): ["index": index, "name": name, "discard": discard]
             case let .move(from, to, swap, name, discard):
                 ["from": from, "to": to, "swap": swap, "name": name, "discard": discard]
+            case let .putBack(index): ["index": index]
             }
         }
     }
@@ -40,6 +43,7 @@ struct PresetBook: Equatable {
     private enum Asked: Equatable {
         case delete(PresetEntry)
         case move(PresetEntry, to: PresetEntry)
+        case putBack(PresetEntry, Question)
     }
 
     var presets: [PresetEntry] = []
@@ -48,8 +52,19 @@ struct PresetBook: Equatable {
 
     private(set) var mode = PresetsState.Mode.play
     private(set) var find = ""
-    var isOnlyFavorites = false
+    var which = PresetsState.Which.all
+    /// What is only on this phone. `nil` with the Pi.
+    var here: Here?
     var showsUnused = false
+    struct Here: Equatable {
+        var changed: Set<Int>
+        /// The names of those that were emptied.
+        var deleted: [Int: String]
+        /// When the copy was made.
+        var taken: Date?
+        var questions: [Int: Question]
+    }
+
     private var picked: PresetEntry?
     private var asked: Asked?
     /// What somebody read before they answered.
@@ -68,17 +83,17 @@ struct PresetBook: Equatable {
         guard asked == nil else { return nil }
         switch action {
         case .find: find = words
-        case .showAll: isOnlyFavorites = false
-        case .showFavorites: isOnlyFavorites = true
+        case .show: which = PresetsState.Which(rawValue: words) ?? .all
         case .unused: showsUnused.toggle()
         case .move: (mode, picked) = (mode == .move ? .play : .move, nil)
         case .delete: (mode, picked) = (mode == .delete ? .play : .delete, nil)
+        case .putBack: (mode, picked) = (mode == .putBack ? .play : .putBack, nil)
         case .preset, .star:
             guard let preset = presets.first(where: { $0.index == at }), spoken(preset) == words, pedal?.readOnly == false
             else { return nil }
-            if action == .star { return .star(index: at, isOn: !favorites.contains(at)) }
+            if action == .star { return here != nil ? nil : .star(index: at, isOn: !favorites.contains(at)) }
             choose(preset)
-        case .answer, .toStart, .menu: break
+        case .answer: break
         }
         return nil
     }
@@ -87,6 +102,7 @@ struct PresetBook: Equatable {
         switch mode {
         case .play: break // that leads to another page
         case .delete: if !preset.unused { ask(.delete(preset)) }
+        case .putBack: if let question = here?.questions[preset.index] { ask(.putBack(preset, question)) }
         case .move:
             guard let from = picked else { return picked = preset }
             if from == preset { picked = nil } else { ask(.move(from, to: preset)) }
@@ -103,6 +119,7 @@ struct PresetBook: Equatable {
         self.asked = nil
         guard question.answers.indices.contains(at), at > 0 else { return nil }
         switch asked {
+        case let .putBack(preset, _): return .putBack(index: preset.index)
         case let .delete(preset):
             return .delete(index: preset.index, name: preset.name, discard: losesByDeleting(preset))
         case let .move(from, to):
@@ -121,11 +138,14 @@ struct PresetBook: Equatable {
         if let picked, !isSame(picked) { self.picked = nil }
         switch asked {
         case let .delete(preset) where !isSame(preset): asked = nil
+        case let .putBack(preset, question) where !isSame(preset) || here?.questions[preset.index] != question: asked = nil
         case let .move(from, to) where !isSame(from) || !isSame(to): asked = nil
         default: break
         }
         // Something else is lost by now, such as a change from a moment ago. Nobody said yes to that.
         if asked != nil, question != askedInWords { asked = nil }
+        if which == .changed, here?.changed.isEmpty != false { which = .all }
+        if mode == .putBack, here?.changed.isEmpty != false { mode = .play }
         if pedal?.readOnly != false { (mode, picked, asked) = (.play, nil, nil) }
     }
 
@@ -159,11 +179,13 @@ struct PresetBook: Equatable {
         case nil: nil
         case let .delete(preset): aboutDeleting(preset)
         case let .move(from, to): aboutMoving(from, to)
+        case let .putBack(_, question): question
         }
     }
 
     private func aboutDeleting(_ preset: PresetEntry) -> Question {
-        var words = [pedal?.simulated == true ? "The pretend pedal has it again when your Pi restarts."
+        var words = [here != nil ? "The slot will be empty here. Your pedal keeps its preset until you send your changes."
+            : pedal?.simulated == true ? "The pretend pedal has it again when your Pi restarts."
             : "This empties the slot on the pedal. A copy is kept on your Pi first, so you can put it back from Backups."]
         if losesByDeleting(preset) { words.append(droppedInWords) }
         return Question(title: "Delete \(shown(preset.label)) \(preset.name)?", text: words.joined(separator: " "), answers: [
@@ -198,6 +220,7 @@ struct PresetBook: Equatable {
         switch mode {
         case .play: return words
         case .delete: return "Delete \(words)"
+        case .putBack: return "Put back \(words)"
         case .move: return picked == nil || picked == preset ? "Move \(words)" : "To \(words)"
         }
     }
@@ -218,6 +241,7 @@ struct PresetBook: Equatable {
             notes.append(picked.map { "Tap the slot for \($0.name), or tap it again to choose another." } ?? "Tap the preset to move.")
         }
         if mode == .delete { notes.append("Tap a preset to delete it.") }
+        if mode == .putBack { notes.append("Tap a preset to have it as it was.") }
         if let backups = pedal?.backups {
             if let percent = backups.restoring {
                 notes.append("Writing to the pedal… \(percent)%. Leave it alone until this is done.")
@@ -234,36 +258,42 @@ struct PresetBook: Equatable {
 
     var state: PresetsState {
         let canChange = pedal?.readOnly == false
+        // What was emptied here only has its name in what was changed.
+        let isChanged = which == .changed || mode == .putBack
+        let name = { (preset: PresetEntry) in isChanged ? here?.deleted[preset.index] ?? preset.name : preset.name }
         let matching = presets.filter {
-            Self.has("\(shown($0.label)) \($0.name)", find) && (!isOnlyFavorites || favorites.contains($0.index))
+            Self.has("\(shown($0.label)) \(name($0))", find)
+                && (isChanged ? here?.changed.contains($0.index) == true : which == .all || favorites.contains($0.index))
         }
         // The one that plays always shows, and so do favorites. An empty slot is a good place to move one to.
         let isKept = { (preset: PresetEntry) in
-            mode == .move || !preset.unused || preset.index == pedal?.preset || favorites.contains(preset.index)
+            isChanged || mode == .move || !preset.unused || preset.index == pedal?.preset || favorites.contains(preset.index)
         }
         let hidden = matching.filter { !isKept($0) }.count
         let found = matching.filter { showsUnused || isKept($0) }
         var banks: [[PresetsState.Preset]] = []
         var bank = ""
         for entry in found {
-            let own = find.isEmpty && !isOnlyFavorites ? String(entry.label.dropLast()) : "all"
+            let own = find.isEmpty && which == .all && !isChanged ? String(entry.label.dropLast()) : "all"
             if banks.isEmpty || own != bank { banks.append([]) }
             bank = own
             banks[banks.count - 1].append(PresetsState.Preset(
-                id: entry.index, label: shown(entry.label), name: entry.name, spoken: spoken(entry),
+                id: entry.index, label: shown(entry.label), name: name(entry), spoken: spoken(entry),
                 canTap: canChange && !(mode == .delete && entry.unused), isPlaying: entry.index == pedal?.preset,
-                isPicked: entry == picked, isChangedHere: false, isStarred: favorites.contains(entry.index), canStar: canChange
+                isPicked: entry == picked, isChangedHere: here?.changed.contains(entry.index) == true,
+                isDeletedHere: isChanged && here?.deleted[entry.index] != nil, isStarred: favorites.contains(entry.index), canStar: canChange && here == nil
             ))
         }
         let empty = hidden > 0 ? "Only unused slots match, and they are hidden."
-            : !isOnlyFavorites ? "No presets match."
+            : which != .favorites ? "No presets match."
             : !find.isEmpty ? "No favorites match."
+            : here != nil ? "No favorites. They are kept on your Pi, and can only be changed there."
             : "No favorites yet. Tap All, then the star on a preset to add it here."
         return PresetsState(
-            mode: mode, banks: banks, notes: notes, find: find, isOnlyFavorites: isOnlyFavorites,
-            canMove: canChange, canDelete: canChange, empty: found.isEmpty && !presets.isEmpty ? empty : "",
+            mode: mode, banks: banks, notes: notes, find: find, which: which, changed: here?.changed.count ?? 0, isOffline: here != nil,
+            from: here?.taken.map { "Your presets from \($0.formatted(date: .abbreviated, time: .omitted))." } ?? "", canMove: canChange && here == nil, canDelete: canChange, empty: found.isEmpty && !presets.isEmpty ? empty : "",
             unused: hidden == 0 ? "" : "\(showsUnused ? "Hide" : "Show") \(hidden) unused slot\(hidden == 1 ? "" : "s")",
-            offline: "", question: question
+            question: question
         )
     }
 

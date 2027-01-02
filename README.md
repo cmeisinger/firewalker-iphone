@@ -165,7 +165,8 @@ For anything about the pedal, the sound or the Pi, see
 | Changing and building presets away from the Pi | Works. Building a preset in airplane mode was tried on a real iPhone |
 | Sending those changes to the pedal | Not yet. It [comes next](#what-comes-next) |
 
-The **Work offline** button on the start page opens Firewalker's own offline page. It shows the same presets while the app is connected.
+The **Work offline** button on the start page opens the same presets, those of the newest backup, while your Pi is there.
+What you change there stays on the phone until you send it. **Leave** at the top leads back.
 
 What you change while the app is connected changes the real pedal. See [before you start](#before-you-start).
 
@@ -180,9 +181,11 @@ so they always fit the version that runs there. Everything they ask for goes thr
 | `App/Finder.swift`, `App/ConnectView.swift` | Look for the Pi, and ask for its address |
 | `App/PiAddress.swift` | Makes an address out of what people type |
 | `App/ScreensController.swift` | Shows the screens in the web view, and hands over files to save |
-| `App/Screens.swift` | Gets the screens, and all they ask for, from the Pi or the offline copy |
+| `App/Screens.swift` | Gets the screens, and all they ask for, from the Pi |
 | `App/OfflineCopy.swift` | Makes and keeps the copy for when the Pi is not there |
 | `App/OfflineEdits.swift` | Keeps the presets that are changed offline |
+| `App/OfflineView.swift`, `App/OfflineLink.swift` | The app without the Pi: the same pages, with the phone in its place |
+| `App/OfflinePedal.swift`, `App/OfflinePreset.swift`, `App/NewBlocks.swift` | What the pedal would do with a change, for a preset of the copy |
 | `App/LiveLinks.swift` | Holds the live links to the Pi, for the pedal and the tuner |
 | `App/StartView.swift`, `App/SendingView.swift`, `App/PresetsView.swift`, `App/PasscodeView.swift` | The start page, the list of offline changes, the list of presets and the passcode, drawn by the app over the page's own |
 | `App/PiLink.swift` | The app's own connection to the Pi, for the start page, the passcode and the list of presets |

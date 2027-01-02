@@ -3,8 +3,7 @@ import Foundation
 /// The presets that were changed offline, as Firewalker's screens describe them. They are nowhere else until they are
 /// synced, so nothing here may lose them. Firewalker's `web/app/offline.js` says what is in them.
 ///
-/// The page hands them over, and it comes from whoever answers at the Pi's address. So earlier versions stay here, and a
-/// page cannot push them out. Those of another Pi are parked until the app is at that one again.
+/// Earlier versions stay here too. Those of another Pi are parked until the app is at that one again.
 struct OfflineEdits {
     /// Apart from the copy, as a newer one of those takes the place of the old one.
     static let home = URL.applicationSupportDirectory.appending(path: "Edits", directoryHint: .isDirectory)
@@ -27,6 +26,7 @@ struct OfflineEdits {
 
     var folder = home
     private var file: URL { folder.appending(path: "edits.json") }
+    /// Where older versions of the app held what was sent, and no edit any more, until the copy had it.
     private var sentFile: URL { folder.appending(path: "sent.json") }
     private var ownerFile: URL { folder.appending(path: "from.txt") }
     private var earlier: URL { folder.appending(path: "Earlier", directoryHint: .isDirectory) }
@@ -57,28 +57,47 @@ struct OfflineEdits {
             let old = try Data(contentsOf: file) // what cannot be read must not be replaced
             let before = Self.slots(in: old) ?? [:]
             if before.contains(where: { slot, edit in Self.isUnsent(edit) && slots[slot] == nil }) { try save(old, as: .gone) }
-            try holdSent(old, before, notIn: slots)
         }
         try data.write(to: file, options: .atomic)
     }
 
-    /// What was sent, and is no edit any more, but may not be in the copy yet. Offline shows it until then.
-    func sent() -> String? {
-        guard let data = try? Data(contentsOf: sentFile), Self.slots(in: data) != nil else { return nil }
-        return String(decoding: data, as: UTF8.self)
+    /// Forget what was sent, once the copy has it: that comes from a backup that was made after it. Until then it stays, so
+    /// that Offline does not show what was there before.
+    func forgetSent(in copy: OfflineCopy) {
+        takeInSent()
+        guard let data = try? Data(contentsOf: file), let slots = Self.slots(in: data), slots.contains(where: { Self.sent($0.value) != nil }),
+              var all = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], all["format"] as? Int == 1,
+              let found = copy.file("/own-presets")?.data, let own = (try? JSONSerialization.jsonObject(with: found)) as? [String: Any],
+              let taken = own["taken"] as? Int
+        else { return }
+        let fingerprints = own["fingerprints"] as? [Any] ?? []
+        var left = slots
+        for (slot, edit) in slots {
+            guard let sent = Self.sent(edit), let at = Int(slot), var edit = edit as? [String: Any] else { continue }
+            let isSame = fingerprints.indices.contains(at) && fingerprints[at] as? String == sent["fingerprint"] as? String
+                && sent["fingerprint"] is String
+            let isLater = (sent["at"] as? Double).map { Double(taken) > $0 } == true && taken != sent["before"] as? Int
+            guard isSame || isLater else { continue }
+            edit["sent"] = nil
+            left[slot] = edit["playing"] == nil ? nil : edit
+        }
+        if left.count == slots.count, !left.contains(where: { Self.sent($0.value) == nil && Self.sent(slots[$0.key]) != nil }) { return }
+        all["slots"] = left
+        if let data = try? JSONSerialization.data(withJSONObject: all) { try? data.write(to: file, options: .atomic) }
     }
 
-    /// The copy has all that was sent.
-    func forgetSent() { try? FileManager.default.removeItem(at: sentFile) }
+    private static func sent(_ edit: Any?) -> [String: Any]? { (edit as? [String: Any])?["sent"] as? [String: Any] }
 
-    /// Hold what was sent, and is not among the edits that are kept now.
-    private func holdSent(_ data: Data, _ before: [String: Any], notIn slots: [String: Any]) throws {
-        let gone = before.filter { slot, edit in slots[slot] == nil && (edit as? [String: Any])?["sent"] != nil }
-        if gone.isEmpty { return }
-        var all = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
-        let held = (try? Data(contentsOf: sentFile)).flatMap(Self.slots) ?? [:]
-        all["slots"] = held.merging(gone) { _, newer in newer }
-        try JSONSerialization.data(withJSONObject: all).write(to: sentFile, options: .atomic)
+    /// Put what an older version of the app held beside the edits among them.
+    private func takeInSent() {
+        guard let held = try? Data(contentsOf: sentFile) else { return }
+        let read = { (data: Data?) in data.flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] } }
+        let now = try? Data(contentsOf: file)
+        if var all = read(held), let old = Self.slots(in: held), now == nil || read(now)?["format"] as? Int == all["format"] as? Int {
+            all["slots"] = old.merging(now.flatMap(Self.slots) ?? [:]) { _, newer in newer }
+            guard let data = try? JSONSerialization.data(withJSONObject: all), (try? data.write(to: file, options: .atomic)) != nil else { return }
+        }
+        try? FileManager.default.removeItem(at: sentFile)
     }
 
     /// How many presets have changes that are only here. One that was sent stays until the copy has it too, with `sent`, and
