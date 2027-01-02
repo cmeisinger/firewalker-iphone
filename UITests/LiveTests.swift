@@ -591,13 +591,7 @@ extension LiveTests {
         _ = try find(words("BEGINSWITH '01A · Changed here'"))
 
         // A new one, in a slot that nobody uses.
-        let unused = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Show ' AND label ENDSWITH ' unused slots'")).firstMatch
-        try tap(app.buttons["Presets"], until: unused)
-        for _ in 0..<5 where !unused.isHittable { app.swipeUp() }
-        let empty = app.buttons["02A New Preset"]
-        try tap(unused, until: empty)
-        for _ in 0..<5 where !empty.isHittable { app.swipeDown() }
-        try tap(empty, until: words("== 'This preset has no blocks yet.'"))
+        try openAnEmptyOne()
         let search = app.textFields["Find by name"]
         try tap(find(app.buttons["Add a block…"]), until: search)
         settled(search).tap()
