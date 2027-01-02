@@ -406,8 +406,15 @@ final class LiveTests: XCTestCase {
         try tap(app.buttons["More for this preset"], until: app.buttons["Put back…"])
         keepPicture("offline-menu")
         settled(app.buttons["Put back…"]).tap()
-        let back = try find(app.alerts.buttons["Put back"])
+        let back = try find(app.buttons["Put back"])
         keepPicture("offline-put-back")
+        // Who swipes it away wants the way back, and can ask again.
+        app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Put ' AND label ENDSWITH ' back as it was?'")).firstMatch
+            .coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
+        XCTAssert(back.waitForNonExistence(timeout: 20))
+        XCTAssert(second.exists, "nothing is put back before somebody says so")
+        try tap(app.buttons["More for this preset"], until: app.buttons["Put back…"])
+        try tap(app.buttons["Put back…"], until: back)
         settled(back).tap()
         XCTAssert(second.waitForNonExistence(timeout: 20))
         openAgain()
@@ -518,7 +525,7 @@ extension LiveTests {
         app.terminate()
         open(try told("PI_WITH_PRESETS"))
         // It asks by itself, once the pedal is there.
-        try tap(find(app.alerts.buttons["Review and send"]), until: app.buttons[button])
+        try tap(find(app.buttons["Review and send"]), until: app.buttons[button])
     }
 
     /// Scroll the list as a finger does until this shows. The list moves under its title and the button below it, and the
@@ -622,10 +629,11 @@ extension LiveTests {
         try openTheList(until: "Send 2 presets")
         _ = try find(words("CONTAINS 'The pedal has to build this one'"))
         keepPicture("building-list")
-        let build = app.alerts.buttons["Build and send"]
+        let build = app.buttons["Build and send"]
         try tap(app.buttons["Send 2 presets"], until: build)
-        Thread.sleep(forTimeInterval: 1) // its words come in slowly
+        try await Task.sleep(for: .seconds(1)) // it slides in
         keepPicture("building-question")
+        keepPictureOnItsSide("building-question")
         var now = try await changed(since: before)
         XCTAssertEqual(now, [], "nothing is built before somebody agreed")
         settled(build).tap()
@@ -656,7 +664,7 @@ extension LiveTests {
         another.tap()
         _ = try find(app.buttons["Connected to \(other). Change"])
         _ = try find(app.staticTexts["Simulated pedal. No USB needed."])
-        XCTAssertFalse(app.alerts.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Review and send"].waitForExistence(timeout: 5))
         XCTAssertFalse(openList.exists)
         try openTheList(until: "Send 1 preset")
     }
@@ -672,12 +680,12 @@ extension LiveTests {
         app.terminate()
         open(try told("PI_WITH_PRESETS"))
         _ = try find(words("BEGINSWITH 'Your Pi does not answer'"))
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertFalse(app.buttons["Review and send"].exists)
         try await play("reconnect")
-        let question = app.alerts["You changed 1 preset offline"]
+        let question = app.staticTexts["You changed 1 preset offline"]
         _ = try find(question)
         keepPicture("question")
-        settled(question.buttons["Not now"]).tap()
+        settled(app.buttons["Not now"]).tap()
         XCTAssert(question.waitForNonExistence(timeout: 20))
         // Once is enough. The button is still there.
         try await Task.sleep(for: .seconds(5))
@@ -695,13 +703,13 @@ extension LiveTests {
         try change("01A")
         app.terminate()
         open(try told("PI_WITH_PRESETS"))
-        let question = app.alerts["You changed 1 preset offline"]
+        let question = app.staticTexts["You changed 1 preset offline"]
         _ = try find(question)
         addTeardownBlock { try await self.play("reconnect") }
         try await play("cut")
         XCTAssert(question.waitForNonExistence(timeout: 60))
         try await play("reconnect")
-        try tap(find(question.buttons["Review and send"]), until: app.buttons["Send 1 preset"])
+        try tap(find(app.buttons["Review and send"]), until: app.buttons["Send 1 preset"])
 
         // The button is in reach with very large text too.
         let usual = app.launchArguments
@@ -729,7 +737,7 @@ extension LiveTests {
         try tap(app.buttons["Presets"], until: app.buttons["01B Bypassed"])
         try tap(find(app.buttons["Edit"]), until: app.buttons["Delete presets…"])
         try tap(app.buttons["Delete presets…"], until: app.buttons["Delete 01B Bypassed"])
-        let confirm = app.alerts.buttons["Delete"]
+        let confirm = app.buttons["Delete"]
         try tap(app.buttons["Delete 01B Bypassed"], until: confirm)
         keepPicture("offline-delete")
         settled(confirm).tap()
@@ -848,7 +856,7 @@ extension LiveTests {
         // A question comes first, and nothing is written if the answer is no.
         try tap(find(app.buttons["Edit"]), until: app.buttons["Delete presets…"])
         try tap(app.buttons["Delete presets…"], until: row("Delete 01B Bypassed"))
-        let keep = app.alerts.buttons["Keep it"]
+        let keep = app.buttons["Keep it"]
         try tap(row("Delete 01B Bypassed"), until: keep)
         keepPicture("presets-delete")
         settled(keep).tap()
@@ -856,7 +864,7 @@ extension LiveTests {
         var now = try await slots()
         XCTAssertEqual(now, before)
         try tap(row("Delete 01B Bypassed"), until: keep)
-        settled(app.alerts.buttons["Delete"]).tap()
+        settled(app.buttons["Delete"]).tap()
         for _ in 0..<60 where try await slots() == before { try await Task.sleep(for: .milliseconds(500)) }
         now = try await slots()
         XCTAssertEqual(now.indices.filter { now[$0] != before[$0] }, [1])
@@ -865,9 +873,9 @@ extension LiveTests {
         try tap(find(app.buttons["Edit"]), until: app.buttons["Move presets"])
         try tap(app.buttons["Move presets"], until: row("Move 01C More Drive"))
         try tap(row("Move 01C More Drive"), until: row("To 01D Snapshots"))
-        try tap(row("To 01D Snapshots"), until: app.alerts.buttons["Move"])
+        try tap(row("To 01D Snapshots"), until: app.buttons["Move"])
         keepPicture("presets-move")
-        settled(app.alerts.buttons["Move"]).tap()
+        settled(app.buttons["Move"]).tap()
         // One slot is written after the other.
         let moved = ["Snapshots", "More Drive"]
         for _ in 0..<60 where try await slots()[2...3].map(\.name) != moved { try await Task.sleep(for: .milliseconds(500)) }
@@ -1370,7 +1378,7 @@ extension LiveTests {
 
         try choose("Delete…", until: app.buttons["Keep it"])
         keepPicture("delete")
-        settled(app.alerts.buttons["Delete"]).tap()
+        settled(app.buttons["Delete"]).tap()
         try await expect(address, "it is still there") { self.names($0).isEmpty }
     }
 

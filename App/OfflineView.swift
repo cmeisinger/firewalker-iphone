@@ -112,7 +112,13 @@ struct OfflineView: View {
     /// The same pages as with the pedal, from the copy.
     private var gear: some View {
         NavigationStack {
-            GearPage(model: model.live).environment(\.isFirstPage, true).navigationDestination(for: MorePage.self) { page in
+            GearPage(model: model.live)
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button { model.place = .more } label: { Image(systemName: "chevron.left") }.accessibilityLabel("Back to More")
+                    }
+                }
+                .navigationDestination(for: MorePage.self) { page in
                 if case let .oneGear(id) = page { OneGearPage(model: model.live, photos: model.photos, id: id) { _ in } }
             }
         }

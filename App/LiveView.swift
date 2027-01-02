@@ -139,18 +139,9 @@ struct LiveView: View {
         } message: {
             Text(typed == .preset ? "Only the name changes. Your other edits still have to be saved." : "Up to 10 letters.")
         }
-        .alert(
-            deleting.map { "Delete \(model.label($0.preset)) \($0.preset.name)?" } ?? "",
-            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting
-        ) { asked in
-            Button("Keep it", role: .cancel) {}
-            Button("Delete", role: .destructive) { model.delete(asked.preset, discard: asked.loses) }
-        } message: { asked in
-            let hasBackups = link.state?.backups != nil
-            Text((model.isOffline ? "The slot will be empty on this \(Look.device). Your pedal keeps its preset until you send your changes."
-                : hasBackups ? "This empties the slot on the pedal. A copy is kept on your Pi first, so you can put it back from Backups."
-                : "The pretend pedal has it again when your Pi restarts.")
-                + (!asked.loses ? "" : hasBackups ? " Your unsaved changes will only be kept under Earlier versions." : " Your unsaved changes will be lost."))
+        .asking(deleting.map(question)) { at in
+            if at == 1, let deleting { model.delete(deleting.preset, discard: deleting.loses) }
+            deleting = nil
         }
         .asking(isPuttingBack ? model.aboutPuttingBack : nil) { at in
             isPuttingBack = false
@@ -159,6 +150,18 @@ struct LiveView: View {
         .onChange(of: isEditing) { if !isEditing { (model.open, model.moving) = (nil, nil) } }
         .sensoryFeedback(.selection, trigger: model.now?.snapshot)
         .sensoryFeedback(.success, trigger: model.news) { $0 != $1 && !$1.isEmpty }
+    }
+
+    private func question(_ asked: Deleting) -> Question {
+        let hasBackups = link.state?.backups != nil
+        return Question(
+            title: "Delete \(model.label(asked.preset)) \(asked.preset.name)?",
+            text: (model.isOffline ? "The slot will be empty on this \(Look.device). Your pedal keeps its preset until you send your changes."
+                : hasBackups ? "This empties the slot on the pedal. A copy is kept on your Pi first, so you can put it back from Backups."
+                : "The pretend pedal has it again when your Pi restarts.")
+                + (!asked.loses ? "" : hasBackups ? " Your unsaved changes will only be kept under Earlier versions." : " Your unsaved changes will be lost."),
+            answers: [.init(words: "Keep it", isDangerous: false), .init(words: "Delete", isDangerous: true)]
+        )
     }
 
     private func removed(isWide: Bool) -> some View {
@@ -195,7 +198,7 @@ struct LiveView: View {
     /// On an iPad the knobs are on the page, and on an iPhone on its side they are beside the blocks.
     private func showsSheet(isWide: Bool) -> Binding<Bool> {
         // The sheet also goes when the phone is turned on its side, and then the knobs show there.
-        Binding(get: { isEditing && !isWide && !isLow && !hasPage && model.asked == nil && openBlock != nil }, set: { if !$0, hasSheet { model.open = nil } })
+        Binding(get: { isEditing && !isWide && !isLow && !hasPage && model.asked == nil && deleting == nil && !isPuttingBack && openBlock != nil }, set: { if !$0, hasSheet { model.open = nil } })
     }
 
     private var openBlock: Playing.Block? { model.now?.wholeBlocks.first { $0.id == model.open } }
