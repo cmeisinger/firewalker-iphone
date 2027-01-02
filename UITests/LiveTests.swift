@@ -64,7 +64,7 @@ final class LiveTests: XCTestCase {
         return element
     }
 
-    /// Tap it until the other one is there. On a computer that is busy, a web page can miss a tap, and a person would tap
+    /// Tap it until the other one is there. On a computer that is busy, the app can miss a tap, and a person would tap
     /// again too.
     private func tap(_ element: XCUIElement, until next: XCUIElement, still: TimeInterval = 1) throws {
         for _ in 0..<3 where element.exists && !next.exists {
@@ -368,6 +368,18 @@ final class LiveTests: XCTestCase {
         try tap(copy, until: second)
         XCTAssert(first.exists)
 
+        // The gear can be read about, as it is in the copy.
+        let read = app.buttons["Read about the gear"]
+        try tap(app.buttons["More"], until: read)
+        try tap(read, until: app.navigationBars["Gear"])
+        settled(app.searchFields.firstMatch).tap()
+        app.searchFields.firstMatch.typeText("Klon")
+        let gear = try find(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Klon Centaur'")).firstMatch)
+        try tap(gear, until: words("BEGINSWITH 'With your pedal connected, this says'"))
+        XCTAssertFalse(words("BEGINSWITH 'Not all of it could be loaded'").exists)
+        keepPicture("offline-gear")
+        try tap(app.buttons["Live"], until: second)
+
         let name = app.textFields["Name of the new preset"]
         try tap(find(app.buttons["Save here…"]), until: app.buttons["Save as new…"])
         keepPicture("offline-save")
@@ -394,8 +406,15 @@ final class LiveTests: XCTestCase {
         try tap(app.buttons["More for this preset"], until: app.buttons["Put back…"])
         keepPicture("offline-menu")
         settled(app.buttons["Put back…"]).tap()
-        let back = try find(app.alerts.buttons["Put back"])
+        let back = try find(app.buttons["Put back"])
         keepPicture("offline-put-back")
+        // Who swipes it away wants the way back, and can ask again.
+        app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Put ' AND label ENDSWITH ' back as it was?'")).firstMatch
+            .coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
+        XCTAssert(back.waitForNonExistence(timeout: 20))
+        XCTAssert(second.exists, "nothing is put back before somebody says so")
+        try tap(app.buttons["More for this preset"], until: app.buttons["Put back…"])
+        try tap(app.buttons["Put back…"], until: back)
         settled(back).tap()
         XCTAssert(second.waitForNonExistence(timeout: 20))
         openAgain()
@@ -506,7 +525,7 @@ extension LiveTests {
         app.terminate()
         open(try told("PI_WITH_PRESETS"))
         // It asks by itself, once the pedal is there.
-        try tap(find(app.alerts.buttons["Review and send"]), until: app.buttons[button])
+        try tap(find(app.buttons["Review and send"]), until: app.buttons[button])
     }
 
     /// Scroll the list as a finger does until this shows. The list moves under its title and the button below it, and the
@@ -576,6 +595,62 @@ extension LiveTests {
         XCTAssertFalse(openList.exists)
     }
 
+    /// Presets with other blocks are built by the pedal. Somebody is asked first, once for all of them.
+    @MainActor
+    func testSendingWhatThePedalBuilds() async throws {
+        try await begin()
+        try openKnobs()
+        let remove = app.buttons["Remove"].firstMatch
+        for _ in 0..<5 where !(remove.exists && remove.isHittable) { app.swipeUp() }
+        settled(try find(remove)).tap()
+        XCTAssert(effect.waitForNonExistence(timeout: 20))
+        let save = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Save on this '")).firstMatch
+        for _ in 0..<5 where !(app.buttons["Save here…"].exists && app.buttons["Save here…"].isHittable) { app.swipeDown() }
+        try tap(find(app.buttons["Save here…"]), until: save)
+        settled(save).tap()
+        _ = try find(words("BEGINSWITH '01A · Changed here'"))
+
+        // A new one, in a slot that nobody uses.
+        try openAnEmptyOne()
+        let search = app.textFields["Find by name"]
+        try tap(find(app.buttons["Add a block…"]), until: search)
+        settled(search).tap()
+        search.typeText("TS808")
+        settled(try find(app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'TS808'")).firstMatch)).tap()
+        _ = try find(app.switches["Switch Ibanez TS808 Tube Screamer"].firstMatch)
+        closeKnobs()
+        let name = app.textFields["Name of the new preset"]
+        try tap(find(app.buttons["Save here…"]), until: app.buttons["Save as new…"])
+        try tap(app.buttons["Save as new…"], until: name)
+        name.typeText("Airplane")
+        try tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Save to '")).firstMatch, until: words("CONTAINS 'Airplane'"))
+
+        let before = try await slots()
+        try openTheList(until: "Send 2 presets")
+        _ = try find(words("CONTAINS 'The pedal has to build this one'"))
+        keepPicture("building-list")
+        let build = app.buttons["Build and send"]
+        try tap(app.buttons["Send 2 presets"], until: build)
+        try await Task.sleep(for: .seconds(1)) // it slides in
+        keepPicture("building-question")
+        keepPictureOnItsSide("building-question")
+        var now = try await changed(since: before)
+        XCTAssertEqual(now, [], "nothing is built before somebody agreed")
+        settled(build).tap()
+        // The one that plays needs its own yes.
+        let sendIt = app.buttons["Send it now"]
+        _ = try find(sendIt, 120)
+        keepPicture("building-asks")
+        settled(sendIt).tap()
+        _ = try find(allDone, 120)
+        keepPicture("building-done")
+        now = try await changed(since: before)
+        XCTAssertEqual(now.count, 2)
+        XCTAssert(now.contains(0))
+        let after = try await slots()
+        XCTAssert(after.contains { $0.name == "Airplane" })
+    }
+
     /// What was changed for one pedal is not offered to another. It is there again with the first one.
     @MainActor
     func testChangesAreForOnePedal() async throws {
@@ -589,7 +664,7 @@ extension LiveTests {
         another.tap()
         _ = try find(app.buttons["Connected to \(other). Change"])
         _ = try find(app.staticTexts["Simulated pedal. No USB needed."])
-        XCTAssertFalse(app.alerts.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Review and send"].waitForExistence(timeout: 5))
         XCTAssertFalse(openList.exists)
         try openTheList(until: "Send 1 preset")
     }
@@ -605,12 +680,12 @@ extension LiveTests {
         app.terminate()
         open(try told("PI_WITH_PRESETS"))
         _ = try find(words("BEGINSWITH 'Your Pi does not answer'"))
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertFalse(app.buttons["Review and send"].exists)
         try await play("reconnect")
-        let question = app.alerts["You changed 1 preset offline"]
+        let question = app.staticTexts["You changed 1 preset offline"]
         _ = try find(question)
         keepPicture("question")
-        settled(question.buttons["Not now"]).tap()
+        settled(app.buttons["Not now"]).tap()
         XCTAssert(question.waitForNonExistence(timeout: 20))
         // Once is enough. The button is still there.
         try await Task.sleep(for: .seconds(5))
@@ -628,13 +703,13 @@ extension LiveTests {
         try change("01A")
         app.terminate()
         open(try told("PI_WITH_PRESETS"))
-        let question = app.alerts["You changed 1 preset offline"]
+        let question = app.staticTexts["You changed 1 preset offline"]
         _ = try find(question)
         addTeardownBlock { try await self.play("reconnect") }
         try await play("cut")
         XCTAssert(question.waitForNonExistence(timeout: 60))
         try await play("reconnect")
-        try tap(find(question.buttons["Review and send"]), until: app.buttons["Send 1 preset"])
+        try tap(find(app.buttons["Review and send"]), until: app.buttons["Send 1 preset"])
 
         // The button is in reach with very large text too.
         let usual = app.launchArguments
@@ -662,7 +737,7 @@ extension LiveTests {
         try tap(app.buttons["Presets"], until: app.buttons["01B Bypassed"])
         try tap(find(app.buttons["Edit"]), until: app.buttons["Delete presets…"])
         try tap(app.buttons["Delete presets…"], until: app.buttons["Delete 01B Bypassed"])
-        let confirm = app.alerts.buttons["Delete"]
+        let confirm = app.buttons["Delete"]
         try tap(app.buttons["Delete 01B Bypassed"], until: confirm)
         keepPicture("offline-delete")
         settled(confirm).tap()
@@ -781,7 +856,7 @@ extension LiveTests {
         // A question comes first, and nothing is written if the answer is no.
         try tap(find(app.buttons["Edit"]), until: app.buttons["Delete presets…"])
         try tap(app.buttons["Delete presets…"], until: row("Delete 01B Bypassed"))
-        let keep = app.alerts.buttons["Keep it"]
+        let keep = app.buttons["Keep it"]
         try tap(row("Delete 01B Bypassed"), until: keep)
         keepPicture("presets-delete")
         settled(keep).tap()
@@ -789,7 +864,7 @@ extension LiveTests {
         var now = try await slots()
         XCTAssertEqual(now, before)
         try tap(row("Delete 01B Bypassed"), until: keep)
-        settled(app.alerts.buttons["Delete"]).tap()
+        settled(app.buttons["Delete"]).tap()
         for _ in 0..<60 where try await slots() == before { try await Task.sleep(for: .milliseconds(500)) }
         now = try await slots()
         XCTAssertEqual(now.indices.filter { now[$0] != before[$0] }, [1])
@@ -798,9 +873,9 @@ extension LiveTests {
         try tap(find(app.buttons["Edit"]), until: app.buttons["Move presets"])
         try tap(app.buttons["Move presets"], until: row("Move 01C More Drive"))
         try tap(row("Move 01C More Drive"), until: row("To 01D Snapshots"))
-        try tap(row("To 01D Snapshots"), until: app.alerts.buttons["Move"])
+        try tap(row("To 01D Snapshots"), until: app.buttons["Move"])
         keepPicture("presets-move")
-        settled(app.alerts.buttons["Move"]).tap()
+        settled(app.buttons["Move"]).tap()
         // One slot is written after the other.
         let moved = ["Snapshots", "More Drive"]
         for _ in 0..<60 where try await slots()[2...3].map(\.name) != moved { try await Task.sleep(for: .milliseconds(500)) }
@@ -1242,6 +1317,7 @@ extension LiveTests {
         func choose(_ words: String, until next: XCUIElement) throws {
             let button = app.buttons[words]
             try tap(more, until: button)
+            _ = settled(button) // the menu opens first
             for _ in 0..<3 where !button.isHittable { app.swipeUp() }
             try tap(button, until: next)
         }
@@ -1302,7 +1378,7 @@ extension LiveTests {
 
         try choose("Delete…", until: app.buttons["Keep it"])
         keepPicture("delete")
-        settled(app.alerts.buttons["Delete"]).tap()
+        settled(app.buttons["Delete"]).tap()
         try await expect(address, "it is still there") { self.names($0).isEmpty }
     }
 
@@ -1419,6 +1495,7 @@ extension LiveTests {
             try await Task.sleep(for: .seconds(1))
             XCTAssert(snapshot(1).isHittable, "the knobs cover the snapshots")
             keepPicture("knobs-of-another")
+            XCTAssert(app.buttons["Undo"].isHittable && app.buttons["Play the saved version"].isHittable, "they are not with the knobs")
             app.swipeDown(velocity: .fast)
         }
 
@@ -1430,7 +1507,13 @@ extension LiveTests {
 
         let back = app.buttons["Back to your changes"]
         try tap(app.buttons["Play the saved version"], until: back)
-        try tap(back, until: app.buttons["Save…"])
+        // In Play too, as nothing else works there until then.
+        settled(app.buttons["Play"]).tap()
+        _ = try find(back)
+        keepPicture("comparing-in-play")
+        keepPictureOnItsSide("comparing-in-play")
+        try tap(back, until: app.buttons["Next: 01B Bypassed"])
+        try tap(app.buttons["Edit"], until: app.buttons["Save…"])
         try await expect(address, "the changes did not come back") { $0["comparing"] as? Bool == false && self.gain($0) == turned }
 
         // Another preset only after the question.

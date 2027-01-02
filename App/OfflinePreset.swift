@@ -13,6 +13,11 @@ struct OfflinePreset {
     var all: Object
     /// What the positions of two places differ by: 2 in a backup, 1 in the examples.
     var apart = 2
+    /// What a new block can get. Those of the pedal are lower, and those of cabs higher, so nobody takes it for an old one.
+    /// A preset has far fewer blocks than these.
+    private static let newIds = 100...999
+    /// Ids that a new block must not get. The Pi would take it for the block that had it before, and was only moved.
+    var reserved: Set<Int> = []
 
     var name: String { get { all["name"] as? String ?? "" } set { all["name"] = newValue } }
     var tempo: Double { get { all["tempo"] as? Double ?? 120 } set { all["tempo"] = newValue } }
@@ -34,6 +39,7 @@ struct OfflinePreset {
     private static func position(_ block: Object) -> Int { block["position"] as? Int ?? 0 }
     private static func isPart(_ block: Object, of id: Int) -> Bool { Self.id(block) == id || owner(block) == id }
 
+    var ids: Set<Int> { Set(blocks.map(Self.id)) }
     private var whole: [Object] { blocks.filter { Self.owner($0) == nil } }
     func place(of id: Int) -> Int? { blocks.firstIndex { Self.id($0) == id } }
     /// Whether every pedal has the power for it.
@@ -101,14 +107,14 @@ struct OfflinePreset {
     var spots: [Playing.Spot] {
         let whole = whole
         guard !isDamaged, whole.count < Self.mostBlocks else { return [] }
-        var ids = Set(blocks.map(Self.id))
+        var ids = reserved.union(ids)
         return stretches.flatMap { lane, from, to in
             let places = stride(from: from, to: to, by: apart).filter { at in
                 // A column has room for one block, on either path.
                 !whole.contains { Self.position($0) == at && Self.lane($0) != lane }
             }
             return Self.middles(places) { at in !whole.contains { Self.position($0) == at && Self.lane($0) == lane } }.map { position in
-                let id = (1...).first { !ids.contains($0) && !ids.contains($0 + Self.itsCab) }!
+                let id = Self.newIds.first { !ids.contains($0) && !ids.contains($0 + Self.itsCab) }!
                 ids.insert(id)
                 return Playing.Spot(id: id, lane: lane, position: position)
             }
@@ -155,7 +161,7 @@ struct OfflinePreset {
     private static func made(_ number: Int, _ new: NewBlocks, id: Int, owner: Int? = nil, lane: Int, position: Int) -> Object? {
         guard let found = new.blocks[number] else { return nil }
         return found.block.merging([
-            "id": id, "part_of": owner as Any? ?? NSNull(), "lane": lane, "position": position, "enabled": found.isOn,
+            "id": id, "number": number, "part_of": owner as Any? ?? NSNull(), "lane": lane, "position": position, "enabled": found.isOn,
         ]) { $1 }
     }
 
@@ -180,7 +186,7 @@ struct OfflinePreset {
             change(snapshot) { $0 = $0.enumerated().filter { !stays.indices.contains($0.offset) || stays[$0.offset] }.map(\.element) }
         }
         blocks = zip(blocks, stays).filter(\.1).map(\.0)
-        let ids = Set(blocks.map(Self.id))
+        let ids = ids
         assignments = assignments.filter { ids.contains($0["block"] as? Int ?? -1) }
     }
 

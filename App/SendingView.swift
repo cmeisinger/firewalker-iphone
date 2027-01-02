@@ -92,12 +92,16 @@ struct SendingState: Equatable {
     var isSending: Bool
     /// Goes up when the list is put in another order.
     var settledTimes: Int
+    /// What ends a run of several early, while that is possible.
+    var stop: String?
+    /// What to know before the pedal builds presets.
+    var question: Question?
 }
 
 /// What was changed offline, and what becomes of it. The designer's layout is in `docs/design.md`.
 struct SendingView: View {
     enum Action: Equatable {
-        case close, sendAll, tick(Int), unfold(Int), answer(Int, SendingState.Answer), putOff(Int)
+        case close, stop, sendAll, tick(Int), unfold(Int), answer(Int, SendingState.Answer), putOff(Int), build(Int)
     }
 
     let state: SendingState
@@ -139,6 +143,7 @@ struct SendingView: View {
         }
         .page()
         .interactiveDismissDisabled(state.isSending)
+        .asking(state.question) { onAction(.build($0)) }
         .onChange(of: state.bottom) { old, now in tell(old, now) }
         .onChange(of: asking) { before, now in if before.isEmpty, let first = now.first { spoken = first } }
         .sensoryFeedback(.success, trigger: isDone) { !$0 && $1 }
@@ -152,9 +157,15 @@ struct SendingView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .firstTextBaseline) {
+        HStack {
             Text("Your offline changes").font(.title2.bold()).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
+            if let stop = state.stop {
+                Button { onAction(.stop) } label: {
+                    ViewThatFits(in: .horizontal) { Text(stop); Text("Stop") }.lineLimit(1).frame(minWidth: 44, minHeight: 44)
+                }
+                .accessibilityLabel("Stop after this preset")
+            }
             if !state.isSending, !isDone { Button("Close") { onAction(.close) }.frame(minWidth: 44, minHeight: 44).lineLimit(1) }
         }
         .frame(minHeight: 44)
@@ -323,8 +334,16 @@ struct ChangesList: View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(Array(changes.enumerated()), id: \.offset) { _, change in
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(change.what).fontWeight(.semibold)
-                    ForEach(Array(change.how.enumerated()), id: \.offset) { how($1) }
+                    // One word, such as `removed`, is beside the name if there is room.
+                    if change.how.count == 1, change.how[0].name.isEmpty {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(alignment: .firstTextBaseline) { Text(change.what).fontWeight(.semibold); Spacer(minLength: 16); how(change.how[0]) }.lineLimit(1)
+                            VStack(alignment: .leading, spacing: 2) { Text(change.what).fontWeight(.semibold); how(change.how[0]) }
+                        }
+                    } else {
+                        Text(change.what).fontWeight(.semibold)
+                        ForEach(Array(change.how.enumerated()), id: \.offset) { how($1) }
+                    }
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(change.what). \(change.how.map { "\($0.spoken)." }.joined(separator: " "))")

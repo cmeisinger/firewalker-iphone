@@ -30,7 +30,7 @@ struct GearPage: View {
                 .rows()
             }
             if groups.isEmpty {
-                Text(model.gear.isEmpty ? "Getting the list from your Pi…" : "Nothing matches.").foregroundStyle(Look.muted).listRowBackground(Color.clear)
+                Text(model.gear.isEmpty ? model.isOffline ? "The copy on this \(Look.device) has no list of the gear." : "Getting the list from your Pi…" : "Nothing matches.").foregroundStyle(Look.muted).listRowBackground(Color.clear)
             }
         }
         .plainList().navigationTitle("Gear")
@@ -178,13 +178,13 @@ struct OneGearPage: View {
         if let used {
             if used.unknown > 0 { Text("Still looking through \(used.unknown) \(used.unknown == 1 ? "preset" : "presets")…").foregroundStyle(Look.muted) }
             else if slots.isEmpty { Text("None of them has it as it is saved.").foregroundStyle(Look.muted) }
-        } else { Text("Looking…").foregroundStyle(Look.muted) }
+        } else { Text(model.isOffline ? "With your pedal connected, this says which of them have it." : "Looking…").foregroundStyle(Look.muted) }
     }
 
     private func look() async {
         guard model.link.isOnline else { return }
         async let story = model.link.read(About.self, at: "/models/\(id)")
-        if !isMicrophone {
+        if !isMicrophone, !model.isOffline {
             repeat {
                 guard let found = await model.link.read(Used.self, at: "/models/\(id)/presets") else { break }
                 used = found
@@ -192,7 +192,7 @@ struct OneGearPage: View {
             } while used?.unknown ?? 0 > 0 && !Task.isCancelled
         }
         about = await story ?? about
-        hasFailed = about == nil || used == nil && !isMicrophone
+        hasFailed = about == nil || used == nil && !isMicrophone && !model.isOffline
     }
 }
 

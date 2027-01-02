@@ -73,7 +73,7 @@ struct SendingBook {
             var movedTo: Int?
         }
 
-        enum Answer: String, Decodable { case done, ask, wait, refused, failed }
+        enum Answer: String, Decodable { case done, ask, ready, wait, refused, failed }
         var answer: Answer
         var words: String
         var why: String?
@@ -137,6 +137,14 @@ struct SendingBook {
     var own: Own?
     var isConnected = false
     var isReadOnly = false
+    /// The Pi also takes presets with other blocks, which the pedal has to build.
+    var buildsBlocks = false
+    /// Why the pedal could build none now, as the Pi said.
+    var hindrance = ""
+    /// Somebody tapped the button, and has to know first that building can be heard.
+    var isAskingToBuild = false
+    /// How many tries the preset that plays has.
+    var tries = 0
     var isNumbered = false
     /// Gear has Line 6's names.
     var asLine6 = false
@@ -147,13 +155,19 @@ struct SendingBook {
     /// Since a run or an answer ended, no moment has passed: what is there now came to where something else was tapped.
     var isFresh = false
     /// The slot that is being sent now, and how far the run is.
-    private var running: (slot: Int, at: Int, count: Int)?
+    private var running: (slot: Int, at: Int, count: Int, isBuilt: Bool)?
     /// The preset that is sent takes so long that it could look as if the app hangs.
     var isSlow = false
+    /// Somebody wants no more after the one on its way.
+    private(set) var isStopping = false
+    /// How many were left when somebody stopped, until something is sent again.
+    private var stoppedBefore = 0
     /// The groups as they were put in order last. Nothing may move from under a finger.
     private var placed: [(slot: Int, group: SendingState.Group)] = []
     private(set) var settledTimes = 0
     private var leftOut: Set<Int> = []
+    /// What the Pi cannot have built, and why.
+    private var unbuildable: [Int: String] = [:]
     private var unfolded: Set<Int> = []
     private var outcomes: [Outcome] = []
 
@@ -210,12 +224,20 @@ struct SendingBook {
         edit.isDeletion ? nil : original(edit).flatMap { $0.blocks.isEmpty ? nil : $0 }
     }
 
+    /// Whether the pedal has to build it, as it has other blocks.
+    func needsBuilding(_ edit: OfflineEdit) -> Bool {
+        !edit.isDeletion && original(edit).map { !$0.hasSameBlocks(as: edit.stored) } ?? false
+    }
+
+    /// The same, or what the Pi said when it was asked.
+    private func problem(_ slot: Int, _ edit: OfflineEdit) -> String? { whyNot(edit) ?? unbuildable[slot].map(asOnPedal) }
+
     /// Why there is no use in sending it, as far as can be told here.
     func whyNot(_ edit: OfflineEdit) -> String? {
         let (stored, base) = (edit.stored, edit.base)
         if stored.isSame(as: base) { return "You have not saved these changes yet. Save them in Offline first." }
-        if !edit.isDeletion, let original = original(edit), !original.hasSameBlocks(as: stored) {
-            return "Presets with added, replaced, moved or removed blocks cannot be sent yet. This one stays on this phone."
+        if !buildsBlocks, needsBuilding(edit) {
+            return "Your Pi cannot send presets with added, replaced, moved or removed blocks. This one stays on this phone."
         }
         // A copy can look the same, and differ in what snapshots do.
         if edit.origin == .unknown, !base.blocks.isEmpty, stored.name != base.name, !edit.isDeletion {
@@ -268,7 +290,7 @@ struct SendingBook {
 
     private func group(_ slot: Int) -> SendingState.Group {
         guard let edit = edits[slot], edit.isPending, outcome(slot)?.sent == nil else { return .done }
-        return outcome(slot)?.why != nil ? .asks : whyNot(edit) != nil ? .stays : .ready
+        return outcome(slot)?.why != nil ? .asks : problem(slot, edit) != nil ? .stays : .ready
     }
 
     /// Put the list in order. Each preset is in the group that it belongs to now.
@@ -283,7 +305,9 @@ struct SendingBook {
         let groups = SendingState.Group.allCases.map { group in
             SendingState.Section(group: group, rows: placed.filter { $0.group == group }.compactMap { row($0.slot) })
         }.filter { !$0.rows.isEmpty }
-        return SendingState(sections: groups, bottom: bottom, isSending: isSending, settledTimes: settledTimes)
+        return SendingState(
+            sections: groups, bottom: bottom, isSending: isSending, settledTimes: settledTimes, stop: stopWords, question: buildQuestion
+        )
     }
 
     /// The slots that the button sends now. What waits for an answer is not among them.
@@ -301,12 +325,22 @@ struct SendingBook {
         return all.prefix(1).uppercased() + all.dropFirst()
     }
 
+    /// Building takes long and can be heard, so somebody needs a way out. Not for the last one, as nothing comes after it.
+    private var stopWords: String? {
+        guard let running, !isStopping, running.at + 1 < running.count else { return nil }
+        return "Stop after \(label(running.slot))"
+    }
+
     /// What is below the list: what it is about, and the one button.
     private var bottom: SendingState.Bottom {
         if let running {
             let which = running.count > 1 ? ", \(running.at + 1) of \(running.count)" : ""
-            let line = isSlow ? "This can take up to a minute. Your changes are safe on this phone."
-                : "Sending \(label(running.slot))\(which). Leave the pedal alone."
+            let line = isStopping ? "Stops after \(label(running.slot)). Leave the pedal alone."
+                // That nobody may touch it holds until the end.
+                : isSlow ? running.isBuilt ? "This can take a minute or two. You can hear it. Leave the pedal alone."
+                    : "This can take up to a minute. Leave the pedal alone."
+                : "\(running.isBuilt ? "Building and sending" : "Sending") \(label(running.slot))\(which). "
+                    + (running.isBuilt ? "You can hear it. Leave the pedal alone." : "Leave the pedal alone.")
             return .init(line: line, words: "Sending…", kind: .progress(Double(running.at) / Double(running.count)))
         }
         let (open, sent) = (outcomes.filter { $0.why != nil }.count, outcomes.filter { $0.sent != nil }.count)
@@ -326,9 +360,11 @@ struct SendingBook {
             : isReadOnly ? "Your Pi only looks at the pedal now, so nothing can be sent."
             : open > 0 ? needs
             : stopped.map { "It stopped at \(label($0.slot)).\(chosen.count > 1 ? " The ones after it were not sent." : "")" }
-            ?? (chosen.isEmpty ? stays == pending.count ? "None of these can be sent yet." : "Tick what you want to send."
+            ?? (stoppedBefore > 0 ? "\(stoppedBefore) \(stoppedBefore == 1 ? "was" : "were") not sent, as you stopped."
+                : chosen.isEmpty ? stays == pending.count ? "None of these can be sent yet." : "Tick what you want to send."
                 : isOnlyGone ? "A copy is kept on your Pi."
-                : "Nothing is sent before you tap. What is replaced is backed up first.")
+                : !hindrance.isEmpty && chosen.contains(where: isBuilt) ? asOnPedal(hindrance)
+                : "Each preset you send replaces the one in its slot on the pedal. The old one is backed up first.")
         let words = chosen.isEmpty && open > 0 ? "Answer \(count(open, "question")) first" : sendWords
         let canSend = !chosen.isEmpty && isConnected && !isReadOnly && !isFresh
         return .init(line: line, words: words, kind: .send(isOnlyGone: isOnlyGone, canTap: canSend))
@@ -340,7 +376,7 @@ struct SendingBook {
             return .init(slot: slot, title: "\(label(sent.slot)) \(sent.name)", state: .done, words: asOnPedal(outcome.words))
         }
         guard let edit = edits[slot] else { return nil }
-        let (problem, isOpen) = (whyNot(edit), outcome?.why != nil)
+        let (problem, isOpen) = (problem(slot, edit), outcome?.why != nil)
         let (changes, more) = changes(slot, edit)
         let isCopy = if case .copy = edit.origin { true } else { false }
         return .init(
@@ -348,7 +384,10 @@ struct SendingBook {
             state: running?.slot == slot ? .sending : isOpen ? .asks : problem != nil ? .stays
                 : .ready(isTicked: !leftOut.contains(slot), canTick: !isSending),
             what: inWords(edit, isAsked: isOpen),
-            note: edit.isPlaying && problem == nil ? "Only what you saved is sent. Your newer changes stay on this phone." : "",
+            note: problem != nil ? "" : [
+                isBuilt(slot) && outcome?.why != "building" ? "The pedal has to build this one." : nil,
+                edit.isPlaying ? "Only what you saved is sent. Your newer changes stay on this phone." : nil,
+            ].compactMap { $0 }.joined(separator: " "),
             words: problem ?? outcome.map { isOpen ? question($0, edit) : asOnPedal($0.words) } ?? "",
             isWrong: outcome?.isWaiting == true || outcome?.isProblem == true,
             // The pedal has something else by now, so its values are not those on the left.
@@ -392,7 +431,8 @@ struct SendingBook {
         if let why = outcome.why, ["playing", "building"].contains(why) {
             var agreed = outcome.agreed
             if why == "playing" { agreed.isEvenPlaying = true } else { agreed.isEvenBuilding = true }
-            return [(isGone ? .init(words: "Delete it now", kind: .danger) : .init(words: "Send it now", kind: .main), agreed)]
+            return [(isGone ? .init(words: "Delete it now", kind: .danger)
+                : .init(words: why == "building" ? "Build it now" : "Send it now", kind: .main), agreed)]
         }
         // What the Pi asks in a later version, this app cannot answer.
         guard let now = outcome.now, ["changed", "unknown", "taken"].contains(outcome.why) else { return [] }
@@ -417,7 +457,8 @@ struct SendingBook {
 
     /// The list was opened. What is gone for good needs a tick of its own, as somebody may have been trying things out.
     mutating func open() {
-        (outcomes, unfolded, placed) = ([], [], [])
+        (outcomes, unfolded, placed, unbuildable) = ([], [], [], [:])
+        (hindrance, isAskingToBuild, stoppedBefore) = ("", false, 0)
         leftOut = Set(pending.filter(\.edit.isDeletion).map(\.slot))
         settle()
     }
@@ -431,7 +472,40 @@ struct SendingBook {
 
     /// All that is ticked. To try again is to send the same with the same yes. Otherwise "Keep both" could make a second copy.
     var jobs: [Job] {
-        isSending || isFresh || !isConnected || isReadOnly ? [] : chosen.map { Job(slot: $0, agreed: outcome($0)?.agreed) }
+        if isSending || isFresh || !isConnected || isReadOnly { return [] }
+        return chosen.map { slot in
+            var job = Job(slot: slot, agreed: outcome(slot)?.agreed)
+            // Somebody was asked about that, once for all of them.
+            if isBuilt(slot) { job.agreed = job.agreed ?? Agreed(); job.agreed?.isEvenBuilding = true }
+            return job
+        }
+    }
+
+    private func isBuilt(_ slot: Int) -> Bool { edits[slot].map(needsBuilding) ?? false }
+
+    /// How many of those that are ticked the pedal has to build.
+    var buildCount: Int { jobs.filter { isBuilt($0.slot) }.count }
+
+    private var buildQuestion: Question? {
+        guard isAskingToBuild else { return nil }
+        let count = buildCount
+        return Question(
+            title: "The pedal builds \(self.count(count, "preset"))",
+            text: "Each takes some seconds and can be heard. Turn your amp down, and leave the pedal alone.\n\n"
+                + "What plays now is loaded again afterwards. After that, Undo cannot go back any further."
+                + (tries == 0 ? "" : " The preset that is playing has \(tries == 1 ? "one try" : "\(tries) tries"), which will be gone. Save the one you want first."),
+            answers: [.init(words: "Not now", isDangerous: false), .init(words: "Build and send", isDangerous: false)]
+        )
+    }
+
+    /// Those to ask the Pi about before somebody sends them, so that the list says at once what cannot be built.
+    var toCheck: [Int] { pending.filter { needsBuilding($0.edit) && problem($0.slot, $0.edit) == nil }.map(\.slot) }
+
+    /// Take what the Pi said about one that is not sent yet. Says whether to ask about the next one.
+    mutating func takeCheck(_ reply: Reply, _ slot: Int) -> Bool {
+        if reply.answer == .wait { hindrance = reply.words } // it is the same for all of them
+        if reply.answer == .refused { unbuildable[slot] = reply.words }
+        return reply.answer != .wait
     }
 
     /// Answer a question with one of the buttons that showed. Says what to send then. If it is not among them any more,
@@ -456,21 +530,32 @@ struct SendingBook {
 
     // MARK: Sending
 
-    mutating func begin(_ slot: Int, _ at: Int, of count: Int) { (isSending, isSlow, running) = (true, false, (slot, at, count)) }
+    mutating func begin(_ job: Job, _ at: Int, of count: Int) {
+        (isSending, isSlow, isAskingToBuild, hindrance) = (true, false, false, "")
+        running = (job.slot, at, count, job.agreed?.isEvenBuilding == true)
+        stoppedBefore = 0
+    }
 
-    mutating func end() { (isSending, isSlow, running) = (false, false, nil) }
+    /// Somebody stopped. What is on its way still arrives.
+    mutating func stop() { if stopWords != nil { isStopping = true } }
+
+    mutating func end() {
+        if isStopping, let running { stoppedBefore = running.count - running.at - 1 }
+        (isSending, isSlow, isStopping, running) = (false, false, false, nil)
+    }
 
     /// The phone could not note how this one is called, so it must not go out.
     mutating func refuse(_ slot: Int) {
         note(Outcome(slot: slot, words: "Your phone has no room left, so it was not sent.", isProblem: true))
     }
 
-    /// What goes to the Pi for it.
-    func body(_ job: Job) -> [String: Any]? {
+    /// What goes to the Pi for it. With `isCheck`, the Pi only says what it thinks of it.
+    func body(_ job: Job, isCheck: Bool = false) -> [String: Any]? {
         guard let edit = edits[job.slot] else { return nil }
         let agreed = job.agreed ?? Agreed()
         var body: [String: Any] = [
-            "id": edit.id ?? "", "slot": agreed.slot ?? job.slot, "what": edit.isDeletion ? "delete" : "change",
+            // What is only looked at can be another version by the time it is sent, so it gets no name yet.
+            "id": edit.id ?? "unnamed", "slot": agreed.slot ?? job.slot, "what": edit.isDeletion ? "delete" : "change",
             "fingerprint": edit.all["fingerprint"] ?? NSNull(), "base": edit.base.all, "stored": edit.stored.all,
         ]
         if case let .copy(from) = edit.origin { body["copied_from"] = from }
@@ -478,6 +563,7 @@ struct SendingBook {
         if agreed.isEvenPlaying { body["even_playing"] = true }
         if agreed.isEvenBuilding { body["even_building"] = true }
         if agreed.isOnlyIfBlank { body["only_if_blank"] = true }
+        if isCheck { (body["even_building"], body["only_check"]) = (true, true) }
         return body
     }
 

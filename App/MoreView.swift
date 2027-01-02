@@ -143,6 +143,7 @@ private struct MoreList: View {
                 .accessibilityHint("Opens the start page")
             }
             .rows()
+            TroubleCard(trouble: model.trouble, isReadOnly: link.state?.readOnly == true) { onOpen(.remote) }
             if hasPlay {
                 Loose {
                     Text("Play").font(.headline).foregroundStyle(Look.muted).padding(.leading, 20)
@@ -195,7 +196,7 @@ private struct MoreList: View {
 
     private var copies: (words: String, isProblem: Bool) {
         guard let now = remote.now, now.canCopy else { return ("", false) }
-        return now.enabled && now.problem != nil ? ("Stopped", true) : (now.enabled ? "On" : "Off", false)
+        return now.isStopped ? ("Stopped", true) : (now.enabled ? "On" : "Off", false)
     }
 
     private func group(_ name: String, @ViewBuilder _ rows: () -> some View) -> some View { Section { rows() } header: { Text(name).foregroundStyle(Look.muted) }.rows() }
@@ -336,12 +337,19 @@ struct Strips: View {
                     Button("Stop") { songs.live.record() }.fontWeight(.semibold).frame(minWidth: 44, minHeight: 44).accessibilityLabel("Stop recording")
                 }
             }
-            if hasPlayer, let player = link.player, player.playing, let id = player.id, let name = name(of: id) {
+            if hasPlayer, let player = link.player, let id = player.id, player.playing || id == songs.paused, let name = name(of: id) {
                 strip {
-                    Image(systemName: "music.note").foregroundStyle(Look.accent).accessibilityHidden(true)
+                    Image(systemName: "music.note").foregroundStyle(player.playing ? Look.accent : Look.muted).accessibilityHidden(true)
                     Text(name).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                    Button { songs.toggle(id) } label: { Image(systemName: "pause.fill").frame(width: 44, height: 44).contentShape(.rect) }
-                        .accessibilityLabel("Pause \(name)")
+                    if !player.playing {
+                        Button { songs.forgetPaused() } label: { Image(systemName: "xmark").foregroundStyle(Look.muted).frame(width: 44, height: 44).contentShape(.rect) }
+                            .accessibilityLabel("Hide \(name)")
+                    }
+                    // It goes on with the preset that plays, whichever that is now.
+                    Button { player.playing ? songs.pause(id) : songs.toggle(id) } label: {
+                        Image(systemName: player.playing ? "pause.fill" : "play.fill").frame(width: 44, height: 44).contentShape(.rect)
+                    }
+                    .accessibilityLabel("\(player.playing ? "Pause" : "Play") \(name)")
                 }
             }
         }

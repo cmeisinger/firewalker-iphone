@@ -87,7 +87,16 @@ final class SongsModel: ObservableObject {
     @Published private(set) var adding: Adding?
     /// What became of the songs that were added last.
     @Published private(set) var added = ""
+    /// What was paused above the bar. It stays there, to go on with.
+    @Published private(set) var paused: String?
     private var work: Task<Void, Never>?
+
+    func pause(_ id: String) {
+        paused = id
+        toggle(id)
+    }
+
+    func forgetPaused() { paused = nil }
 
     init(live: LiveModel) { self.live = live }
 

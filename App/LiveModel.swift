@@ -66,8 +66,11 @@ final class LiveModel: ObservableObject {
     @Published private(set) var turned: [KnobKey: Double] = [:]
     /// The block whose knobs show.
     @Published var open: Int?
+    /// The one that was open before the saved version played.
+    private var compared: Playing.Block?
     @Published private(set) var asked: Asked?
     @Published private(set) var saved: SavedVersion?
+    @Published private(set) var isLooking = false
     @Published private(set) var isSaving = false
     /// Undo and the like need a moment, and once is enough.
     @Published private(set) var isStepping = false
@@ -178,9 +181,20 @@ final class LiveModel: ObservableObject {
 
     /// The pedal may number the blocks anew. The same knobs stay open if the block is still there.
     private func follow(_ before: Playing, _ now: Playing) {
-        guard let id = open, let block = before.blocks.first(where: { $0.id == id }), before.preset == now.preset
-        else { return open = nil }
-        open = (now.blocks.first { $0.id == id && $0.name == block.name } ?? now.blocks.first { $0.name == block.name })?.id
+        guard before.preset == now.preset else { return (open, compared) = (nil, nil) }
+        let block = before.blocks.first { $0.id == open }
+        if now.comparing, !before.comparing { compared = block }
+        // What somebody opened meanwhile goes first.
+        let wanted = block ?? (before.comparing && !now.comparing ? compared : nil)
+        if !now.comparing { compared = nil }
+        open = wanted.flatMap { Self.find($0, of: before.blocks.count, in: now.blocks) }
+    }
+
+    /// The same one, or what is in its place now, such as the amp from before. With more or fewer blocks than the `count`
+    /// from before, one was added or removed, and another one there is only its neighbor.
+    nonisolated static func find(_ block: Playing.Block, of count: Int, in blocks: [Playing.Block]) -> Int? {
+        (blocks.first { $0.id == block.id && $0.name == block.name } ?? blocks.first { $0.name == block.name }
+            ?? (blocks.count == count ? blocks.first { $0.lane == block.lane && $0.position == block.position && $0.category == block.category } : nil))?.id
     }
 
     func say(_ words: String) {
@@ -501,11 +515,31 @@ final class LiveModel: ObservableObject {
     func undo() { step("undo") }
     func redo() { step("redo") }
     func compare(_ isSaved: Bool) { step("compare", ["saved": isSaved]) }
-    func bringBack(_ isWanted: Bool) { Task { await link.run("bring_back", ["wanted": isWanted]) } }
 
-    /// The sheet comes with its list. If that came later, the buttons would move from under a finger.
+    func bringBack(_ isWanted: Bool) {
+        Task {
+            switch await link.run("bring_back", ["wanted": isWanted]) {
+            case .accepted: say(isWanted ? "Your changes are back. Save to keep them." : "They are kept under Earlier versions of that preset.")
+            case let .refused(words): link.say(words)
+            case .unknown: break
+            }
+        }
+    }
+
+    /// The sheet comes with its list. If that came later, the buttons would move from under a finger. Before another
+    /// preset the list is folded away, so there the question comes at once: the next song does not wait.
     func ask(_ what: Asked.What) {
         guard let epoch = now?.epoch else { return }
+        if case .leave = what {
+            guard now?.edited == true else { return }
+            (saved, isLooking, asked) = (nil, true, Asked(what: what, epoch: epoch))
+            Task {
+                let saved = await lookAtSaved()
+                if asked?.epoch == epoch { self.saved = saved }
+                isLooking = false
+            }
+            return
+        }
         Task {
             let saved = await lookAtSaved()
             guard let now, now.epoch == epoch, now.edited else { return }

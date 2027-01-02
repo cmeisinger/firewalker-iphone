@@ -57,6 +57,31 @@ final class OfflinePedalTests: XCTestCase {
         XCTAssertEqual(saved.deleted, [:])
     }
 
+    /// The Pi goes by the ids, so a new block may not have one that the pedal or a cab can have, nor one that is taken.
+    func testNewBlocksHaveIdsOfTheirOwn() {
+        var one = OfflinePreset(all: preset("Clean", [block(1, "Drive", at: 0), block(101, "Comp", at: 2)]))
+        one.reserved = [1, 100, 101, 1102]
+        let ids = one.spots.map(\.id)
+        XCTAssertFalse(ids.isEmpty)
+        XCTAssertEqual(Set(ids).count, ids.count)
+        XCTAssertEqual(ids.min(), 103, "100 was there before, 101 is there, and the cab of 102 was there")
+        XCTAssert(ids.allSatisfy { (100...999).contains($0) })
+    }
+
+    /// After an edit was sent and before there is a newer backup, the next one begins with what was sent, with the same ids.
+    func testTheNextEditBeginsWithWhatWasSent() throws {
+        let sent = preset("Clean", [block(2, "Comp", at: 0), block(100, "Fuzz", at: 2)])
+        let edits = ["version": 1, "slots": ["0": ["taken": 1_798_760_000, "fingerprint": "sent", "base": sent, "stored": sent, "copied_from": NSNull(),
+                                                    "sent": ["fingerprint": "sent", "at": 1_798_760_500, "before": 1_798_760_000] as Object] as Object]] as Object
+        var pedal = try pedal(text(edits))
+        XCTAssertNil(pedal.run("set_param", turn(0.6, 2)))
+        XCTAssertNil(pedal.run("save", [:]))
+        let next = try XCTUnwrap((pedal.edits["slots"] as? Object)?["0"] as? Object)
+        XCTAssertEqual(next["fingerprint"] as? String, "sent")
+        XCTAssertEqual(OfflinePreset(all: try XCTUnwrap(next["base"] as? Object)).ids, [2, 100])
+        XCTAssertEqual(OfflinePreset(all: try XCTUnwrap(next["stored"] as? Object)).ids, [2, 100])
+    }
+
     func testWhatIsChangedBackIsNoChange() throws {
         var pedal = try pedal()
         XCTAssertNil(pedal.run("set_enabled", ["block": 1, "enabled": false]))

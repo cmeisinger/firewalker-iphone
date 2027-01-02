@@ -119,7 +119,7 @@ struct KnobPanel: View {
     @ViewBuilder
     private var stepper: some View {
         let amps = model.amps(like: block)
-        if amps.count > 1, model.canEdit, let at = amps.firstIndex(where: { $0.name == block.name }) {
+        if amps.count > 1, !model.isReadOnly, !model.link.isDamaged, let at = amps.firstIndex(where: { $0.name == block.name }) {
             HStack(spacing: 8) {
                 arrow(-1, "chevron.left", "Previous amp")
                 Button { isChanging = true } label: {
@@ -128,7 +128,8 @@ struct KnobPanel: View {
                 .buttonStyle(BigButton())
                 arrow(1, "chevron.right", "Next amp")
             }
-            .disabled(model.isBuilding)
+            // It keeps its place, or the knobs would jump from under a finger.
+            .disabled(model.isBuilding || !model.canEdit)
         }
     }
 

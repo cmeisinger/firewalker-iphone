@@ -41,6 +41,15 @@ final class LiveModelTests: XCTestCase {
         XCTAssertEqual(words(old, playing([block(1, "Drive", 0), block(2, "Comp", 1, lane: 1)])), ["Blocks: now on two paths"])
     }
 
+    /// Undo and A/B bring another amp, and its knobs are to stay in front.
+    func testFindingTheOpenBlockAgain() {
+        let (old, other) = (block(3, "Deluxe", 1), block(4, "Comp", 0))
+        XCTAssertEqual(LiveModel.find(old, of: 2, in: [other, block(9, "Deluxe", 2)]), 9, "moved, with another number")
+        XCTAssertEqual(LiveModel.find(old, of: 2, in: [other, block(8, "Plexi", 1)]), 8, "another one in its place")
+        XCTAssertNil(LiveModel.find(old, of: 2, in: [other, block(8, "Plexi", 1, lane: 1)]), "that is on the other path")
+        XCTAssertNil(LiveModel.find(old, of: 3, in: [other, block(8, "Plexi", 1)]), "it was removed, and that one is its neighbor")
+    }
+
     func testOtherSnapshots() throws {
         let data = Data(#"{"snapshot":1,"switched":[[2,true]],"has_more":false}"#.utf8)
         let reader = JSONDecoder()

@@ -1,8 +1,8 @@
 #!/bin/sh
 # Test the app in simulators, with Firewalker's pretend pedal.
 #
-#     tools/test.sh ../firewalker           on an iPhone and an iPad, side by side
-#     tools/test.sh ../firewalker iPad      on one of them
+#     tools/test.sh ../firewalker           on an iPhone
+#     tools/test.sh ../firewalker iPad      on an iPad, which the owner has off for now
 #
 # It needs Xcode and Rust, and builds the server from the commit in tools/firewalker-commit, in a folder of its own.
 # DEVICE= takes the identifier of a certain simulator, together with iPhone or iPad. TRIES=2 gives a test that fails a
@@ -11,7 +11,7 @@
 # not do. So a test that is added is always in one of them.
 set -eu
 clone=$(cd "${1:?Say where a clone of Firewalker is.}" && pwd)
-kinds=${2:-iPhone iPad}
+kinds=${2:-iPhone}
 cd "$(dirname "$0")/.."
 commit=$(cat tools/firewalker-commit)
 mkdir -p build

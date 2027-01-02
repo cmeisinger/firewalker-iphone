@@ -65,7 +65,7 @@ struct SaveSheet: View {
             ChangesList(changes: changes)
             let note = saved.note(for: now, isEmpty: changes.isEmpty)
             if !note.isEmpty { Text(note).font(.subheadline).foregroundStyle(Look.muted) }
-        } else {
+        } else if model.isLooking { Text("Looking…").font(.subheadline).foregroundStyle(Look.muted) } else {
             Text("What changed cannot be shown right now. You can still save.").font(.subheadline).foregroundStyle(Look.muted)
         }
     }

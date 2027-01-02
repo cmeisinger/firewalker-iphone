@@ -1,7 +1,7 @@
 # Where the app stands, and how to go on
 
 Everything that is known about this app, for whoever picks it up with no other context, a person or a new Claude
-session. Written on December 31, 2026. Update it when something here stops being true.
+session. Written on December 31, 2026, and brought up to date on January 1, 2027. Update it when something here stops being true.
 
 ## The goal
 
@@ -15,7 +15,8 @@ a Line 6 HX Stomp XL.
 ## Where it stands
 
 **Step 1, the live app, is done.** The owner used it on an iPhone with the real Pi and pedal on December 31, 2026. Step 2,
-the offline copy, is done too. So is step 3, offline editing. Next is sync.
+the offline copy, and step 3, offline editing, are done too. So is sync, except that nobody has tried presets with other
+blocks on a real pedal. Since January 1, 2027, the app draws all of its pages itself, and the web page is gone from it.
 
 | What | State |
 |---|---|
@@ -28,7 +29,7 @@ the offline copy, is done too. So is step 3, offline editing. Next is sync.
 | Step 2, the offline copy | The owner approved its [plan](#step-2-the-offline-copy) on December 31, 2026. Done. Tested on a simulated iPhone and iPad. On December 31, 2026, the owner's own presets, copied from the real Pi, opened on the iPhone without it, and matched |
 | Step 3, offline editing | The owner approved its [plan](#step-3-offline-editing) on December 31, 2026. Keeping changes is built on both sides, and tested together on a simulated iPhone and iPad. Adding blocks offline too. Firewalker has both on `main` since `9bb9208`. Done: the owner built a preset in airplane mode on the real iPhone, closed the app, and found it again |
 | Steps 4 and 5, sync | A [plan](#the-plan-for-sync) for both sides, which the owner approved on January 1, 2027, for the pretend pedal. Parts 1, 3 and 4 are built, and work together on a simulated iPhone and iPad. The trial on the real pedal passed on January 1, 2027, as Firewalker's session says. The first try on the real iPhone sent nothing, as [a redirect](#sending-to-a-pi-with-https) swallowed it. That is solved |
-| Changes in Firewalker's server | Fingerprints, the safe store and the page that sends are in Firewalker's `main`. The screens in this app are from version 1.4.0, commit `b2c1e9b`, which asks about offline changes once the pedal is there, and whose sending list shows each change with its old and new value. The [test server](#a-pretend-pedal-for-sync) is merged in Firewalker's repository, and is not part of that app |
+| Changes in Firewalker's server | Fingerprints, the safe store and the page that sends are in Firewalker's `main`. It also builds presets with other blocks since `838785f`. The tests here run against the commit in `tools/firewalker-commit`. The [test server](#a-pretend-pedal-for-sync) is merged in Firewalker's repository, and is not part of that app |
 | `main` | The default branch, with the app |
 | The owner's Mac | Has Xcode 27.3 and Rust, and `tools/test.sh` runs |
 
@@ -47,27 +48,18 @@ All of it was in the tests, not in the app:
 - `testThePasscodeIsAskedForOnce` failed when it ran again on the same simulator, as the app still had the key. Each run
   now has servers with a new passcode.
 
-`tools/test.sh` tests on an iPhone and an iPad side by side, and prints why a test failed. On GitHub each has a job of its
-own. Screenshots and a recording are in the run's artifacts for 7 days. Open the `.xcresult` in Xcode.
+**The iPad is not tested for now.** The owner wanted that on January 2, 2027, until further notice. `tools/test.sh` tests on an
+iPhone, and prints why a test failed. With `iPad` it tests on that. GitHub has two jobs, each with half of the tests. Screenshots and a recording are in the run's artifacts for 7 days. Open the `.xcresult` in Xcode.
 
 ### What to do next
 
-1. Part 5 of the [plan for sync](#the-plan-for-sync), which is Firewalker's: new presets, and added or changed blocks. The
-   owner had sending switched on before that. The app's first release waits for it, and for all
-   the other screens: on January 1, 2027, the owner wanted everything in one big release. Before that, the app, the server,
-   the web page and the tests of both projects are to be made faster and leaner. Measure first, change what the numbers show,
-   and compare afterwards. Firewalker's session does its side.
-2. Try the app on a real iPad.
-3. See on the real iPhone whether it locks itself while it sends for long, and what the list says
-   when it is opened again. On a simulator, leaving the app while it sends did no harm.
-4. The [native screens](#native-screens-for-the-app-store), part by part.
-5. Let people choose what is in the lower bar, as the owner wants it here and on the web page: up to four of Live, Presets,
-   Tracks, Tuner, Ideas, Set lists, Gear and Settings, in that order, on a page "Lower bar" in Settings. The flame and More
-   always stay. The app keeps the choice itself, and hides the web page's own row, `#open-shortcuts`.
-   The page always says: "Choose up to four pages to open with one tap. With four on, switch one off to choose another. All
-   pages stay under More." Below the list: "This is for this phone only." With four on, the other rows are gray, and a tap on
-   one says: "Four are on. Switch one off first." Gear still counts as chosen while it is not there. If somebody then adds a
-   page and there would be more than four, Gear goes.
+1. Measure how long the app, the server, the web page and the tests of both projects take, change what the numbers show, and
+   compare afterwards. Firewalker's session does its side. The owner wants that before the release.
+2. Tell Firewalker's session the commit for its security review of sending presets with other blocks.
+3. Ask the owner about the first release. On January 1, 2027, they wanted everything in one big release, and nothing before.
+   Whether the app and the server come out together is theirs to say.
+4. With the owner's yes, try on the real pedal what happens when it [builds a preset](#presets-with-other-blocks).
+5. Try the app on a real iPad, and see on the real iPhone whether it locks itself while it sends for long.
 6. Run `./install.sh` again before the 7 days are over. Installing again earlier did not move the date: Xcode used the
    provisioning profile that it had. When it makes a new one is not known yet, so look at the date after installing.
 
@@ -75,9 +67,10 @@ own. Screenshots and a recording are in the run's artifacts for 7 days. Open the
 
 The owner's:
 
-- **Reuse Firewalker's screens** in a native Swift app. They already fit phones, and every later Firewalker feature would
-  otherwise be built twice. Since January 1, 2027, three of them are an exception: the start page, the preset list and the
-  sending list [become native](#native-screens-for-the-app-store).
+- **The app draws its own pages,** and uses the Pi's interface directly. Decided on January 1, 2027. Before that it showed
+  Firewalker's. A feature that is new in Firewalker does not show here by itself any more, so it has to be built here too.
+- **On is gold and off is red** on every button that switches a block, in the app and on Firewalker's web page.
+- **People choose what is in the lower bar:** up to four pages. See [design.md](design.md).
 - **The app is to go into the App Store.** Decided on January 1, 2027. Nothing is submitted without the owner's yes.
 - **Until then, install with free signing, from the Mac.** iOS stops opening the app after 7 days,
   and `./install.sh` puts it on again. Installing over the old app should keep unsent edits. Deleting the app loses them.
@@ -86,9 +79,6 @@ The owner's:
 
 Made during the work, and easy to change:
 
-- **The screens come from the Pi.** The copy in `Web/screens/` is only for when the Pi cannot give them. Screens and server
-  are released together, and their messages have no version. The screens of commit `e771e1b` were tried with a 1.2.2 server
-  and failed: `Cannot read properties of undefined (reading 'length')`.
 - **Presets sync with one tap**, not by themselves, as writing one can change the sound in the middle of a song. The owner
   approved that with the [plan for sync](#the-plan-for-sync).
 - iOS 17 or later, UIKit, Swift 5 mode, bundle id `com.cmeisinger.firewalker`.
@@ -99,22 +89,20 @@ Made during the work, and easy to change:
   `firewalker --simulate`.
 - **Never put Line 6's files in the app or this repository.** Users supply their own, on the Pi.
 - Leave the gear photos out until their licenses are checked. Firewalker's `docs/photo-credits.md` lists them.
-- Never change a file in `Web/screens/` here. See the [README](../README.md#how-it-fits-together).
 - This repository is public. Keep personal details, addresses, passcodes and `team.txt` out of it.
 
 ## How the live app works
 
 The README has the [list of files](../README.md#how-it-fits-together). What is not obvious from them:
 
-- **Page address.** The web view opens `firewalker://pi/`. `Screens.swift` answers each request by asking the Pi with
-  `URLSession`. If the Pi does not give `/`, all files of that page come from the copy in the app.
-- **No `Origin`.** The server refuses an `Origin` that does not match its host, and a page on a custom scheme never
-  matches. Native requests send none, so everything goes through Swift: `bridge.js` replaces `WebSocket` with a link that
-  `LiveLinks.swift` holds.
-- **Other work of `bridge.js`.** It turns `Blob` bodies of `fetch` into bytes, keeps the screen on through the idle timer,
-  tells the app what its own start page and sending list have to show, and corrects the address that the page shows as its
-  own. An urgent note about the 7 days is near the top there, as a small iPhone does not show the page's end. Under the form for
-  the passcode it puts **Go back**, as nobody without the code could leave that page otherwise.
+- **One live link.** `PiLink.swift` holds it, for all pages. `PiController.swift` is there as long as the app is with one Pi,
+  and `PagesModel` in `StartView.swift` knows which page is on. Each place in the bar keeps what is open in it.
+- **No `Origin`.** The server refuses an `Origin` that does not match its host. The app sends none, and `x-firewalker` with
+  every request.
+- **Commands** have a number, and the Pi answers with `accepted` or `error`. Nothing is sent again by itself after a lost
+  connection. A knob sends one value every 40 ms at most, for all knobs together, and always the last one. Never try on a
+  real pedal how much it takes.
+- **Trouble.** `Trouble.swift` puts a dot at More if files of the Pi were damaged, or backups or copies to S3 have stopped.
 - **Passcode.** The app sends `POST /passcode` with the code as plain text. It takes the key from `Set-Cookie`, keeps it in
   the keychain for that address only, and sends it as a `Cookie` header, also with the live link.
 - **Very large text.** The search puts its message below the buttons then. Above them it has room for the longest message,
@@ -128,7 +116,7 @@ The README has the [list of files](../README.md#how-it-fits-together). What is n
   has the text for iOS's local network question.
 - **The project file** uses folders that follow the disk (`objectVersion` 77, Xcode 16 or later). New files in `App/`,
   `Tests/` and `UITests/` are found without changing it.
-- `DEBUG` builds take the Pi's address from `FIREWALKER_ADDRESS`. The tests use that.
+- `DEBUG` builds take the Pi's address from `FIREWALKER_ADDRESS`. The tests use that. `FIREWALKER_ALONE` has the app find no Pi.
 
 iOS code cannot be built on Linux. Use a Mac, or the GitHub workflow, which runs for each push to a pull request.
 
@@ -218,7 +206,7 @@ The app keeps the presets of the newest backup, and opens them without the Pi.
   does not touch the pedal. The Pi makes one each day, when the pedal was left alone for a while.
 - **Firewalker 1.2.2 has no `/own-presets`.** With it, the copy has only placeholder presets. 1.3.0 has it.
 - The search for the Pi shows **Open offline copy**, with the day of the backup, and the start page has **Work offline**. Both
-  open `OfflineView.swift`: the app's own Live and list of presets, without any web page. **Leave** leads back to the search,
+  open `OfflineView.swift`: the app's own Live and list of presets, without the Pi. **Leave** leads back to the search,
   which goes on to the Pi if it is there. A strip at the top says when the pedal is there again. Nothing goes to it by itself.
 - **`OfflineLink` is a `PiLink` that asks nobody.** It has `OfflinePedal` carry out the commands, and shows what comes of it as
   the Pi would. So Live and the list hardly know the difference: `isOffline` hides what needs the pedal.
@@ -340,10 +328,10 @@ What keeps the presets safe:
   and calls `keep` after that. Until then the edit has a `sent` field, which goes as soon as
   `stored` changes. The app does not count such an edit on its start page, unless it has `playing`, and makes a new copy
   after each `keep` while it is connected. What was sent and is gone from the edits is held in `sent.json` until a copy made
-  after that is complete. The page gets it along with the edits, as the app can be closed before the copy is done.
+  after that is complete. The sending list gets it along with the edits, as the app can be closed before the copy is done.
 - **The request,** as agreed with Firewalker's session: `POST /offline-edits` with one edit at a time. `answer` is `done`,
   `ask`, `wait`, `refused` or `failed`, and `words` says it for people. Without an answer, the same is sent again with the
-  same `id`. The page gives up after 45 seconds, and the app itself only later. It was tried from here over HTTP with every scene of the controls, and never changed another slot.
+  same `id`. The app gives up after 45 seconds, or 90 if the pedal builds the preset. It was tried from here over HTTP with every scene of the controls, and never changed another slot.
 - **A Pi takes edits only if it is started with `--try-offline-edits`.** The owner's is, since January 1, 2027. The pretend
   XL always takes them.
 - **Changed copies can be sent too.** An edit that was copied from another slot has `copied_from`, the fingerprint of the
@@ -352,24 +340,33 @@ What keeps the presets safe:
   and their answers, a copy, a deletion, an unplugged pedal, and a connection that is lost after writing. Not covered there:
   a preset that moved to another slot, a pedal without a blank slot, and edits that the server refuses. Those were tried
   over HTTP. After each answer a test looks at all 128 slots, through the second port of `pretend_xl`.
-- **Without part 5, a preset with an added block stays on the phone,** such as the one that the owner built in airplane
-  mode. The server can only build those step by step, which plays them, so that needs a question first. It cannot give
-  them assignments or snapshots yet.
-- The first version also refuses, each with its reason: changed assignments and footswitches, knobs that snapshots move,
-  switches in a snapshot that never played, moved blocks, split paths, and damaged presets.
+- The server also refuses, each with its reason: changed assignments and footswitches, knobs that snapshots move, switches
+  in a snapshot that never played unless the preset is built, and damaged presets.
+
+#### Presets with other blocks
+
+Since January 1, 2027, the app sends new presets, and those with blocks that were added, changed, moved or removed. The pedal
+builds them, which can be heard. **Nobody has tried that on a real pedal,** and the owner's Pi does not take them: that needs
+Firewalker from `838785f` on, with `--try-offline-blocks`, and the owner's yes for the trial.
+
+- The Pi says at `/offline-edits` whether it takes them. If not, such a preset stays on the phone, and the list says why.
+- One question covers all that are built in one go. What plays is loaded again afterwards, and Undo and the tries are gone then.
+- As soon as the list is open, the app asks with `only_check` about each of them, one at a time, as each check reads from the
+  pedal. What cannot be built says so before somebody sends it. `wait` holds for all of them, so the app stops asking then.
+- **The Pi finds blocks by their `id`.** So a new block never gets one that the preset has had before. Otherwise the Pi would take it
+  for the old block, and refuse it if that had a footswitch. `reserved` in `OfflinePreset.swift` sees to that.
+- Only the pedal knows whether it has enough power for all blocks. If not, the Pi refuses the preset and names the block.
 
 The owner decided with the plan:
 
 1. One tap sends everything.
 2. If a changed preset is the one that is playing, it has to be loaded again, which can be heard. The app asks first.
-3. The release waits for part 5 if the trial goes well, as adding blocks is what the owner does offline. Asked again on
-   January 1, 2027, after Firewalker 1.4.0 was out without it, the owner said the same: nothing of this app is published
-   until block changes can be sent.
+3. The release waits for presets with other blocks, as adding blocks is what the owner does offline.
 
 ### Sending to a Pi with https
 
 The owner's Pi has a web server before Firewalker, which answers `http` with 302 and the `https` address. iOS follows that
-with a GET, also after a POST. So the page asked, listened and played as usual, but what it sent became a question, and it
+with a GET, also after a POST. So the app asked, listened and played as usual, but what it sent became a question, and it
 said that the server did not answer. Nothing was written. The test servers have no redirect, so no test had shown it.
 Unit tests cover the repair now. The whole way was tried once by hand, with such a server and a simulated iPhone.
 
@@ -420,8 +417,7 @@ real driver code runs against it, with import and export, sample presets that ar
   for the simulator's first start. So `tools/test.sh` starts it before it builds, and prints how long each part took.
   Pull requests that change only text skip the simulators. The two offline tests share one copy, so their names keep them
   next to each other. They wait for **Work offline**, which can be tapped once there is a copy.
-- `tools/test.sh` builds the server from the commit in `Web/screens/from.json`. That is `b2c1e9b` now, version 1.4.0, which
-  has the test server, and the tests of the offline copy use it.
+- `tools/test.sh` builds the server from the commit in `tools/firewalker-commit`. To test with a newer one, put its commit there.
 - C can share much of `src/pedal/restoring.rs`. Its stricter check needs new work: `elsewhere` in `src/edits.rs` compares
   other snapshots, but skips those that never played and, for knobs, the one that played when the preset was saved.
 - C should answer with the fingerprint of what it read back, not of what was sent, as a real pedal may rewrite parts.
@@ -450,14 +446,9 @@ Done so far, for any release:
 
 Done of the parts below: 3, except that the search and the passcode are pages of their own, 4 and 5.
 
-- `ScreensController` lays `PagesView` over the web page while one of the app's own pages is on. `followPages` in `bridge.js`
-  reads the web page's elements by their ids, and presses its buttons. Firewalker's session keeps those ids as they are, and
-  says so before one changes.
-- **What the app does not know stays the web page's.** One of its dialogs over the start page or the list of presets shows as
-  before.
 - An answer in the sending list only counts if it is still among those of its preset, so it cannot reach another question.
 - **The question on connecting.** Once the pedal is there and something was changed offline, the app asks about it on the start
-  page, once per opening. `bridge.js` keeps the page from asking, too. Two
+  page, once per opening. Two
   tests cut the connection: one opens the app while the Pi is away, one loses it while the question shows.
 - In the preset list, a tap goes along with the words that were on the button. If that slot says something else by now,
   nothing happens. Presets cannot be
@@ -466,48 +457,32 @@ Done of the parts below: 3, except that the search and the passcode are pages of
 **On the owner's iPhone,** with their Pi and pedal, the start page, the preset list, a knob turned offline and the question on
 connecting worked on January 1, 2027. The owner also sent a change with the new list, and says that it is on the pedal.
 
-Two of Apple's [review guidelines](https://developer.apple.com/app-store/review/guidelines/), as read that day, shape it. 4.2
-wants more than a repackaged website. 2.5.2 forbids to load code that changes what the app does, and today the app loads its
-screens from the Pi. That both apply to this app in that way is a reading of ours, not Apple's word.
+Two of Apple's [review guidelines](https://developer.apple.com/app-store/review/guidelines/), as read that day, shaped it. 4.2
+wants more than a repackaged website. 2.5.2 forbids to load code that changes what the app does, and back then the app loaded its
+screens from the Pi. That both applied to this app in that way is a reading of ours, not Apple's word. Now it loads no code.
 
-At first the app only drew the new screens, and Firewalker's page behind them did the work. Since then the owner decided on
-[direct calls](#direct-calls-to-the-pi).
+Of the plan, a demo is left: made-up presets, so that Apple can try the app without a Pi, with nothing of Line 6's in it.
 
-| Part | What it is | Who |
-|---|---|---|
-| 1. Built-in screens | The app always uses its own copy of the screens, also for the offline copy. If the Pi's version does not fit, it says which one to update | Both |
-| 2. Connection to the page | An agreed way to read the page's state, and to tell it what somebody tapped | Both |
-| 3. Start page | Finding the Pi, the passcode, the pedal's state, Continue and Offline on one page. Changes that are not sent are at the top | This app |
-| 4. Sending list | Old and new values, ticks, progress, and every question that the page asks now | This app |
-| 5. Preset list | Banks, search, favorites, moving and deleting, with the same warnings | This app |
-| 6. Demo | Made-up presets, so that Apple can try the app without a Pi. Nothing of Line 6's is in it | Both |
-
-- Each part is a pull request of its own, and the app works after each.
-- Each is tested on a simulated iPhone and iPad with the pretend pedal, also with large text and VoiceOver. The
-  owner has tried the new sending list on the real pedal.
 - To publish, the app also needs Apple's paid membership, a privacy policy, screenshots and probably a video.
 
 How the pages look, and the designer's layout for the Live page, is in [design.md](design.md).
 
 ### Who answers in the Pi's place
 
-Anybody in the same network could answer at `firewalker.local`, and the page that the app shows comes from whoever does.
+Anybody in the same network could answer at `firewalker.local`, and would get what the app sends.
 These rules keep that from doing harm. `Tests/SafetyTests.swift` and `Tests/OfflineEditsTests.swift` check them.
 
 - Only the address that somebody chose the last time opens by itself. Any other one is asked about by name, and so is the
   same name without `https`, if it had that before.
 - Changes made offline belong to one Pi. At another address the app asks whether it is the same pedal. If not, they wait in
   `Edits/Parked` until the app is back at theirs.
-- The web page cannot reach the changes. The app also keeps earlier versions in `Edits/Earlier`, one each time it
+- The app also keeps earlier versions in `Edits/Earlier`, one each time it
   opens a Pi or the copy, and one before a change that was not sent goes away. Each stays for at least 30 days. Above 200 of a
   kind no new one comes, rather than an old one going. **Settings and
   privacy** on the page that looks for the Pi brings them back.
 - A file with changes that is damaged is put aside, and the app says so. One that cannot be read right now is left alone.
-- The page may only load from its Pi. Firewalker's own rule for that has `ws:`, which allows `http:` to any address too, so
-  the app adds a stricter one. Scripts inside of a page do not run, only those from files.
 - A Pi's key goes to its own address, and to the same name with `https`. An answer that leads elsewhere is not followed.
-- iOS cannot download from an address like `firewalker://pi/`, so `Screens.file` gets the sounds of ideas from the Pi. Presets
-  and setlists are made by the page itself, and go the usual way.
+- `PiFiles.swift` gets files to share only from the Pi's own address.
 - An answer may have 200 MB at most, and an offline copy 300 MB.
 - With the lock on, the app is covered as soon as it is not in front, so that the list of open apps shows nothing of it.
 - There is one offline copy, of the Pi that the app was at last. Going to another pedal replaces it. Nothing is lost by that,
@@ -518,39 +493,22 @@ These rules keep that from doing harm. `Tests/SafetyTests.swift` and `Tests/Offl
 
 ### Direct calls to the Pi
 
-**The owner decided on January 1, 2027,** that the app uses the Pi's interface directly, without Firewalker's pages. They
-move over in this order, and the app works after each step. What has not moved yet is still the web page's.
+**The owner decided on January 1, 2027,** that the app uses the Pi's interface directly, without Firewalker's pages. All pages do now.
 
-| Step | State |
+| Pages | Where |
 |---|---|
-| Start page and passcode | Built. `PiLink.swift` is the connection, with the page's rules for a silent Pi and for trying again |
-| Preset list | Built, with the Pi there. `PresetBook.swift` has the rules and the questions, without a connection, so that unit tests can check them. Playing a preset goes through `LiveModel`, which asks about unsaved changes first |
-| Sending list, and the question on connecting | Built. `SendingBook.swift` has the rules, `StoredPreset.swift` compares two presets, and `Sender.swift` talks to the Pi |
-| Live page | Built, with the bar for the start page, Live, Presets, Tuner, Ideas and More: `LiveView.swift`, with the rules in `LiveModel.swift`. So are adding, changing, keeping, moving and removing blocks, and the two paths: `GearList.swift`, with the rules in `Gear.swift`. Footswitches are in `AssignView.swift`, and notes, tries, earlier versions, copying and deleting in `Versions.swift`. It has the most rules. A knob may send one value every 40 ms at most, for all knobs together, and always the last one. Never try on a real pedal how much it takes |
-| Offline | Built. See [the offline copy](#step-2-the-offline-copy) and [offline editing](#step-3-offline-editing) |
-| All others | Last. Then the web page goes |
+| Start page and passcode | `StartView.swift`, `PasscodeView.swift` |
+| Presets | `PresetBook.swift` has the rules and the questions, without a connection, so that unit tests can check them |
+| Sending list, and the question on connecting | `SendingBook.swift` has the rules, `StoredPreset.swift` compares two presets, and `Sender.swift` talks to the Pi |
+| Live | `LiveView.swift` and `LiveModel.swift`, `GearList.swift` and `Gear.swift` for blocks, `AssignView.swift` for footswitches, `Versions.swift` for notes, tries and earlier versions |
+| Ideas, tracks, set lists, tuner | `Songs.swift`, `PlayerCard.swift`, `IdeasView.swift`, `IdeaCopies.swift`, `TracksView.swift`, `Setlists.swift`, `SetlistViews.swift`, `Tuner.swift`, `TunerView.swift` |
+| More | `MoreView.swift`, and `GearPages.swift`, `BackupPages.swift`, `FilePages.swift`, `PedalPages.swift`, `PiPages.swift` |
+| Offline | See [the offline copy](#step-2-the-offline-copy) and [offline editing](#step-3-offline-editing) |
 
-- Until then there are two connections to the Pi, the page's and the app's. An error only comes to the one that sent the
-  command.
-- A command that cannot be sent is refused and not kept for later. After a lost connection nothing is sent again by itself.
-- The web page does not hear of the offline edits any more. Offline is closed while the sending list is there, so only one
-  ever holds them.
-- Firewalker is to take added, changed, moved and removed blocks later, and says so with `blocks` at `/offline-edits`. The
-  app can already answer its question `building`, but still says that such presets cannot be sent: `whyNot` in
-  `SendingBook.swift`.
-  What it will need, as Firewalker's session described it on January 1, 2027, before it was merged: API version 3, only if
-  `blocks` is true, 90 seconds of patience, one question about `building` for all presets, `only_check` to say beforehand
-  what cannot be sent, and the `number` of each block kept in `stored`. On the owner's Pi, `blocks` stays false until a trial
-  on the real pedal, which needs the owner's yes.
-  Each `only_check` reads several slots from the pedal, and was not timed on a real one. So ask only for presets with other
-  blocks, one at a time, and stop once the list is closed or Send is tapped.
-  If it answers `wait`, that holds for all presets that need building: say it once above the list, and stop checking.
-  The server also refuses changed assignments and footswitches, knobs out of range, and names and tempos that it cannot keep.
-  Firewalker's security review looks at the app once this is in, and before a release: tell that session the commit.
-- Firewalker's session has built a version number at `/api`, and a `request` number in each command that comes back with
-  `accepted` or `error`. It was not merged on January 1, 2027. An older server refuses a command with that number, so ask
-  `/api` first, and leave it out after a 404. The app does not use either yet.
-- Not moved with the start page: whether Play can be tapped, and the version.
+- The rules are those of Firewalker's `web/app/`, as of January 1, 2027. If they change there, look whether they should here.
+- Offline is closed while the sending list is there, so only one ever holds the edits.
+- The pretend pedal has no impulse responses, no S3 and no Wi-Fi to switch. What those pages do with a real Pi has only been
+  tested in parts, without a connection.
 
 ## Open points
 
@@ -559,7 +517,5 @@ move over in this order, and the app works after each step. What has not moved y
   change there. Until then its name has to be typed once, and the app keeps it.
 - If the app's 7 days end away from the Mac, it cannot be opened until it is installed again. A paid Apple membership would
   avoid that.
-- The App Store may refuse the app also with the [native screens](#native-screens-for-the-app-store), as the Live page stays
-  a web screen.
 - May the app name Line 6 and its products in the store, and rely on files that people take from HX Edit? That is for a
   lawyer, before anything is submitted.

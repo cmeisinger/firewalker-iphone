@@ -109,4 +109,17 @@ final class PagesTests: XCTestCase {
         XCTAssertNil(told(204, "").problem)
         XCTAssertEqual(PiLink.told(nil).problem, PiLink.Told.lost)
     }
+
+    /// What to do depends on what was lost.
+    func testWhatIsSaidOfDamagedFiles() {
+        let key = Trouble.inWords(["s3-keys.json", "favorites.json"])
+        XCTAssertEqual(key, "Your Pi could not read the S3 key and your favorites when it started. A power cut can cause that. Nothing is copied to S3"
+            + " until you type in the key again. After that, Restore from S3 on the same page brings back what was copied.")
+        XCTAssert(Trouble.inWords(["remote-storage.json", "s3-keys.json"]).contains("with the key and the same bucket and folder"))
+        XCTAssert(Trouble.inWords(["notes.json"]).contains("Otherwise add what is missing again."))
+        XCTAssert(Trouble.inWords(["ideas.json", "passcode.txt"]).hasSuffix("Your ideas are still there. There is a new passcode, which every phone has to enter once."))
+        XCTAssertFalse(Trouble.needsS3(["ideas.json", "passcode.txt"]))
+        XCTAssert(Trouble.needsS3(["tracks.json"]))
+        XCTAssert(Trouble.inWords(["later.json"]).contains("later.json"), "a later version can have other files")
+    }
 }

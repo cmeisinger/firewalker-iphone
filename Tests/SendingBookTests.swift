@@ -137,7 +137,7 @@ final class SendingBookTests: XCTestCase {
         XCTAssert(book.name(0))
         XCTAssertFalse(book.name(0), "the same version keeps its name")
         let id = try XCTUnwrap(book.edits[0]?.id)
-        book.begin(0, 0, of: 2)
+        book.begin(.init(slot: 0), 0, of: 2)
         XCTAssertEqual(book.state.bottom.line, "Sending 01A, 1 of 2. Leave the pedal alone.")
         XCTAssertEqual(try row(book, 0).state, .sending)
         XCTAssert(try book.take(ask("changed"), for: .init(slot: 0)))
@@ -159,7 +159,7 @@ final class SendingBookTests: XCTestCase {
             var asking = book
             XCTAssert(try asking.take(ask(why), for: replacing))
             let answers = try row(asking, 0).answers
-            XCTAssertEqual(answers, [.init(words: "Send it now", kind: .main)])
+            XCTAssertEqual(answers, [.init(words: why == "building" ? "Build it now" : "Send it now", kind: .main)])
             let body = try asking.body(XCTUnwrap(asking.job(0, answers[0])))
             XCTAssertEqual(body?[name] as? Bool, true)
             XCTAssertEqual(body?["replace"] as? String, "o")
@@ -182,6 +182,82 @@ final class SendingBookTests: XCTestCase {
         XCTAssertEqual(book.edits.keys.sorted(), [1, 5])
         XCTAssertEqual((book.edits[5]?.all["sent"] as? [String: Any])?["fingerprint"] as? String, "n")
         XCTAssert(book.pending.isEmpty)
+    }
+
+    /// The pedal builds presets with other blocks, if the Pi can have it do that and somebody knows that it can be heard.
+    func testBuilding() throws {
+        var book = try book([
+            0: edit(preset(), preset(gain: 0.5)), 1: edit(preset(), preset(position: 4)), 2: edit(empty, preset("Mine")),
+            3: edit(preset(), preset(drive: "Screamer")), 4: edit(preset(), empty),
+        ])
+        XCTAssertEqual(groups(book), [.ready: [0, 4], .stays: [1, 2, 3]])
+        XCTAssertEqual(book.buildCount, 0)
+        XCTAssertEqual(book.toCheck, [])
+        book.buildsBlocks = true
+        book.open()
+        XCTAssertEqual(groups(book), [.ready: [0, 1, 2, 3, 4]])
+        XCTAssertEqual(try row(book, 0).note, "")
+        XCTAssertEqual(try row(book, 1).note, "The pedal has to build this one.")
+        XCTAssertEqual(book.toCheck, [1, 2, 3])
+        XCTAssertEqual(book.buildCount, 3)
+
+        // To look at it writes nothing, and its name is not used up.
+        let check = try XCTUnwrap(book.body(.init(slot: 1), isCheck: true))
+        XCTAssertEqual(check["only_check"] as? Bool, true)
+        XCTAssertEqual(check["even_building"] as? Bool, true)
+        XCTAssertEqual(check["id"] as? String, "unnamed")
+        XCTAssertNil(book.edits[1]?.id)
+        XCTAssert(book.takeCheck(try reply(#"{"answer":"ready","words":""}"#), 1))
+        XCTAssert(book.takeCheck(try ask("changed"), 1), "that is asked when it is sent")
+        XCTAssertEqual(try row(book, 1).state, .ready(isTicked: true, canTick: true))
+        XCTAssert(book.takeCheck(try reply(#"{"answer":"refused","words":"01C has a knob too many."}"#), 2))
+        XCTAssertEqual(try row(book, 2).state, .stays)
+        XCTAssertEqual(try row(book, 2).words, "01C has a knob too many.")
+        XCTAssertEqual(book.jobs.map(\.slot), [0, 1, 3])
+        XCTAssertFalse(book.takeCheck(try reply(#"{"answer":"wait","words":"No slot is blank."}"#), 3), "it is the same for all")
+        XCTAssertEqual(book.state.bottom.line, "No slot is blank.")
+
+        // One question for all of them. Only those that are built say so.
+        XCTAssertNil(book.state.question)
+        book.isAskingToBuild = true
+        XCTAssertEqual(book.state.question?.title, "The pedal builds 2 presets")
+        let jobs = book.jobs
+        XCTAssertEqual(jobs.map { $0.agreed?.isEvenBuilding ?? false }, [false, true, true])
+        XCTAssertEqual(book.body(jobs[1])?["even_building"] as? Bool, true)
+        XCTAssertNil(book.body(jobs[1])?["only_check"])
+        book.begin(jobs[1], 1, of: 3)
+        XCTAssertNil(book.state.question)
+        XCTAssertEqual(book.state.bottom.line, "Building and sending 01B, 2 of 3. You can hear it. Leave the pedal alone.")
+        book.isSlow = true
+        XCTAssertEqual(book.state.bottom.line, "This can take a minute or two. You can hear it. Leave the pedal alone.")
+        XCTAssertEqual(book.state.stop, "Stop after 01B")
+        book.stop()
+        XCTAssertNil(book.state.stop)
+        XCTAssertEqual(book.state.bottom.line, "Stops after 01B. Leave the pedal alone.")
+        // That it may be heard is not asked again with the next question.
+        XCTAssert(book.take(try ask("changed"), for: jobs[1]))
+        book.end()
+        let replacing = try XCTUnwrap(book.job(1, .init(words: "Replace the one on the pedal", kind: .second)))
+        XCTAssertEqual(book.body(replacing)?["even_building"] as? Bool, true)
+    }
+
+    /// What was not sent yet stays ticked, and the list says why it is still there.
+    func testStopping() throws {
+        var book = try book([0: edit(preset(), preset(gain: 0.5)), 1: edit(preset(), preset(gain: 0.6))])
+        let jobs = book.jobs
+        XCTAssertNil(book.state.stop)
+        book.begin(jobs[0], 0, of: 2)
+        book.stop()
+        XCTAssert(book.isStopping)
+        XCTAssert(book.take(try reply(#"{"answer":"done","words":"It is on the pedal.","index":0}"#), for: jobs[0]))
+        book.end()
+        XCTAssertFalse(book.isStopping)
+        XCTAssertEqual(book.state.bottom.line, "1 was not sent, as you stopped.")
+        XCTAssertEqual(book.state.bottom.words, "Send 1 preset")
+        book.begin(jobs[1], 0, of: 1)
+        XCTAssertNil(book.state.stop, "nothing comes after the last one")
+        book.stop()
+        XCTAssertFalse(book.isStopping)
     }
 
     func testPuttingOff() throws {

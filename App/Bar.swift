@@ -27,6 +27,8 @@ struct Bar: View {
 
     let now: Place
     var isUpright = false
+    /// Something under More needs a look.
+    var hasProblem = false
     let onTap: (Place) -> Void
     /// What somebody chose to have here.
     @AppStorage(Chosen.bar) private var kept: String?
@@ -44,7 +46,9 @@ struct Bar: View {
                         if place == .start {
                             Image("Flame").resizable().scaledToFit().frame(width: 32, height: 32).clipShape(.rect(cornerRadius: 7))
                         } else {
-                            Image(systemName: place.icon).font(.title3).frame(height: 24)
+                            Image(systemName: place.icon).font(.title3).frame(height: 24).overlay(alignment: .topTrailing) {
+                                if place == .more, hasProblem { Circle().fill(Look.danger).frame(width: 9, height: 9).offset(x: 6, y: -1) }
+                            }
                             Text(place.words).font(.caption).lineLimit(1).minimumScaleFactor(0.8)
                         }
                     }
@@ -55,6 +59,7 @@ struct Bar: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(place == .start ? "Start page" : place.words)
                 .accessibilityAddTraits(place == marked ? .isSelected : [])
+                .accessibilityValue(place == .more && hasProblem ? "Something needs a look" : "")
             }
         }
         // It has to fit, however large the words are elsewhere.
@@ -73,6 +78,7 @@ struct Bar: View {
 /// A page with the bar in its place.
 struct Barred<Content: View, Above: View>: View {
     let now: Bar.Place
+    var hasProblem = false
     let onTap: (Bar.Place) -> Void
     @ViewBuilder let content: Content
     /// What is between the page and the bar.
@@ -88,7 +94,7 @@ struct Barred<Content: View, Above: View>: View {
                 content.frame(maxWidth: .infinity, maxHeight: .infinity)
                 above
             }
-            Bar(now: now, isUpright: isLow, onTap: onTap)
+            Bar(now: now, isUpright: isLow, hasProblem: hasProblem, onTap: onTap)
         }
         .background(Look.ground)
     }
@@ -96,6 +102,6 @@ struct Barred<Content: View, Above: View>: View {
 
 extension Barred where Above == EmptyView {
     init(now: Bar.Place, onTap: @escaping (Bar.Place) -> Void, @ViewBuilder content: () -> Content) {
-        self.init(now: now, onTap: onTap, content: content) { EmptyView() }
+        self.init(now: now, hasProblem: false, onTap: onTap, content: content) { EmptyView() }
     }
 }

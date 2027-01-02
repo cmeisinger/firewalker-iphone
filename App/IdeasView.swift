@@ -50,10 +50,6 @@ struct IdeasView: View {
                 Button("Delete from both", role: .destructive) { Task { await copies.deleteBoth(leaving.idea, model.delete) } }
             }
         } message: { Text($0.words) }
-        .onChange(of: link.recorder) { old, new in
-            guard old?.isOn == true, let new, !new.isOn else { return }
-            if let problem = new.problem { link.say(problem) } else if new.isKept == false { link.say("Nothing was heard, so nothing was kept.") }
-        }
     }
 
     @ViewBuilder
