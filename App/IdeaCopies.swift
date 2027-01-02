@@ -73,7 +73,7 @@ final class IdeaCopies: ObservableObject {
                 : "Your Pi does not have it, so this may be the last copy. This cannot be undone."
         }
 
-        /// Why nothing is deleted after all. Without the connection, nobody knows what the Pi still has.
+        /// Why nothing is deleted after all. Without the connection, or while the Pi is silent, nobody knows what it still has.
         func problem(isHere: Bool, isOnline: Bool) -> String? {
             guard staysOnPi else { return nil }
             if !isOnline { return "The connection to your Pi was lost, so nothing was deleted. Try again." }
@@ -151,7 +151,7 @@ final class IdeaCopies: ObservableObject {
     }
 
     func deleteCopy(_ asked: Dropping) async {
-        if let problem = asked.problem(isHere: isHere(asked.idea.id), isOnline: link.isOnline) { return link.say(problem) }
+        if let problem = asked.problem(isHere: isHere(asked.idea.id), isOnline: link.isOnline && !link.isLate) { return link.say(problem) }
         if let problem = await link.tell("/remote/ideas/delete", ["id": asked.idea.id]).problem { return link.say(problem) }
         link.say("Deleted from S3.")
         await list()
