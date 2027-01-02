@@ -440,7 +440,7 @@ struct LiveView: View {
             let isMuted = on == nil ? preset?.unused == true : song == nil
             Button { if on == nil { model.step(by) } else { set.step(by) } } label: {
                 HStack(spacing: 8) {
-                    if by < 0, isLow || on == nil || song != nil { Image(systemName: "chevron.left") }
+                    if by < 0, on == nil || song != nil { Image(systemName: "chevron.left") }
                     if !isLow {
                         VStack(alignment: by < 0 ? .leading : .trailing, spacing: 2) {
                             Text(model.label(preset)).font(isWide ? .headline : .footnote.weight(.semibold)).foregroundStyle(Look.muted)
@@ -450,7 +450,7 @@ struct LiveView: View {
                         }
                         .frame(maxWidth: .infinity, alignment: by < 0 ? .leading : .trailing)
                     }
-                    if by > 0, isLow || on == nil || song != nil { Image(systemName: "chevron.right") }
+                    if by > 0, on == nil || song != nil { Image(systemName: "chevron.right") }
                 }
                 .dynamicTypeSize(...DynamicTypeSize.xxLarge) // their height is fixed
                 .padding(.horizontal, 12).frame(maxWidth: .infinity, maxHeight: .infinity)

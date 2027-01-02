@@ -146,7 +146,7 @@ private struct MoreList: View {
             TroubleCard(trouble: model.trouble, isReadOnly: link.state?.readOnly == true) { onOpen(.remote) }
             if hasPlay {
                 Loose {
-                    Text("Play").font(.headline).foregroundStyle(Look.muted).padding(.leading, 16)
+                    Text("Play").font(.headline).foregroundStyle(Look.muted).padding(.leading, 20)
                     tiles
                 }
             }

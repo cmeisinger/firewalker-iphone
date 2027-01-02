@@ -116,6 +116,7 @@ struct ResponsesPage: View {
                             Text(response.name)
                             Text("IR \(response.slot + 1)").font(.subheadline).foregroundStyle(Look.muted)
                         }
+                        .frame(minHeight: 56)
                         Spacer(minLength: 0)
                         Menu {
                             Button("Rename…", systemImage: "pencil") { (name, renaming) = (response.name, response) }
