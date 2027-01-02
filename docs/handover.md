@@ -24,7 +24,7 @@ the offline copy, is done too. So is step 3, offline editing. Next is sync.
 | Do the tests pass? | On the owner's Mac yes, all of them, on a simulated iPhone 17 and iPad (A16) with iOS 27.3, on December 31, 2026. GitHub runs them for every pull request that changes more than text |
 | iPad | The owner wants the app to work there as well as on an iPhone. The screens fit, upright and on its side. Not tried on an iPad: saving a preset as a file, and a split screen |
 | `install.sh` | Put the app on the owner's iPhone. With a free Apple ID, iOS opens it for 7 days |
-| On a real iPhone, with a real Pi | It connected on December 31, 2026. The owner says that these work: snapshots, presets and blocks on the real pedal, coming back after a lock, the phone on its side, and the tuner with the sound back afterwards. Not tried: saving or deleting presets from the app, and a real iPad |
+| On a real iPhone, with a real Pi | It connected on December 31, 2026. The owner says that these work: snapshots, presets and blocks on the real pedal, coming back after a lock, the phone on its side, and the tuner with the sound back afterwards. On January 1, 2027, the owner also tried connecting, Face ID, and downloading an idea there, and says that all was good. Not tried: saving or deleting presets from the app, and a real iPad |
 | Step 2, the offline copy | The owner approved its [plan](#step-2-the-offline-copy) on December 31, 2026. Done. Tested on a simulated iPhone and iPad. On December 31, 2026, the owner's own presets, copied from the real Pi, opened on the iPhone without it, and matched |
 | Step 3, offline editing | The owner approved its [plan](#step-3-offline-editing) on December 31, 2026. Keeping changes is built on both sides, and tested together on a simulated iPhone and iPad. Adding blocks offline too. Firewalker has both on `main` since `9bb9208`. Done: the owner built a preset in airplane mode on the real iPhone, closed the app, and found it again |
 | Steps 4 and 5, sync | A [plan](#the-plan-for-sync) for both sides, which the owner approved on January 1, 2027, for the pretend pedal. Parts 1, 3 and 4 are built, and work together on a simulated iPhone and iPad. The trial on the real pedal passed on January 1, 2027, as Firewalker's session says. The first try on the real iPhone sent nothing, as [a redirect](#sending-to-a-pi-with-https) swallowed it. That is solved |
@@ -53,7 +53,7 @@ own. Screenshots and a recording are in the run's artifacts for 7 days. Open the
 ### What to do next
 
 1. Part 5 of the [plan for sync](#the-plan-for-sync), which is Firewalker's: new presets, and added or changed blocks. The
-   owner had sending switched on before that.
+   owner had sending switched on before that. The app's first release waits for it.
 2. Try the app on a real iPad.
 3. See on the real iPhone whether it locks itself while it sends for long, and what the list says
    when it is opened again. On a simulator, leaving the app while it sends did no harm.
@@ -353,7 +353,9 @@ The owner decided with the plan:
 
 1. One tap sends everything.
 2. If a changed preset is the one that is playing, it has to be loaded again, which can be heard. The app asks first.
-3. The release waits for part 5 if the trial goes well, as adding blocks is what the owner does offline.
+3. The release waits for part 5 if the trial goes well, as adding blocks is what the owner does offline. Asked again on
+   January 1, 2027, after Firewalker 1.4.0 was out without it, the owner said the same: nothing of this app is published
+   until block changes can be sent.
 
 ### Sending to a Pi with https
 
