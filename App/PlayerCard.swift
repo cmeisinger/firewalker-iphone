@@ -214,7 +214,7 @@ struct SongRow<Ways: View>: View {
                 .accessibilityLabel("More for \(name)")
         }
         .buttonStyle(.plain)
-        .listRowBackground(Look.raised)
+        .rows()
     }
 }
 
@@ -246,8 +246,40 @@ struct WithPlayer<Top: View, List: View>: View {
 
 extension View {
     /// A list in the app's colors.
-    func plainList() -> some View {
-        scrollContentBackground(.hidden).background(Look.ground).toolbarBackground(Look.ground, for: .navigationBar)
-            .navigationBarTitleDisplayMode(.inline).frame(maxWidth: 720).frame(maxWidth: .infinity)
+    func plainList() -> some View { modifier(PlainList()) }
+
+    /// Rows that have a height of their own, which the list would add more to.
+    func rows() -> some View { listRowBackground(Look.raised).listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16)) }
+}
+
+private struct PlainList: ViewModifier {
+    @Environment(\.isFirstPage) private var isFirst
+
+    func body(content: Content) -> some View {
+        content.scrollContentBackground(.hidden).contentMargins(.top, 8, for: .scrollContent)
+            .background(Look.ground).toolbarBackground(Look.ground, for: .navigationBar)
+            // Those that the bar opens have their name where Presets and the tuner have it.
+            .toolbarTitleDisplayMode(isFirst ? .inlineLarge : .inline).frame(maxWidth: 720).frame(maxWidth: .infinity)
+    }
+}
+
+private struct FirstPage: EnvironmentKey { static let defaultValue = false }
+
+extension EnvironmentValues {
+    var isFirstPage: Bool {
+        get { self[FirstPage.self] }
+        set { self[FirstPage.self] = newValue }
+    }
+}
+
+/// Words and buttons between the boxes of a list. As rows, the box's round corners would cut them.
+struct Loose<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        Section {} header: {
+            VStack(alignment: .leading, spacing: 12) { content }.frame(maxWidth: .infinity, alignment: .leading)
+                .textCase(nil).font(.body).foregroundStyle(Look.text).listRowInsets(EdgeInsets())
+        }
     }
 }

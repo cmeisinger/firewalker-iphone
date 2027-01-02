@@ -156,13 +156,15 @@ struct CopiesList: View {
 
     var body: some View {
         Group {
-            StatusLine(words: copies.status)
-            if let problem = copies.problem { StatusLine(words: problem, isProblem: true) }
-            if let found = copies.found {
-                StatusLine(words: found.isEmpty ? "There are no ideas on S3 yet. While copying is on, your Pi copies new ones within a few minutes."
-                    : "Bring an idea back to your Pi to play or share it.")
-                ForEach(found) { row($0) }
-            } else if copies.problem == nil { StatusLine(words: "Looking on S3…") }
+            Loose {
+                StatusLine(words: copies.status)
+                if let problem = copies.problem { StatusLine(words: problem, isProblem: true) }
+                if let found = copies.found {
+                    StatusLine(words: found.isEmpty ? "There are no ideas on S3 yet. While copying is on, your Pi copies new ones within a few minutes."
+                        : "Bring an idea back to your Pi to play or share it.")
+                } else if copies.problem == nil { StatusLine(words: "Looking on S3…") }
+            }
+            if let found = copies.found { ForEach(found) { row($0) } }
         }
         .task { await copies.list() }
         .alert(
@@ -196,6 +198,6 @@ struct CopiesList: View {
             } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(.rect) }
                 .accessibilityLabel("More for \(idea.title)")
         }
-        .frame(minHeight: 52).buttonStyle(.plain).listRowBackground(Look.raised)
+        .frame(minHeight: 52).buttonStyle(.plain).rows()
     }
 }

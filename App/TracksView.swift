@@ -32,7 +32,7 @@ struct TracksView: View {
             }
             .plainList()
         }
-        .background(Look.ground).navigationTitle("Tracks").navigationBarTitleDisplayMode(.inline)
+        .background(Look.ground).navigationTitle("Tracks")
         .fileImporter(isPresented: $isChoosing, allowedContentTypes: [.audio], allowsMultipleSelection: true) { chosen in
             switch chosen {
             case let .success(files): model.add(files)
@@ -77,7 +77,7 @@ struct TracksView: View {
             .frame(minHeight: 52).listRowBackground(Look.raised).accessibilityElement(children: .combine)
         } else {
             Button("Add songs…", systemImage: "plus") { isChoosing = true }.frame(minHeight: 44).disabled(link.tracks == nil || !link.isOnline)
-                .listRowBackground(Look.raised)
+                .rows()
         }
     }
 

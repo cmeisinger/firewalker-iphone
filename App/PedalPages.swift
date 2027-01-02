@@ -21,7 +21,7 @@ struct DevicePage: View {
 
     var body: some View {
         List {
-            StatusLine(words: words, isProblem: hasFailed)
+            Loose { StatusLine(words: words, isProblem: hasFailed) }
             rows("", "settings")
             Section("Presets and IRs") {
                 rows("", "preferences")
@@ -29,7 +29,7 @@ struct DevicePage: View {
                     ("mix", "Mix both channels"), ("left", "Left channel"), ("right", "Right channel"),
                 ], $side)
             }
-            .listRowBackground(Look.raised)
+            .rows()
         }
         .plainList().navigationTitle("Device settings")
         .task(id: link.isOnline) {
@@ -56,7 +56,7 @@ struct DevicePage: View {
             ))
             .disabled(link.state?.readOnly == true || link.work != nil || !link.isPedalThere)
         }
-        .listRowBackground(Look.raised)
+        .rows()
     }
 
     private func row<Value: Hashable>(_ name: String, _ note: String, _ choices: [(Value, String)], _ value: Binding<Value>) -> some View {
@@ -97,12 +97,11 @@ struct ResponsesPage: View {
 
     var body: some View {
         List {
-            Section {
+            Loose {
                 StatusLine(words: [link.workInWords, "\(all.count) of \(Self.slots) slots are used."].compactMap { $0 }.joined(separator: " "),
                            isProblem: link.state?.backups?.problem != nil)
-                if let part = link.work { ProgressView(value: part).tint(Look.accent).listRowBackground(Color.clear) }
+                if let part = link.work { ProgressView(value: part).tint(Look.accent) }
                 Button(isReading ? "Reading…" : "Add impulse responses…") { choose(nil) }.buttonStyle(BigButton(kind: .main)).disabled(!canChange)
-                    .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
             }
             Section {
                 ForEach(all) { response in
@@ -266,10 +265,10 @@ struct FirmwarePage: View {
 
     var body: some View {
         List {
-            Section {
+            Loose {
                 StatusLine(words: words, isProblem: !problem.isEmpty)
                 Button(isLooking ? "Looking on Line 6's website…" : "Check for updates") { look() }.buttonStyle(BigButton(kind: .main))
-                    .disabled(isLooking || !link.isOnline).listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+                    .disabled(isLooking || !link.isOnline)
             }
             if isBehind {
                 Section {

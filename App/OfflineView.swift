@@ -9,6 +9,8 @@ final class OfflineModel: ObservableObject {
 
     let link: OfflineLink
     let live: LiveModel
+    /// Empty, as set lists are on the Pi.
+    let set: SetModel
     /// Only to say that the pedal is there again. Nothing goes to it from here.
     private let watch: PiLink
     @Published var place = Bar.Place.live
@@ -18,6 +20,7 @@ final class OfflineModel: ObservableObject {
     init(link: OfflineLink, watch: PiLink, asLine6: Bool) {
         (self.link, self.watch) = (link, watch)
         live = LiveModel(link: link)
+        set = SetModel(live: live)
         live.asLine6 = asLine6
         watch.longestWait = Self.rest
         // It tells before it changes.
@@ -64,7 +67,7 @@ struct OfflineView: View {
                 case .tuner: needsPedal("The tuner needs the pedal.", "tuningfork")
                 case .ideas: needsPedal("Your ideas are on your Pi, and recording needs the pedal.", "lightbulb")
                 case .tracks, .setlists, .gear, .settings, .more: needsPedal("\(model.place == .more ? "Tracks, set lists, gear and settings are" : "This is") on your Pi.", model.place.icon)
-                case .live, .start: LiveView(model: model.live) { if $0 == .presets { model.place = .presets } else { onLeave() } }
+                case .live, .start: LiveView(model: model.live, set: model.set) { if $0 == .presets { model.place = .presets } else { onLeave() } }
                 }
             }
         }

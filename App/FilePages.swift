@@ -55,8 +55,12 @@ struct FilesPage: View {
     var body: some View {
         let chosen = link.presets.first { $0.index == slot ?? link.state?.preset } ?? link.presets.first
         List {
-            if let words = link.workInWords { StatusLine(words: words, isProblem: link.state?.backups?.problem != nil) }
-            if let part = link.work { ProgressView(value: part).tint(Look.accent).listRowBackground(Color.clear) }
+            if let words = link.workInWords {
+                Loose {
+                    StatusLine(words: words, isProblem: link.state?.backups?.problem != nil)
+                    if let part = link.work { ProgressView(value: part).tint(Look.accent) }
+                }
+            }
             if hasPedal {
                 Section {
                     Picker("Preset", selection: Binding(get: { chosen?.index }, set: { slot = $0 })) {
@@ -69,7 +73,7 @@ struct FilesPage: View {
                         }
                         .disabled(chosen.unused)
                     }
-                    Button("Share the whole setlist", systemImage: "square.and.arrow.up.on.square") { onDownload("/setlist", "HX Stomp XL setlist.hls") }
+                    Button("Share all presets", systemImage: "square.and.arrow.up.on.square") { onDownload("/setlist", "HX Stomp XL setlist.hls") }
                 } header: { Text("Export") } footer: {
                     Text("A file has what is saved on the pedal, without unsaved edits. Firewalker reads it back exactly. Other programs may only take the "
                         + "blocks from it. Impulse responses are not in it: a preset only says which slot it uses.").foregroundStyle(Look.muted)
@@ -83,7 +87,7 @@ struct FilesPage: View {
                         .foregroundStyle(Look.muted)
                 }
                 .listRowBackground(Look.raised)
-            } else { StatusLine(words: "Files need a real pedal.") }
+            } else { Loose { StatusLine(words: "Files need a real pedal.") } }
         }
         .plainList().navigationTitle("Import and export")
         .fileImporter(isPresented: $isChoosing, allowedContentTypes: [UTType(filenameExtension: "hlx"), UTType(filenameExtension: "hls"), .json, .data].compactMap { $0 }) {
@@ -145,14 +149,13 @@ private struct ImportPage: View {
         List {
             Section { Text(found.inWords) }.listRowBackground(Look.raised)
             if found.isSetlist {
-                Button("Import all \(found.presets.count)…") { (wanted, isAsking) = (Wanted(at: nil), true) }.buttonStyle(BigButton(kind: .danger))
-                    .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+                Loose { Button("Import all \(found.presets.count)…") { (wanted, isAsking) = (Wanted(at: nil), true) }.buttonStyle(BigButton(kind: .danger)) }
             }
             Section {
                 MenuRow(name: "Goes to", choices: link.presets.map { (Optional($0.index), "\(live.label($0)) \($0.unused ? "(empty)" : $0.name)") },
                         value: Binding(get: { slot ?? free }, set: { slot = $0 }))
             }
-            .listRowBackground(Look.raised)
+            .rows()
             Section("In the file") {
                 ForEach(Array(found.presets.enumerated()).filter { !$0.element.isEmpty }, id: \.offset) { at, preset in
                     HStack(spacing: 12) {

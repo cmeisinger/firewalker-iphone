@@ -22,6 +22,8 @@ final class PiController: DarkController<PagesView>, Closing {
     private var shown: PagesModel.Shown
     private var copying: Task<Void, Never>?
     private var fetching: Task<Void, Never>?
+    /// Where somebody tapped last, for a window that points there.
+    private var touched: CGPoint?
     /// Somebody wants another Pi.
     var onChoose: () -> Void = {}
     var onNeedsFiles: () -> Void = {}
@@ -48,6 +50,9 @@ final class PiController: DarkController<PagesView>, Closing {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = UIColor(named: "Ground")
+        let looker = UITapGestureRecognizer()
+        looker.delegate = self
+        view.addGestureRecognizer(looker)
         pages.onOffline = { [weak self] in self?.onOffline() }
         pages.onAnswer = { [weak self] in self?.sender.answer($0) }
         pages.onOpenSending = { [weak self] in self?.sender.open() }
@@ -184,10 +189,11 @@ final class PiController: DarkController<PagesView>, Closing {
     }
 
     private func offer(_ file: URL) {
+        link.hush()
         let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
         // An iPad wants to know where it comes from.
         sheet.popoverPresentationController?.sourceView = view
-        sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+        sheet.popoverPresentationController?.sourceRect = CGRect(origin: touched ?? CGPoint(x: view.bounds.midX, y: view.bounds.midY), size: CGSize(width: 1, height: 1))
         let forget = { _ = try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
         // It has gone where somebody sent it, and nobody would find this one again.
         sheet.completionWithItemsHandler = { _, _, _, _ in forget() }
@@ -197,5 +203,13 @@ final class PiController: DarkController<PagesView>, Closing {
             return link.say("The file arrived while something else was open. Try again.")
         }
         present(sheet, animated: true)
+    }
+}
+
+/// Only looks where a touch is, and leaves it to what is there.
+extension PiController: UIGestureRecognizerDelegate {
+    func gestureRecognizer(_: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        touched = touch.location(in: view)
+        return false
     }
 }

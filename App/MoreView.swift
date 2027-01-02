@@ -23,7 +23,7 @@ struct MoreView: View {
             let chosen = path.wrappedValue.first ?? first
             HStack(spacing: 0) {
                 NavigationStack {
-                    MoreList(model: model, hasPlay: hasPlay, chosen: chosen) { path.wrappedValue = [$0] }.navigationTitle(place.words)
+                    MoreList(model: model, hasPlay: hasPlay, chosen: chosen) { path.wrappedValue = [$0] }.navigationTitle(place.words).environment(\.isFirstPage, true)
                 }
                 .frame(width: 320)
                 Look.line.frame(width: 1).ignoresSafeArea()
@@ -34,7 +34,7 @@ struct MoreView: View {
             }
         } else {
             NavigationStack(path: path) {
-                MoreList(model: model, hasPlay: hasPlay, chosen: nil) { path.wrappedValue = [$0] }.navigationTitle(place.words)
+                MoreList(model: model, hasPlay: hasPlay, chosen: nil) { path.wrappedValue = [$0] }.navigationTitle(place.words).environment(\.isFirstPage, true)
                     .navigationDestination(for: MorePage.self) { OneMorePage(model: model, page: $0, place: place) }
             }
         }
@@ -49,7 +49,7 @@ struct RootPage: View {
 
     var body: some View {
         NavigationStack(path: Binding(get: { model.paths[place] ?? [] }, set: { model.paths[place] = $0 })) {
-            OneMorePage(model: model, page: page, place: place).navigationDestination(for: MorePage.self) { OneMorePage(model: model, page: $0, place: place) }
+            OneMorePage(model: model, page: page, place: place).environment(\.isFirstPage, true).navigationDestination(for: MorePage.self) { OneMorePage(model: model, page: $0, place: place) }
         }
     }
 }
@@ -142,8 +142,13 @@ private struct MoreList: View {
                 }
                 .accessibilityHint("Opens the start page")
             }
-            .listRowBackground(Look.raised)
-            if hasPlay { Section("Play") { tiles.listRowBackground(Color.clear).listRowInsets(EdgeInsets()).listRowSeparator(.hidden) } }
+            .rows()
+            if hasPlay {
+                Loose {
+                    Text("Play").font(.headline).foregroundStyle(Look.muted).padding(.leading, 16)
+                    tiles
+                }
+            }
             group("Sounds") {
                 row("Gear", "guitars", .gear)
                 row("Backups", "clock.arrow.circlepath", .backups, backups.words, isProblem: backups.isProblem)
@@ -180,7 +185,12 @@ private struct MoreList: View {
         guard let now = link.state?.backups else { return ("", false) }
         if now.stopped != nil { return ("Stopped", true) }
         let latest = now.latest.map { Date(timeIntervalSince1970: TimeInterval($0)) }
-        return (latest?.formatted(.relative(presentation: .named)) ?? "None yet", false)
+        return (latest.map { Self.short($0) } ?? "None yet", false)
+    }
+
+    /// Short enough for one line beside the name.
+    static func short(_ then: Date, now: Date = .now) -> String {
+        now.timeIntervalSince(then) < 60 ? "Just now" : RelativeDateTimeFormatter.short.localizedString(for: then, relativeTo: now)
     }
 
     private var copies: (words: String, isProblem: Bool) {
@@ -188,7 +198,7 @@ private struct MoreList: View {
         return now.enabled && now.problem != nil ? ("Stopped", true) : (now.enabled ? "On" : "Off", false)
     }
 
-    private func group(_ name: String, @ViewBuilder _ rows: () -> some View) -> some View { Section(name) { rows() }.listRowBackground(Look.raised) }
+    private func group(_ name: String, @ViewBuilder _ rows: () -> some View) -> some View { Section(name) { rows() }.rows() }
 
     private func row(_ name: String, _ icon: String, _ page: MorePage, _ value: String = "", isProblem: Bool = false, isNews: Bool = false) -> some View {
         let isChosen = chosen == page
@@ -197,7 +207,7 @@ private struct MoreList: View {
                 Image(systemName: icon).foregroundStyle(isChosen ? Look.accent : Look.muted).frame(width: 28).accessibilityHidden(true)
                 Text(name).foregroundStyle(isChosen ? Look.accent : Look.text).multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
-                if !value.isEmpty { Text(value).foregroundStyle(isProblem ? Look.danger : Look.muted).multilineTextAlignment(.trailing) }
+                if !value.isEmpty { Text(value).lineLimit(textSize.isAccessibilitySize ? nil : 1).foregroundStyle(isProblem ? Look.danger : Look.muted).multilineTextAlignment(.trailing) }
                 if isNews { Circle().fill(Look.accent).frame(width: 8, height: 8).accessibilityLabel("A newer version is there") }
                 if chosen == nil { chevron }
             }
@@ -224,6 +234,14 @@ private struct MoreList: View {
         }
         .buttonStyle(.plain)
     }
+}
+
+private extension RelativeDateTimeFormatter {
+    static let short = {
+        let words = RelativeDateTimeFormatter()
+        (words.unitsStyle, words.dateTimeStyle) = (.short, .named)
+        return words
+    }()
 }
 
 // MARK: This phone
@@ -298,6 +316,8 @@ struct BarPage: View {
 
 /// What plays, what is recorded, and the song of a set list: on every page that does not show it itself.
 struct Strips: View {
+    /// Open the set list that is on.
+    let onOpen: (Int) -> Void
     @ObservedObject var songs: SongsModel
     @ObservedObject var set: SetModel
     @ObservedObject var link: PiLink
@@ -335,14 +355,15 @@ struct Strips: View {
     private func song(_ list: Setlist, _ at: Int) -> some View {
         let next = list.songs.indices.contains(at + 1) ? list.songs[at + 1] : nil
         return strip {
-            Button { set.step(-1) } label: { Image(systemName: "chevron.left").frame(width: 44, height: 44).contentShape(.rect) }
+            Button { set.step(-1) } label: { Image(systemName: "chevron.left").frame(width: 56, height: 44).contentShape(.rect) }
                 .disabled(at == 0).accessibilityLabel("Previous song")
-            VStack(alignment: .leading, spacing: 0) {
+            Button { onOpen(list.id) } label: { VStack(alignment: .leading, spacing: 0) {
                 Text(set.name(of: list.songs[at])).fontWeight(.semibold).lineLimit(1)
                 Text("\(at + 1) of \(list.songs.count)" + (next.map { " · Next: \(set.name(of: $0))" } ?? " · The last one")).font(.footnote).foregroundStyle(Look.muted).lineLimit(1)
             }
-            .frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
-            Button { set.step(1) } label: { Image(systemName: "chevron.right").frame(width: 44, height: 44).contentShape(.rect) }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(.rect) }
+                .buttonStyle(.plain).accessibilityHint("Opens the set list")
+            Button { set.step(1) } label: { Image(systemName: "chevron.right").frame(width: 56, height: 44).contentShape(.rect) }
                 .disabled(next == nil).accessibilityLabel("Next song")
         }
     }

@@ -86,6 +86,11 @@ final class PagesModel: ObservableObject {
 
     func toStart() { place = .start }
 
+    func open(setlist id: Int) {
+        paths[.more] = [.setlists, .setlist(id)]
+        place = .more
+    }
+
     var facts: [(what: String, value: String)] {
         [("Firewalker", updates.now?.version ?? ""), ("Build", link.build), ("On for", link.uptime.map(PiLink.lengthInWords) ?? "")]
             .filter { !$0.1.isEmpty }.map { (what: $0.0, value: $0.1) }
@@ -94,6 +99,8 @@ final class PagesModel: ObservableObject {
 
 struct PagesView: View {
     @ObservedObject var model: PagesModel
+    /// In Play, the song is between the large buttons.
+    @AppStorage("isEditing") private var isEditing = false
 
     var body: some View {
         let (link, live) = (model.link, model.live)
@@ -104,7 +111,7 @@ struct PagesView: View {
         case let .page(place):
             Barred(now: place, onTap: model.go) {
                 switch place {
-                case .live: LiveView(model: live) { $0 == .presets ? model.go(.presets) : model.toStart() }
+                case .live: LiveView(model: live, set: model.set) { $0 == .presets ? model.go(.presets) : model.toStart() }
                 case .presets:
                     LivePresetsView(link: link) { slot in
                         live.choose(slot)
@@ -118,7 +125,7 @@ struct PagesView: View {
                 case .settings, .more, .start: MoreView(model: model, place: place)
                 }
             } above: {
-                Strips(songs: model.songs, set: model.set, link: link, hasPlayer: !model.showsPlayer, hasRecorder: !model.showsRecorder, hasSong: place == .live)
+                Strips(onOpen: { model.open(setlist: $0) }, songs: model.songs, set: model.set, link: link, hasPlayer: !model.showsPlayer, hasRecorder: !model.showsRecorder, hasSong: place == .live && isEditing)
             }
             .modifier(Notices(link: link, isOn: place != .live && place != .presets))
             .page()

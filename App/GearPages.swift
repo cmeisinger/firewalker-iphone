@@ -22,12 +22,12 @@ struct GearPage: View {
                     MenuRow(name: "Type", choices: [(nil, "All")] + subtypes.map { (Optional($0), $0) }, value: $subtype)
                 }
             }
-            .listRowBackground(Look.raised)
+            .rows()
             ForEach(groups) { group in
                 Section("\(group.category) (\(group.gear.count))") {
                     ForEach(group.gear) { gear in NavigationLink(value: MorePage.oneGear(gear.id)) { GearLine(link: model.link, gear: gear, asLine6: asLine6) } }
                 }
-                .listRowBackground(Look.raised)
+                .rows()
             }
             if groups.isEmpty {
                 Text(model.gear.isEmpty ? "Getting the list from your Pi…" : "Nothing matches.").foregroundStyle(Look.muted).listRowBackground(Color.clear)

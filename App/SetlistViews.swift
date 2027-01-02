@@ -14,10 +14,7 @@ struct SetlistsView: View {
 
     var body: some View {
         List {
-            Section {
-                Button("New set list…") { (name, isNaming) = ("", true) }.buttonStyle(BigButton(kind: .main))
-                    .listRowBackground(Color.clear).listRowInsets(EdgeInsets()).disabled(!link.isOnline)
-            }
+            Loose { Button("New set list…") { (name, isNaming) = ("", true) }.buttonStyle(BigButton(kind: .main)).disabled(!link.isOnline) }
             Section {
                 ForEach(lists) { list in
                     let isOn = set.place(of: set.now)?.list.id == list.id
@@ -27,9 +24,9 @@ struct SetlistsView: View {
                             Text((isOn ? "Playing · " : "") + (list.songs.count == 1 ? "1 song" : "\(list.songs.count) songs"))
                                 .font(.subheadline).foregroundStyle(isOn ? Look.accent : Look.muted)
                         }
-                        .frame(minHeight: 52)
+                        .frame(minHeight: 56)
                     }
-                    .listRowBackground(Look.raised)
+                    .rows()
                 }
             } footer: {
                 if lists.isEmpty {
@@ -117,12 +114,9 @@ struct SetlistView: View {
     private func page(_ list: Setlist) -> some View {
         let on = set.place(of: set.now).flatMap { $0.list.id == id ? $0.at : nil }
         return List {
-            Section {
-                VStack(spacing: 12) {
-                    Button("Add songs…") { isAdding = true }.buttonStyle(BigButton(kind: list.songs.isEmpty ? .main : .second))
-                    if on != nil { Button("Stop playing this set list") { set.stop() }.buttonStyle(BigButton()) }
-                }
-                .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+            Loose {
+                Button("Add songs…") { isAdding = true }.buttonStyle(BigButton(kind: list.songs.isEmpty ? .main : .second))
+                if on != nil { Button("Stop playing this set list") { set.stop() }.buttonStyle(BigButton()) }
             }
             Section {
                 ForEach(Array(songs(list).enumerated()), id: \.element.id) { at, song in row(song, at, isOn: on.map { list.songs[$0].id } == song.id, list) }
@@ -179,16 +173,16 @@ struct SetlistView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(set.name(of: song)).fontWeight(.semibold)
                     if let preset = link.presets.first(where: { $0.index == song.preset }) {
-                        Text("\(live.label(preset)) \(preset.name)").font(.subheadline).foregroundStyle(Look.muted)
+                        Text(live.label(preset) + (song.name.isEmpty ? "" : " \(preset.name)")).font(.subheadline).foregroundStyle(Look.muted)
                     }
                 }
                 Spacer(minLength: 0)
                 if isOn { Text("Now").font(.subheadline.weight(.semibold)).foregroundStyle(Look.accent) }
             }
-            .frame(minHeight: 64).contentShape(.rect)
+            .frame(minHeight: 56).contentShape(.rect)
         }
         .buttonStyle(.plain).disabled(editing.isEditing || !live.isThere || live.isReadOnly)
-        .listRowBackground(Look.raised.overlay(alignment: .leading) { if isOn { Look.accent.frame(width: 3) } })
+        .rows().listRowBackground(Look.raised.overlay(alignment: .leading) { if isOn { Look.accent.frame(width: 3) } })
         .accessibilityAddTraits(isOn ? .isSelected : [])
         .contextMenu {
             Button("Change…", systemImage: "pencil") { changing = song }
@@ -241,7 +235,7 @@ private struct AddSongs: View {
                     }
                     .frame(minHeight: 52).contentShape(.rect)
                 }
-                .buttonStyle(.plain).listRowBackground(Look.raised)
+                .buttonStyle(.plain).rows()
                 .accessibilityLabel("\(live.label(preset)) \(preset.name)").accessibilityValue(at.map { "Number \($0 + 1)" } ?? "")
                 .accessibilityAddTraits(at == nil ? [] : .isSelected)
             }

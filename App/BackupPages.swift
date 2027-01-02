@@ -110,7 +110,6 @@ struct StatusLine: View {
     var body: some View {
         if !words.isEmpty {
             Text(words).font(.subheadline).foregroundStyle(isProblem ? Look.danger : Look.muted).frame(maxWidth: .infinity, alignment: .leading)
-                .listRowBackground(Color.clear).listRowInsets(EdgeInsets()).listRowSeparator(.hidden)
         }
     }
 }
@@ -164,7 +163,7 @@ struct BackupsPage: View {
 
     private var list: some View {
         List {
-            Section {
+            Loose {
                 StatusLine(words: status.words, isProblem: status.isProblem)
                 if backups != nil {
                     VStack(spacing: 12) {
@@ -175,12 +174,12 @@ struct BackupsPage: View {
                         Button("Full system backup") { link.order("back_up", ["full": true]) }.buttonStyle(BigButton(kind: .main))
                         Button("Back up presets") { link.order("back_up") }.buttonStyle(BigButton())
                     }
-                    .disabled(link.work != nil || !link.isPedalThere).listRowBackground(Color.clear).listRowInsets(EdgeInsets()).listRowSeparator(.hidden)
+                    .disabled(link.work != nil || !link.isPedalThere)
                 }
             }
             if canChooseMost, backups != nil {
                 Section {
-                    MenuRow(name: "Keep at most", choices: choices, value: Binding(get: { most }, set: { choose($0) })).listRowBackground(Look.raised)
+                    MenuRow(name: "Keep at most", choices: choices, value: Binding(get: { most }, set: { choose($0) })).rows()
                 } footer: {
                     Text(mayNotDelete ? "The old ones stay on S3, because your Pi's key may not delete there. It needs permission to delete (s3:DeleteObject)."
                         : "When there are more, old ones go, also those you made yourself. The newest full one always stays.").foregroundStyle(Look.muted)
@@ -189,15 +188,15 @@ struct BackupsPage: View {
             if let all {
                 let (replaced, own) = (all.filter(\.replaced), all.filter { !$0.replaced })
                 ForEach(days(own), id: \.0) { day, backups in
-                    Section(day.formatted(date: .complete, time: .omitted)) { ForEach(backups) { row($0) } }.listRowBackground(Look.raised)
+                    Section { ForEach(backups) { row($0) } } header: { Text(day.formatted(date: .complete, time: .omitted)).padding(.top, 16) }.rows()
                 }
                 if !replaced.isEmpty {
                     Section {
                         DisclosureGroup("Replaced or deleted (\(replaced.count))", isExpanded: $showsReplaced) { ForEach(replaced) { row($0, withDay: true) } }
                     } footer: { Text("What a slot had before something else came in its place.").foregroundStyle(Look.muted) }
-                        .listRowBackground(Look.raised)
+                        .rows()
                 }
-            } else if hasFailed { StatusLine(words: "The list could not be loaded. Open this page again.", isProblem: true) }
+            } else if hasFailed { Loose { StatusLine(words: "The list could not be loaded. Open this page again.", isProblem: true) } }
             if backups != nil {
                 Section {} footer: {
                     Text("Your Pi also makes one by itself each day, soon after the pedal is switched on and while nobody touches it. It keeps that one "
@@ -219,7 +218,7 @@ struct BackupsPage: View {
                 Text(withDay ? backup.when : backup.date.formatted(date: .omitted, time: .shortened))
                 Text(link.asOnPedal(backup.inWords)).font(.subheadline).foregroundStyle(Look.muted)
             }
-            .frame(minHeight: 44)
+            .frame(minHeight: 52)
         }
     }
 
@@ -291,7 +290,7 @@ struct BackupPage: View {
 
     var body: some View {
         List {
-            if let stored { whole(stored) } else { StatusLine(words: hasFailed ? "It could not be loaded. Open it again." : "Loading…", isProblem: hasFailed) }
+            if let stored { whole(stored) } else { Loose { StatusLine(words: hasFailed ? "It could not be loaded. Open it again." : "Loading…", isProblem: hasFailed) } }
         }
         .plainList().navigationTitle(backup.when)
         .task {
@@ -314,8 +313,10 @@ struct BackupPage: View {
             backup.replaced || !(slot.file == nil || !slot.hasSound && link.presets.first { $0.index == slot.index }?.unused == true)
         }
         if !isLocked, let all = Restoring.all(parts.map(\.restoring)) {
-            Button(parts.count > 1 || stored.count == 1 ? "Restore all of it…" : "Restore all \(stored.count)…") { asked = all }
-                .buttonStyle(BigButton(kind: .danger)).disabled(!canRestore).listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+            Loose {
+                Button(parts.count > 1 || stored.count == 1 ? "Restore all of it…" : "Restore all \(stored.count)…") { asked = all }
+                    .buttonStyle(BigButton(kind: .danger)).disabled(!canRestore)
+            }
         }
         if parts.contains(where: { $0.restoring.parts != ["presets"] }) {
             Section("What is in it") {
@@ -323,7 +324,7 @@ struct BackupPage: View {
                     row(part.name, part.names.joined(separator: ", ")) { asked = part.restoring }
                 }
             }
-            .listRowBackground(Look.raised)
+            .rows()
         }
         if !listed.isEmpty {
             Section {
@@ -340,7 +341,7 @@ struct BackupPage: View {
                     Text("Not listed: \(Backup.count(stored.count - listed.count, "unused slot")). Restoring everything includes them.").foregroundStyle(Look.muted)
                 }
             }
-            .listRowBackground(Look.raised)
+            .rows()
         }
     }
 
@@ -352,9 +353,11 @@ struct BackupPage: View {
                 Text(name)
                 if !below.isEmpty { Text(below).font(.subheadline).foregroundStyle(Look.muted) }
             }
+            .padding(.vertical, 4)
             Spacer(minLength: 0)
             if !isLocked { Button("Restore", action: onTap).buttonStyle(.borderless).frame(minHeight: 44).disabled(!canRestore).accessibilityLabel("Restore \(name)") }
         }
+        .frame(minHeight: 44)
     }
 }
 
