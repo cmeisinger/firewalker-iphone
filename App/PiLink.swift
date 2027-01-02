@@ -181,7 +181,7 @@ class PiLink: ObservableObject {
         settings.httpCookieStorage = nil
         settings.timeoutIntervalForRequest = 10
         session = URLSession(configuration: settings)
-        settings.timeoutIntervalForRequest = Sender.patience
+        settings.timeoutIntervalForRequest = Sender.buildPatience
         patient = URLSession(configuration: settings)
     }
 
@@ -471,6 +471,7 @@ class PiLink: ObservableObject {
         var request = URLRequest(url: query.isEmpty ? url : url.appending(queryItems: query))
         request.httpMethod = body == nil ? "GET" : "POST"
         request.httpBody = body
+        if patience > 0 { request.timeoutInterval = max(patience, Sender.patience) }
         if body != nil, let kind { request.setValue(kind, forHTTPHeaderField: "Content-Type") }
         request.setValue("1", forHTTPHeaderField: "X-Firewalker") // or it takes this for another website's
         Keys.add(to: &request, for: address)

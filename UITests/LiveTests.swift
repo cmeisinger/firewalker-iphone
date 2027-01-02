@@ -567,6 +567,66 @@ extension LiveTests {
         XCTAssertFalse(openList.exists)
     }
 
+    /// Presets with other blocks are built by the pedal. Somebody is asked first, once for all of them.
+    @MainActor
+    func testSendingWhatThePedalBuilds() async throws {
+        try await begin()
+        try openKnobs()
+        let remove = app.buttons["Remove"].firstMatch
+        for _ in 0..<5 where !(remove.exists && remove.isHittable) { app.swipeUp() }
+        settled(try find(remove)).tap()
+        XCTAssert(effect.waitForNonExistence(timeout: 20))
+        let save = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Save on this '")).firstMatch
+        for _ in 0..<5 where !(app.buttons["Save here…"].exists && app.buttons["Save here…"].isHittable) { app.swipeDown() }
+        try tap(find(app.buttons["Save here…"]), until: save)
+        settled(save).tap()
+        _ = try find(words("BEGINSWITH '01A · Changed here'"))
+
+        // A new one, in a slot that nobody uses.
+        let unused = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Show ' AND label ENDSWITH ' unused slots'")).firstMatch
+        try tap(app.buttons["Presets"], until: unused)
+        for _ in 0..<5 where !unused.isHittable { app.swipeUp() }
+        let empty = app.buttons["02A New Preset"]
+        try tap(unused, until: empty)
+        for _ in 0..<5 where !empty.isHittable { app.swipeDown() }
+        try tap(empty, until: words("== 'This preset has no blocks yet.'"))
+        let search = app.textFields["Find by name"]
+        try tap(find(app.buttons["Add a block…"]), until: search)
+        settled(search).tap()
+        search.typeText("TS808")
+        settled(try find(app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'TS808'")).firstMatch)).tap()
+        _ = try find(app.switches["Switch Ibanez TS808 Tube Screamer"].firstMatch)
+        closeKnobs()
+        let name = app.textFields["Name of the new preset"]
+        try tap(find(app.buttons["Save here…"]), until: app.buttons["Save as new…"])
+        try tap(app.buttons["Save as new…"], until: name)
+        name.typeText("Airplane")
+        try tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Save to '")).firstMatch, until: words("CONTAINS 'Airplane'"))
+
+        let before = try await slots()
+        try openTheList(until: "Send 2 presets")
+        _ = try find(words("CONTAINS 'The pedal has to build this one'"))
+        keepPicture("building-list")
+        let build = app.alerts.buttons["Build and send"]
+        try tap(app.buttons["Send 2 presets"], until: build)
+        keepPicture("building-question")
+        var now = try await changed(since: before)
+        XCTAssertEqual(now, [], "nothing is built before somebody agreed")
+        settled(build).tap()
+        // The one that plays needs its own yes.
+        let sendIt = app.buttons["Send it now"]
+        _ = try find(sendIt, 120)
+        keepPicture("building-asks")
+        settled(sendIt).tap()
+        _ = try find(allDone, 120)
+        keepPicture("building-done")
+        now = try await changed(since: before)
+        XCTAssertEqual(now.count, 2)
+        XCTAssert(now.contains(0))
+        let after = try await slots()
+        XCTAssert(after.contains { $0.name == "Airplane" })
+    }
+
     /// What was changed for one pedal is not offered to another. It is there again with the first one.
     @MainActor
     func testChangesAreForOnePedal() async throws {

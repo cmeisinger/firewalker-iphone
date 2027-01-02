@@ -19,6 +19,8 @@ final class Sender {
 
     /// The Pi can take this long for one preset, in seconds. A real pedal needed about three.
     nonisolated static let patience: TimeInterval = 45
+    /// And this long, if the pedal has to build the preset.
+    nonisolated static let buildPatience: TimeInterval = 90
     /// When it takes so long that it could look as if the app hangs.
     private static let slow: Duration = .seconds(5)
     /// A new question comes to where something else was tapped.
@@ -96,9 +98,13 @@ final class Sender {
 
     /// The app can be opened long before the Pi is there, so this is asked with each connection. No answer is not a no.
     private func askWhetherTaken() async {
-        struct Answer: Decodable { var takes: Bool }
+        struct Answer: Decodable { var takes: Bool; var blocks: Bool? }
         guard let (data, response) = await link.ask("/offline-edits") else { return }
-        if response.statusCode == 200 { takes = (try? JSONDecoder().decode(Answer.self, from: data))?.takes == true }
+        if response.statusCode == 200 {
+            let answer = try? JSONDecoder().decode(Answer.self, from: data)
+            takes = answer?.takes == true
+            book.buildsBlocks = answer?.blocks == true
+        }
         if response.statusCode == 404 { takes = false } // it is too old
         follow()
     }
@@ -156,14 +162,22 @@ final class Sender {
         book.read(edits.kept())
         book.open()
         follow()
-        Task { await learnWords() }
+        Task {
+            await learnWords()
+            await learnWhatCanBeBuilt()
+        }
     }
 
     func act(_ action: SendingView.Action) {
         guard isOpen else { return }
         switch action {
         case .close: close()
-        case .sendAll: send(book.jobs, isRun: true)
+        case .sendAll:
+            if book.buildCount > 0 { book.isAskingToBuild = true } else { send(book.jobs, isRun: true) }
+        case let .build(answer):
+            guard book.isAskingToBuild else { break }
+            book.isAskingToBuild = false
+            if answer == 1 { send(book.jobs, isRun: true) }
         case let .tick(slot): book.tick(slot)
         case let .unfold(slot): book.unfold(slot)
         case let .answer(slot, answer): if let job = book.job(slot, answer) { send([job], isRun: false) }
@@ -192,16 +206,28 @@ final class Sender {
         show()
     }
 
+    /// Ask the Pi about what the pedal has to build, one preset at a time, as each takes a look at the pedal.
+    private func learnWhatCanBeBuilt() async {
+        for slot in book.toCheck {
+            guard isOpen, !book.isSending, !isFinished,
+                  let body = book.body(.init(slot: slot), isCheck: true).flatMap({ try? JSONSerialization.data(withJSONObject: $0) })
+            else { return }
+            let reply = await offer(body, Self.buildPatience)
+            guard isOpen, !book.isSending, !isFinished, book.takeCheck(reply, slot) else { return show() }
+            show()
+        }
+    }
+
     /// Send these one after another, each with what somebody agreed to.
     private func send(_ jobs: [SendingBook.Job], isRun: Bool) {
         guard !jobs.isEmpty, !book.isSending else { return }
-        book.begin(jobs[0].slot, 0, of: jobs.count) // at once, so that a second tap does nothing
+        book.begin(jobs[0], 0, of: jobs.count) // at once, so that a second tap does nothing
         // iOS gives it a moment to finish one if somebody leaves the app.
         let task = UIApplication.shared.beginBackgroundTask(withName: "Sending to the pedal")
         UIApplication.shared.isIdleTimerDisabled = true
         Task {
             for (at, job) in jobs.enumerated() {
-                book.begin(job.slot, at, of: jobs.count)
+                book.begin(job, at, of: jobs.count)
                 show()
                 let slow = Task {
                     try await Task.sleep(for: Self.slow)
@@ -233,7 +259,7 @@ final class Sender {
             return false
         }
         guard let body = book.body(job).flatMap({ try? JSONSerialization.data(withJSONObject: $0) }) else { return true }
-        let reply = await offer(body)
+        let reply = await offer(body, job.agreed?.isEvenBuilding == true ? Self.buildPatience : Self.patience)
         let goesOn = book.take(reply, for: job)
         if reply.answer == .done {
             needsBackup = true
@@ -242,8 +268,8 @@ final class Sender {
         return goesOn
     }
 
-    private func offer(_ body: Data) async -> SendingBook.Reply {
-        guard let (data, response) = await link.ask("/offline-edits", json: body, patience: Self.patience) else { return .none }
+    private func offer(_ body: Data, _ patience: TimeInterval) async -> SendingBook.Reply {
+        guard let (data, response) = await link.ask("/offline-edits", json: body, patience: patience) else { return .none }
         let reader = JSONDecoder()
         reader.keyDecodingStrategy = .convertFromSnakeCase
         if response.statusCode == 200, let reply = try? reader.decode(SendingBook.Reply.self, from: data) { return reply }

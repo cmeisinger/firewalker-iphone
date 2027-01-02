@@ -92,12 +92,14 @@ struct SendingState: Equatable {
     var isSending: Bool
     /// Goes up when the list is put in another order.
     var settledTimes: Int
+    /// What to know before the pedal builds presets.
+    var question: Question?
 }
 
 /// What was changed offline, and what becomes of it. The designer's layout is in `docs/design.md`.
 struct SendingView: View {
     enum Action: Equatable {
-        case close, sendAll, tick(Int), unfold(Int), answer(Int, SendingState.Answer), putOff(Int)
+        case close, sendAll, tick(Int), unfold(Int), answer(Int, SendingState.Answer), putOff(Int), build(Int)
     }
 
     let state: SendingState
@@ -139,6 +141,7 @@ struct SendingView: View {
         }
         .page()
         .interactiveDismissDisabled(state.isSending)
+        .asking(state.question) { onAction(.build($0)) }
         .onChange(of: state.bottom) { old, now in tell(old, now) }
         .onChange(of: asking) { before, now in if before.isEmpty, let first = now.first { spoken = first } }
         .sensoryFeedback(.success, trigger: isDone) { !$0 && $1 }

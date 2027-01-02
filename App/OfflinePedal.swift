@@ -423,10 +423,19 @@ struct OfflinePedal {
 
     private mutating func play(_ at: Int) {
         (slot, playing, aside, isEdited, last.what) = (at, stored[at], nil, false, nil)
+        playing.reserved = known(at)
         (before, after, replaced) = ([], [], [])
         snapshot = min(max(playing.snapshot, 0), max(playing.snapshots.count - 1, 0))
         // Counts down, so that it is never mistaken for one that the Pi counted.
         epoch -= 1
+    }
+
+    /// The ids of all blocks that the preset in this slot began with, also if they are gone by now.
+    private func known(_ at: Int) -> Set<Int> {
+        let from = bases[at]["copied_from"] as? String
+        // A copy began with those of its original.
+        let original = from.flatMap { from in bases.first { $0["fingerprint"] as? String == from } }
+        return [bases[at], original].compactMap { $0?["base"] as? Object }.reduce(into: stored[at].ids) { $0.formUnion(OfflinePreset(all: $1).ids) }
     }
 
     /// What the list says of a slot, with what it holds now.
