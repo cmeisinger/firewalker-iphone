@@ -105,6 +105,7 @@ final class PagesModel: ObservableObject {
             case "sound": return showsTools ? .page(.live) : .live
             case "presets": return .presets
             case "tuner": return .page(.tuner)
+            case "ideas": return .page(.ideas)
             default: return .page(.more)
             }
         }
@@ -114,6 +115,7 @@ final class PagesModel: ObservableObject {
     }
 
     func go(_ place: Bar.Place) {
+        if place == .start { return toStart() }
         showsTools = false
         // Without the page behind them, both are still there.
         if staysAt != nil, inside == nil, place == .live || place == .presets { return staysAt = place }

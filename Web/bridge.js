@@ -171,7 +171,7 @@
     const bar = document.getElementById("bottom-bar");
     if (bar) bar.style.display = isShown ? "none" : "";
     // The menu has only what the bar does not.
-    for (const page of ["sound", "presets", "tuner"]) {
+    for (const page of ["sound", "presets", "tuner", "ideas"]) {
       const link = document.getElementById(`menu-${page}`);
       if (link) link.style.display = isShown ? "none" : "";
     }

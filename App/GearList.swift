@@ -25,6 +25,7 @@ struct GearList: View {
     @AppStorage("gearWays") private var preferred = "With cab,Stereo"
     @AppStorage("keepsKnobs") private var keepsKnobs = true
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.verticalSizeClass) private var height
 
     private static let kept = "Kept"
     private var block: Playing.Block? { if case let .change(block) = purpose { block } else { nil } }
@@ -35,8 +36,7 @@ struct GearList: View {
     var body: some View {
         let onShelf = shelf.map { shelf in offered.filter { $0.subtypes.contains(shelf) } } ?? offered
         let groups = category == Self.kept ? [] : GearBook.groups(onShelf, category: category, find: find, asLine6: model.asLine6)
-        VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 12) {
+        let head = VStack(alignment: .leading, spacing: 12) {
                 HStack {
                     Text(block.map { "Change \($0.title(asLine6: model.asLine6))" } ?? "Add a block").font(.title2.bold()).lineLimit(2)
                         .accessibilityAddTraits(.isHeader)
@@ -54,11 +54,30 @@ struct GearList: View {
                 .field()
             }
             .padding(.horizontal, 16).padding(.top, 16)
-            chips
-            list(groups)
-            choices(groups.flatMap(\.gear))
+        Group {
+            if height == .compact {
+                // On an iPhone on its side, the list would have no room between them.
+                HStack(spacing: 0) {
+                    VStack(spacing: 0) {
+                        head
+                        ScrollView { choices(groups.flatMap(\.gear), isBar: false) }.scrollBounceBehavior(.basedOnSize)
+                    }
+                    .frame(maxWidth: 340)
+                    VStack(spacing: 0) {
+                        chips
+                        list(groups)
+                    }
+                }
+            } else {
+                VStack(spacing: 0) {
+                    head
+                    chips
+                    list(groups)
+                    choices(groups.flatMap(\.gear), isBar: true)
+                }
+                .frame(maxWidth: 640)
+            }
         }
-        .frame(maxWidth: 640)
         .page()
         .presentationBackground(Look.ground)
         .interactiveDismissDisabled(tapped != nil)
@@ -217,7 +236,7 @@ struct GearList: View {
     }
 
     @ViewBuilder
-    private func choices(_ shown: [Gear]) -> some View {
+    private func choices(_ shown: [Gear], isBar: Bool) -> some View {
         let all = GearBook.ways(shown)
         VStack(spacing: 8) {
             if block == nil, places.count > 1 {
@@ -237,7 +256,7 @@ struct GearList: View {
             if block?.isAmp == true { Toggle("Keep my knob settings", isOn: $keepsKnobs).frame(minHeight: 44) }
         }
         .padding(.horizontal, 16).padding(.vertical, 8)
-        .background(Look.raised, ignoresSafeAreaEdges: .bottom)
+        .background(isBar ? Look.raised : Look.ground, ignoresSafeAreaEdges: .bottom)
     }
 }
 

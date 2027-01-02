@@ -103,7 +103,7 @@ final class LiveTests: XCTestCase {
         settled(proceed, for: Self.onStart).tap()
 
         let before = try await state(address)
-        try tap(find(app.buttons["More"]), until: app.links["Ideas"])
+        try tap(find(app.buttons["More"]), until: app.links["Tracks"])
         keepPicture("more")
         try tap(app.buttons["Live"], until: snapshot(1))
         let count = try XCTUnwrap(before["snapshots"] as? [String]).count
@@ -848,7 +848,7 @@ extension LiveTests {
         Thread.sleep(forTimeInterval: 2)
         stop.tap()
         _ = try find(record)
-        try openFromMenu("Ideas")
+        settled(app.buttons["Ideas"]).tap()
         let more = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Rename, download or delete'")).firstMatch
         let download = app.buttons["Download the sound"]
         try tap(find(more), until: download)

@@ -53,7 +53,8 @@ own. Screenshots and a recording are in the run's artifacts for 7 days. Open the
 ### What to do next
 
 1. Part 5 of the [plan for sync](#the-plan-for-sync), which is Firewalker's: new presets, and added or changed blocks. The
-   owner had sending switched on before that. The app's first release waits for it.
+   owner had sending switched on before that. The app's first release waits for it, and for all
+  the other screens: on January 1, 2027, the owner wanted everything in one big release.
 2. Try the app on a real iPad.
 3. See on the real iPhone whether it locks itself while it sends for long, and what the list says
    when it is opened again. On a simulator, leaving the app while it sends did no harm.
@@ -517,7 +518,7 @@ move over in this order, and the app works after each step. What has not moved y
 | Start page and passcode | Built. `PiLink.swift` is the connection, with the page's rules for a silent Pi and for trying again |
 | Preset list | Built, with the Pi there. `PresetBook.swift` has the rules and the questions, without a connection, so that unit tests can check them. Playing a preset goes through `LiveModel`, which asks about unsaved changes first |
 | Sending list, and the question on connecting | Built. `SendingBook.swift` has the rules, `StoredPreset.swift` compares two presets, and `Sender.swift` talks to the Pi |
-| Live page | Built, with the bar for Live, Presets, Tuner and More: `LiveView.swift`, with the rules in `LiveModel.swift`. So are adding, changing, keeping, moving and removing blocks, and the two paths: `GearList.swift`, with the rules in `Gear.swift`. Footswitches, notes, tries and earlier versions still open the web page's Live page, above that bar. It has the most rules. A knob may send one value every 40 ms at most, for all knobs together, and always the last one. Never try on a real pedal how much it takes |
+| Live page | Built, with the bar for the start page, Live, Presets, Tuner, Ideas and More: `LiveView.swift`, with the rules in `LiveModel.swift`. So are adding, changing, keeping, moving and removing blocks, and the two paths: `GearList.swift`, with the rules in `Gear.swift`. Footswitches, notes, tries and earlier versions still open the web page's Live page, above that bar. It has the most rules. A knob may send one value every 40 ms at most, for all knobs together, and always the last one. Never try on a real pedal how much it takes |
 | Offline editing, the offline preset list and all others | Last. Then the web page goes |
 
 - Until then there are two connections to the Pi, the page's and the app's. An error only comes to the one that sent the

@@ -24,8 +24,8 @@ does not look like another app. Somebody who picks other colors there still gets
 - **Only one answer is the main one.** If a preset can replace another or go to an empty slot, the main one is the empty slot,
   as nothing is lost then. The designer had suggested to have the sending one stand out, without saying which of these two.
 - The list of presets has one column on an iPhone, so that long names fit, and a whole bank in a line on an iPad on its side.
-- **The bar at the bottom** is to have Live, Presets, Tuner and More on all pages. It comes together with the Live page, as
-  there would be two different bars until then. For now the two buttons have words.
+- **The bar at the bottom** has the flame for the start page, Live, Presets, Tuner, Ideas and More, in that
+  order. The owner asked for it on January 1, 2027, through Firewalker's session, and its web page has the same.
 
 ## The Live page
 Rules for all three: Live has two views, **Play** and **Edit**, in a switch at the top; the last one used stays. Play has nothing that
