@@ -472,7 +472,8 @@ extension LiveTests {
             try tap(find(unused), until: empty)
         }
         for _ in 0..<5 where !empty.isHittable { app.swipeDown() }
-        try tap(empty, until: words("== 'This preset has no blocks yet.'"))
+        // An iPad has a tile for the first block in place of words.
+        try tap(empty, until: app.buttons["Add a block…"])
     }
 
     /// Switch the first effect of the preset that shows, and save that.
