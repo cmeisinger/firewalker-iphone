@@ -145,7 +145,7 @@ private struct MoreList: View {
             .rows()
             if hasPlay {
                 Loose {
-                    Text("Play").font(.headline).foregroundStyle(Look.muted).padding(.leading, 16)
+                    Text("Play").font(.headline).foregroundStyle(Look.muted).padding(.leading, 20)
                     tiles
                 }
             }
