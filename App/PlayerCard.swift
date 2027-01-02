@@ -188,6 +188,8 @@ struct SongRow<Ways: View>: View {
     let isOn: Bool
     let isPlaying: Bool
     let canPlay: Bool
+    /// There is a copy on S3.
+    var isCopied = false
     let onTap: () -> Void
     @ViewBuilder let ways: Ways
 
@@ -202,10 +204,11 @@ struct SongRow<Ways: View>: View {
                             .font(.subheadline).monospacedDigit().foregroundStyle(isOn ? Look.accent : Look.muted).multilineTextAlignment(.leading)
                     }
                     Spacer(minLength: 0)
+                    if isCopied { Image(systemName: "cloud").foregroundStyle(Look.muted) }
                 }
                 .frame(minHeight: 52).contentShape(.rect)
             }
-            .disabled(!canPlay).accessibilityLabel(name).accessibilityValue([isOn ? isPlaying ? "Playing" : "Paused" : "", about].filter { !$0.isEmpty }.joined(separator: ", "))
+            .disabled(!canPlay).accessibilityLabel(name).accessibilityValue([isOn ? isPlaying ? "Playing" : "Paused" : "", about, isCopied ? "with a copy on S3" : ""].filter { !$0.isEmpty }.joined(separator: ", "))
             .accessibilityHint(isOn && isPlaying ? "Pauses it" : "Plays it")
             Menu { ways } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(.rect) }
                 .accessibilityLabel("More for \(name)")

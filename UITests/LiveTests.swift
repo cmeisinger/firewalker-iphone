@@ -895,13 +895,14 @@ extension LiveTests {
         open(try told("PI"), forgetEdits: true)
         try tap(find(app.buttons["Play"]), until: app.buttons["More"], still: Self.onStart)
         let (record, stop) = (app.buttons["Record an idea"], app.buttons["Stop recording"])
-        try tap(app.buttons["Ideas"], until: record)
+        // The Live page has such a button too.
+        try tap(app.buttons["Ideas"], until: app.navigationBars["Ideas"])
         try tap(record, until: stop)
         Thread.sleep(forTimeInterval: 2)
         keepPicture("recording")
         stop.tap()
         _ = try find(record)
-        let more = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More for '")).firstMatch
+        let more = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'More for ' AND NOT label BEGINSWITH 'More for this'")).firstMatch
         let download = app.buttons["Share the sound"]
         try tap(find(more), until: download)
         keepPicture("idea")

@@ -22,6 +22,33 @@ final class SongsTests: XCTestCase {
         XCTAssertEqual(days.map { $0.ideas.map(\.id) }, [["b"], ["c", "a"]])
     }
 
+    func testTheCopiesOnS3() throws {
+        let known = try XCTUnwrap(PiLink.read(KnownCopies.self, Data(#"{"can_look":true,"whole":["a","b"],"partly":["c"],"coming":[],"problem":null}"#.utf8)))
+        XCTAssert(IdeaCopies.inWords(["c", "d"], known).hasPrefix("Ideas are only on your Pi"))
+        XCTAssert(IdeaCopies.inWords(["a"], nil).hasPrefix("Ideas are only on your Pi"))
+        XCTAssertEqual(IdeaCopies.inWords(["a", "b"], known), "All ideas here have a copy on S3.")
+        XCTAssert(IdeaCopies.inWords(["a", "c"], known).hasPrefix("Ideas with a cloud have a copy on S3."))
+        let found = try XCTUnwrap(PiLink.read([CopiedIdea].self, Data("""
+        [{"id":"a","has_sound":true,"has_guitar":true,"bytes":20832168,"is_here":true,
+          "about":{"id":"a","made":1798834110,"preset":"01A Glass Morning","name":"Riff","seconds":62.0}},
+         {"id":"b","has_sound":false,"has_guitar":true,"bytes":200000000,"is_here":false,"about":null}]
+        """.utf8)))
+        XCTAssertEqual(found.map(\.title), ["Riff", "Unknown idea"])
+        XCTAssertEqual(found[0].inWords(isHere: true), "1:02 · 01A Glass Morning · 20.8 MB · also on your Pi")
+        XCTAssertEqual(found[1].inWords(isHere: false), "its name is missing · without its sound · 200 MB · only on S3")
+    }
+
+    /// Somebody has to know whether it is the last copy.
+    func testDeletingWhatIsOnS3() {
+        let idea = Idea(id: "a", made: 0, preset: "", name: "Riff", seconds: 1)
+        func words(_ there: IdeaCopies.There?, _ canLook: Bool = true) -> String { IdeaCopies.Leaving(idea: idea, there: there, canLook: canLook).words }
+        XCTAssert(words(nil, false).contains("cannot be brought back"))
+        XCTAssert(words(nil).contains("did not say"))
+        XCTAssert(words(.init(isThere: true, isWhole: true)).contains("you can bring the idea back"))
+        XCTAssert(words(.init(isThere: true, isWhole: false)).contains("Only a part"))
+        XCTAssert(words(.init(isThere: false, isWhole: false)).contains("has no copy"))
+    }
+
     func testTheNameOfAFile() {
         let idea = Idea(id: "a", made: 0, preset: "", name: "Riff/1: höher?", seconds: 1)
         XCTAssertEqual(SongsModel.file(idea, "sound"), "Riff_1_ höher_ sound.wav")
