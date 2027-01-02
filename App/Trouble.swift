@@ -36,7 +36,7 @@ final class Trouble: ObservableObject {
         }
     }
 
-    private static let keptIn = [
+    nonisolated private static let keptIn = [
         "favorites.json": "your favorites", "notes.json": "your notes", "blocks.json": "your kept blocks", "setlists.json": "your set lists",
         "tracks.json": "the list of tracks", "ideas.json": "the list of ideas", "remote-storage.json": "the choices for copies on S3",
         "s3-keys.json": "the S3 key", "passcode.txt": "the passcode",
