@@ -13,6 +13,9 @@ struct OfflinePreset {
     var all: Object
     /// What the positions of two places differ by: 2 in a backup, 1 in the examples.
     var apart = 2
+    /// What a new block can get. Those of the pedal are lower, and those of cabs higher, so nobody takes it for an old one.
+    /// A preset has far fewer blocks than these.
+    private static let newIds = 100...999
     /// Ids that a new block must not get. The Pi would take it for the block that had it before, and was only moved.
     var reserved: Set<Int> = []
 
@@ -111,7 +114,7 @@ struct OfflinePreset {
                 !whole.contains { Self.position($0) == at && Self.lane($0) != lane }
             }
             return Self.middles(places) { at in !whole.contains { Self.position($0) == at && Self.lane($0) == lane } }.map { position in
-                let id = (1...).first { !ids.contains($0) && !ids.contains($0 + Self.itsCab) }!
+                let id = Self.newIds.first { !ids.contains($0) && !ids.contains($0 + Self.itsCab) }!
                 ids.insert(id)
                 return Playing.Spot(id: id, lane: lane, position: position)
             }
