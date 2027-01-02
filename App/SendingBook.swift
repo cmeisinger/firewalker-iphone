@@ -461,7 +461,7 @@ struct SendingBook {
     mutating func end() { (isSending, isSlow, running) = (false, false, nil) }
 
     /// The phone could not note how this one is called, so it must not go out.
-    mutating func refuse(_ slot: Int) { 
+    mutating func refuse(_ slot: Int) {
         note(Outcome(slot: slot, words: "Your phone has no room left, so it was not sent.", isProblem: true))
     }
 
