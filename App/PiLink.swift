@@ -61,7 +61,12 @@ struct PedalState: Decodable, Equatable {
         init(presetNumbering: Int?) { all = presetNumbering.map { [27: $0] } ?? [:] }
 
         init(from decoder: Decoder) {
-            all = (try? [Int: Int](from: decoder)) ?? [:]
+            // One that a later version writes in another way must not take the others along.
+            struct Place: Decodable {
+                var at: Int?
+                init(from decoder: Decoder) { at = try? decoder.singleValueContainer().decode(Int.self) }
+            }
+            all = ((try? [Int: Place](from: decoder)) ?? [:]).compactMapValues(\.at)
         }
     }
 
