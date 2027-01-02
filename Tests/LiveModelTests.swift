@@ -50,6 +50,18 @@ final class LiveModelTests: XCTestCase {
         XCTAssertNil(LiveModel.find(old, of: 3, in: [other, block(8, "Plexi", 1)]), "it was removed, and that one is its neighbor")
     }
 
+    /// A turned knob must not draw the whole page anew, and anything else must.
+    func testWhatIsNewBesideTheKnobs() {
+        let old = playing([block(1, "Drive", 0), block(2, "Comp", 1)])
+        XCTAssertTrue(playing([block(1, "Drive", 0, gain: 0.9, text: "9.0"), block(2, "Comp", 1)]).isSame(butForKnobs: old))
+        XCTAssertFalse(old.isSame(butForKnobs: nil))
+        XCTAssertFalse(playing([block(1, "Drive", 0, isOn: false), block(2, "Comp", 1)]).isSame(butForKnobs: old))
+        XCTAssertFalse(playing([block(1, "Other", 0), block(2, "Comp", 1)]).isSame(butForKnobs: old))
+        XCTAssertFalse(playing([block(1, "Drive", 0)]).isSame(butForKnobs: old))
+        XCTAssertFalse(playing([block(1, "Drive", 0), block(2, "Comp", 1)], tempo: 98).isSame(butForKnobs: old))
+        XCTAssertFalse(playing([block(1, "Drive", 0), block(2, "Comp", 1)], snapshot: 1).isSame(butForKnobs: old))
+    }
+
     func testOtherSnapshots() throws {
         let data = Data(#"{"snapshot":1,"switched":[[2,true]],"has_more":false}"#.utf8)
         let reader = JSONDecoder()
