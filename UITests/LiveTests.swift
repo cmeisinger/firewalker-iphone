@@ -64,7 +64,7 @@ final class LiveTests: XCTestCase {
         return element
     }
 
-    /// Tap it until the other one is there. On a computer that is busy, a web page can miss a tap, and a person would tap
+    /// Tap it until the other one is there. On a computer that is busy, the app can miss a tap, and a person would tap
     /// again too.
     private func tap(_ element: XCUIElement, until next: XCUIElement, still: TimeInterval = 1) throws {
         for _ in 0..<3 where element.exists && !next.exists {

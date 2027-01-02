@@ -172,6 +172,7 @@ final class Sender {
         guard isOpen else { return }
         switch action {
         case .close: close()
+        case .stop: book.stop()
         case .sendAll:
             if book.buildCount > 0 { book.isAskingToBuild = true } else { send(book.jobs, isRun: true) }
         case let .build(answer):
@@ -237,7 +238,7 @@ final class Sender {
                 let goesOn = await sendOne(job)
                 slow.cancel()
                 show()
-                if !goesOn || isFinished { break }
+                if !goesOn || isFinished || book.isStopping { break }
             }
             book.end()
             if isRun || !book.hasQuestion { book.settle() }

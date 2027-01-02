@@ -156,6 +156,10 @@ struct SendingBook {
     private var running: (slot: Int, at: Int, count: Int, isBuilt: Bool)?
     /// The preset that is sent takes so long that it could look as if the app hangs.
     var isSlow = false
+    /// Somebody wants no more after the one on its way.
+    private(set) var isStopping = false
+    /// How many were left when somebody stopped, until something is sent again.
+    private var stoppedBefore = 0
     /// The groups as they were put in order last. Nothing may move from under a finger.
     private var placed: [(slot: Int, group: SendingState.Group)] = []
     private(set) var settledTimes = 0
@@ -300,7 +304,7 @@ struct SendingBook {
             SendingState.Section(group: group, rows: placed.filter { $0.group == group }.compactMap { row($0.slot) })
         }.filter { !$0.rows.isEmpty }
         return SendingState(
-            sections: groups, bottom: bottom, isSending: isSending, settledTimes: settledTimes, question: buildQuestion
+            sections: groups, bottom: bottom, isSending: isSending, settledTimes: settledTimes, stop: stopWords, question: buildQuestion
         )
     }
 
@@ -319,11 +323,18 @@ struct SendingBook {
         return all.prefix(1).uppercased() + all.dropFirst()
     }
 
+    /// Building takes long and can be heard, so somebody needs a way out. Not for the last one, as nothing comes after it.
+    private var stopWords: String? {
+        guard let running, !isStopping, running.at + 1 < running.count else { return nil }
+        return "Stop after \(label(running.slot))"
+    }
+
     /// What is below the list: what it is about, and the one button.
     private var bottom: SendingState.Bottom {
         if let running {
             let which = running.count > 1 ? ", \(running.at + 1) of \(running.count)" : ""
-            let line = isSlow ? "This can take up to a minute. Your changes are safe on this phone."
+            let line = isStopping ? "Stops after \(label(running.slot)). Leave the pedal alone."
+                : isSlow ? "This can take up to a minute. Your changes are safe on this phone."
                 : "\(running.isBuilt ? "Building and sending" : "Sending") \(label(running.slot))\(which). "
                     + (running.isBuilt ? "You can hear it. Leave the pedal alone." : "Leave the pedal alone.")
             return .init(line: line, words: "Sending…", kind: .progress(Double(running.at) / Double(running.count)))
@@ -345,7 +356,8 @@ struct SendingBook {
             : isReadOnly ? "Your Pi only looks at the pedal now, so nothing can be sent."
             : open > 0 ? needs
             : stopped.map { "It stopped at \(label($0.slot)).\(chosen.count > 1 ? " The ones after it were not sent." : "")" }
-            ?? (chosen.isEmpty ? stays == pending.count ? "None of these can be sent yet." : "Tick what you want to send."
+            ?? (stoppedBefore > 0 ? "\(stoppedBefore) \(stoppedBefore == 1 ? "was" : "were") not sent, as you stopped."
+                : chosen.isEmpty ? stays == pending.count ? "None of these can be sent yet." : "Tick what you want to send."
                 : isOnlyGone ? "A copy is kept on your Pi."
                 : !hindrance.isEmpty && chosen.contains(where: isBuilt) ? asOnPedal(hindrance)
                 : "Nothing is sent before you tap. What is replaced is backed up first.")
@@ -442,7 +454,7 @@ struct SendingBook {
     /// The list was opened. What is gone for good needs a tick of its own, as somebody may have been trying things out.
     mutating func open() {
         (outcomes, unfolded, placed, unbuildable) = ([], [], [], [:])
-        (hindrance, isAskingToBuild) = ("", false)
+        (hindrance, isAskingToBuild, stoppedBefore) = ("", false, 0)
         leftOut = Set(pending.filter(\.edit.isDeletion).map(\.slot))
         settle()
     }
@@ -475,9 +487,8 @@ struct SendingBook {
         let count = buildCount
         return Question(
             title: "The pedal builds \(self.count(count, "preset"))",
-            text: "Each takes some seconds, and you can hear it. Turn your amp down, and leave the pedal alone.\n\n"
-                + "What plays now is loaded again afterwards. After that, Undo cannot go back any further, and the tries of that"
-                + " preset are gone.",
+            text: "Each takes some seconds and can be heard. Turn your amp down, and leave the pedal alone.\n\n"
+                + "Afterwards, Undo and the tries of the preset that plays now are gone.",
             answers: [.init(words: "Not now", isDangerous: false), .init(words: "Build and send", isDangerous: false)]
         )
     }
@@ -517,9 +528,16 @@ struct SendingBook {
     mutating func begin(_ job: Job, _ at: Int, of count: Int) {
         (isSending, isSlow, isAskingToBuild, hindrance) = (true, false, false, "")
         running = (job.slot, at, count, job.agreed?.isEvenBuilding == true)
+        stoppedBefore = 0
     }
 
-    mutating func end() { (isSending, isSlow, running) = (false, false, nil) }
+    /// Somebody stopped. What is on its way still arrives.
+    mutating func stop() { if stopWords != nil { isStopping = true } }
+
+    mutating func end() {
+        if isStopping, let running { stoppedBefore = running.count - running.at - 1 }
+        (isSending, isSlow, isStopping, running) = (false, false, false, nil)
+    }
 
     /// The phone could not note how this one is called, so it must not go out.
     mutating func refuse(_ slot: Int) {

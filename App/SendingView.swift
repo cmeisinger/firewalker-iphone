@@ -92,6 +92,8 @@ struct SendingState: Equatable {
     var isSending: Bool
     /// Goes up when the list is put in another order.
     var settledTimes: Int
+    /// What ends a run of several early, while that is possible.
+    var stop: String?
     /// What to know before the pedal builds presets.
     var question: Question?
 }
@@ -99,7 +101,7 @@ struct SendingState: Equatable {
 /// What was changed offline, and what becomes of it. The designer's layout is in `docs/design.md`.
 struct SendingView: View {
     enum Action: Equatable {
-        case close, sendAll, tick(Int), unfold(Int), answer(Int, SendingState.Answer), putOff(Int), build(Int)
+        case close, stop, sendAll, tick(Int), unfold(Int), answer(Int, SendingState.Answer), putOff(Int), build(Int)
     }
 
     let state: SendingState
@@ -158,6 +160,12 @@ struct SendingView: View {
         HStack(alignment: .firstTextBaseline) {
             Text("Your offline changes").font(.title2.bold()).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
+            if let stop = state.stop {
+                Button { onAction(.stop) } label: {
+                    ViewThatFits(in: .horizontal) { Text(stop); Text("Stop") }.lineLimit(1).frame(minWidth: 44, minHeight: 44)
+                }
+                .accessibilityLabel("Stop after this preset")
+            }
             if !state.isSending, !isDone { Button("Close") { onAction(.close) }.frame(minWidth: 44, minHeight: 44).lineLimit(1) }
         }
         .frame(minHeight: 44)

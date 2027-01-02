@@ -228,11 +228,34 @@ final class SendingBookTests: XCTestCase {
         book.begin(jobs[1], 1, of: 3)
         XCTAssertNil(book.state.question)
         XCTAssertEqual(book.state.bottom.line, "Building and sending 01B, 2 of 3. You can hear it. Leave the pedal alone.")
+        XCTAssertEqual(book.state.stop, "Stop after 01B")
+        book.stop()
+        XCTAssertNil(book.state.stop)
+        XCTAssertEqual(book.state.bottom.line, "Stops after 01B. Leave the pedal alone.")
         // That it may be heard is not asked again with the next question.
         XCTAssert(book.take(try ask("changed"), for: jobs[1]))
         book.end()
         let replacing = try XCTUnwrap(book.job(1, .init(words: "Replace the one on the pedal", kind: .second)))
         XCTAssertEqual(book.body(replacing)?["even_building"] as? Bool, true)
+    }
+
+    /// What was not sent yet stays ticked, and the list says why it is still there.
+    func testStopping() throws {
+        var book = try book([0: edit(preset(), preset(gain: 0.5)), 1: edit(preset(), preset(gain: 0.6))])
+        let jobs = book.jobs
+        XCTAssertNil(book.state.stop)
+        book.begin(jobs[0], 0, of: 2)
+        book.stop()
+        XCTAssert(book.isStopping)
+        XCTAssert(book.take(try reply(#"{"answer":"done","words":"It is on the pedal.","index":0}"#), for: jobs[0]))
+        book.end()
+        XCTAssertFalse(book.isStopping)
+        XCTAssertEqual(book.state.bottom.line, "1 was not sent, as you stopped.")
+        XCTAssertEqual(book.state.bottom.words, "Send 1 preset")
+        book.begin(jobs[1], 0, of: 1)
+        XCTAssertNil(book.state.stop, "nothing comes after the last one")
+        book.stop()
+        XCTAssertFalse(book.isStopping)
     }
 
     func testPuttingOff() throws {
