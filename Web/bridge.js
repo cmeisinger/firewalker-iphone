@@ -103,11 +103,21 @@
   /* The page forgets what was sent once a backup has it, which is before the app's copy has it. Until then it gets that
      again, so that Offline does not show the old preset. */
   const { edits, sent } = window.firewalkerApp;
+  let keeping = null;
   const isBoth = sent && (!edits || edits.format === sent.format);
 
   window.firewalkerApp.offline = {
     edits: isBoth ? { ...sent, ...edits, slots: { ...sent.slots, ...edits?.slots } } : edits,
-    async keep(edits) { await webkit.messageHandlers.firewalkerEdits.postMessage(JSON.stringify(edits)); },
+    async keep(edits) {
+      keeping = webkit.messageHandlers.firewalkerEdits.postMessage(JSON.stringify(edits));
+      await keeping;
+    },
+  };
+
+  /** The app calls this before it sends the edits itself. It waits for the last change. */
+  window.firewalkerLetGo = async () => {
+    dispatchEvent(new Event("pagehide"));
+    try { await keeping; } catch { /* the page has said so */ }
   };
 
   /* With the copy that the app keeps, the page goes right to its own offline mode, once it has all for it. Leaving that
@@ -130,55 +140,10 @@
   /* The app draws the start page itself, over the page's own. That one goes on working behind it: the app hears what it
      says, and its buttons do what somebody taps in the app. */
 
-  const START_BUTTONS = {
-    continue: "proceed", offline: "go-offline", send: "open-sending",
-  };
-  /** The app calls this with what somebody tapped, and with which answer if it was one. */
-  window.firewalkerStart = (action, at) => {
-    if (action === "answer") document.querySelectorAll("#ask-sending[open] button")[at]?.click();
+  const START_BUTTONS = { continue: "proceed", offline: "go-offline" };
+  /** The app calls this with what somebody tapped. */
+  window.firewalkerStart = (action) => {
     if (Object.hasOwn(START_BUTTONS, action)) document.getElementById(START_BUTTONS[action])?.click();
-  };
-
-  /** One preset in the list. It throws if there is something in it that the app does not know. */
-  const rowNow = (row, at) => {
-    const label = row.querySelector(":scope > label");
-    const tick = label?.querySelector("input");
-    const text = (element) => element?.textContent ?? "";
-    const parts = [...row.children].flatMap((part) => {
-      if (part === label || part.matches("strong")) return [];
-      if (part.matches("p")) return [{ note: text(part) }];
-      if (part.matches("button.more-changes")) return [{ more: text(part) }];
-      if (part.matches("ul.changes")) {
-        const items = [...part.children];
-        return [{ changes: items.map((item) => ({
-          what: text(item.querySelector("b")), how: [...item.querySelectorAll("span")].map(text),
-        })) }];
-      }
-      if (part.matches("div.sending-answers")) {
-        return [{ answers: [...part.children].map((button) => ({ words: text(button), canTap: !button.disabled })) }];
-      }
-      throw new Error("unknown");
-    });
-    return {
-      id: row.dataset.slot ?? `sent-${at}`, title: text(row.querySelector("strong")),
-      what: text(label?.querySelector("small")), isTicked: Boolean(tick?.checked),
-      canTick: Boolean(tick && !tick.disabled), isSent: !tick, parts,
-    };
-  };
-
-  /** The list as it is now. `null` if it is closed, or not as the app knows it. Then the page's own shows. */
-  const sendingNow = () => {
-    const [dialog, words, list, send, close] = ["sending", "sending-text", "sending-list", "send-edits", "close-sending"]
-      .map((id) => document.getElementById(id));
-    if (!dialog?.open) return null;
-    try {
-      return {
-        text: words.textContent, rows: [...list.children].map(rowNow),
-        sendWords: send.textContent, canSend: !send.disabled, canClose: !close.disabled,
-      };
-    } catch {
-      return null;
-    }
   };
 
   /** A question of the page, for the app to ask. */
@@ -266,52 +231,30 @@
     const isReady = (id) => Boolean(get(id) && !get(id).hidden && !get(id).disabled);
     const dialogs = [...document.querySelectorAll("dialog")];
     let told = "";
-    let listed = "";
-    let number = 0; // of the list that the app was told of last
+    // The app sends the offline changes itself, and asks about them.
+    window.askToSend = () => {};
 
     const tellPages = () => {
-      // Whether to look at the offline changes. For a moment the page takes no answer.
-      const asked = get("ask-sending")?.open ? get("ask-sending") : null;
       const startNow = {
         // A question or a list of the page's own comes before the app's start page, and so does the passcode.
-        isShown: !isOffline && !start.hidden && !get("sign-in") && !dialogs.some((dialog) => dialog.open && dialog !== asked),
-        question: asked && !asked.querySelector(":disabled") ? questionOf(asked) : null,
+        isShown: !isOffline && !start.hidden && !get("sign-in") && !dialogs.some((dialog) => dialog.open),
         wantsPasscode: Boolean(get("sign-in")), usb: words("usb"),
         canContinue: isReady("proceed"), canGoOffline: isReady("go-offline"), offline: words("offline-shows"),
-        sending: words("open-sending"), canSend: isReady("open-sending"),
         version: words("version"), message: words("message"),
+        asLine6: typeof asLine6 !== "undefined" && asLine6, // the page's own
       };
-      const list = sendingNow();
-      const listNow = JSON.stringify(list);
-      if (listNow !== listed) number += 1;
-      listed = listNow;
       const presets = presetsNow();
-      const text = JSON.stringify([startNow, listNow, presets]);
+      const text = JSON.stringify([startNow, presets]);
       if (text === told) return;
       told = text;
-      tell({ type: "pages", start: startNow, sending: list && { number: number, ...list }, presets });
-    };
-
-    /** The app calls this with what somebody tapped in the list, and the number of the list that they saw. If it is another
-     *  one by now, the tap could mean something else, so nothing happens. */
-    window.firewalkerSending = (seen, action, id, at) => {
-      tellPages();
-      if (seen !== number || !get("sending").open) return;
-      const row = [...get("sending-list").children].find((one) => one.dataset.slot === id);
-      const targets = {
-        close: () => get("close-sending"), sendAll: () => get("send-edits"), tick: () => row?.querySelector("input"),
-        more: () => row?.querySelector("button.more-changes"),
-        answer: () => row?.querySelector(".sending-answers")?.children[at],
-      };
-      if (Object.hasOwn(targets, action)) targets[action]()?.click();
-      tellPages(); // a tick is no change that an observer sees
+      tell({ type: "pages", start: startNow, presets });
     };
 
     const changes = new MutationObserver(tellPages);
     const all = { attributes: true, childList: true, characterData: true, subtree: true };
-    for (const id of ["start", "message", "sending", "presets", "offline", "ask-sending", ...PRESET_QUESTIONS]) if (get(id)) changes.observe(get(id), all);
+    for (const id of ["start", "message", "presets", "offline", ...PRESET_QUESTIONS]) if (get(id)) changes.observe(get(id), all);
     for (const dialog of dialogs) {
-      if (!["sending", "ask-sending", ...PRESET_QUESTIONS].includes(dialog.id)) changes.observe(dialog, { attributeFilter: ["open"] });
+      if (!PRESET_QUESTIONS.includes(dialog.id)) changes.observe(dialog, { attributeFilter: ["open"] });
     }
     for (const id of ["app", "menu"]) if (get(id)) changes.observe(get(id), { attributeFilter: ["hidden"] });
     changes.observe(document.body, { childList: true });

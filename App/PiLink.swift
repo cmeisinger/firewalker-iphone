@@ -25,6 +25,8 @@ struct PedalState: Decodable, Equatable {
     struct Backups: Decodable, Equatable {
         /// How far a restore or a move is, in percent.
         var restoring: Int?
+        /// When the newest one was made.
+        var latest: Int?
         var problem: String?
         var restored: String?
         /// Goes up when something that was asked for is done.
@@ -91,6 +93,8 @@ final class PiLink: ObservableObject {
 
     private let address: PiAddress
     private let session: URLSession
+    /// For what the Pi needs longer for.
+    private let patient: URLSession
     private lazy var links = LiveLinks(address: address) { [weak self] id, news in self?.hear(id, news) }
     private var link = 0
     /// The preset load whose unsaved changes somebody let go of, and how many the Pi had kept by then.
@@ -109,6 +113,8 @@ final class PiLink: ObservableObject {
         settings.httpCookieStorage = nil
         settings.timeoutIntervalForRequest = 10
         session = URLSession(configuration: settings)
+        settings.timeoutIntervalForRequest = Sender.patience
+        patient = URLSession(configuration: settings)
     }
 
     var isPedalThere: Bool { isOnline && state != nil && state?.problem == nil }
@@ -131,6 +137,7 @@ final class PiLink: ObservableObject {
         hush?.cancel()
         links.finish()
         session.invalidateAndCancel()
+        patient.invalidateAndCancel()
     }
 
     /// iOS stops the app while it is out of sight, and a connection rarely survives that. The time away does not count.
@@ -300,14 +307,24 @@ final class PiLink: ObservableObject {
         }
     }
 
-    private func ask(_ path: String, _ body: String? = nil) async -> (Data, HTTPURLResponse)? {
+    private func ask(_ path: String, _ body: String) async -> (Data, HTTPURLResponse)? {
+        await ask(path, sending: Data(body.utf8), as: nil, patience: 0)
+    }
+
+    /// What the Pi says at this address, or to this JSON. `nil` if it says nothing.
+    func ask(_ path: String, json: Data? = nil, patience: TimeInterval = 0) async -> (Data, HTTPURLResponse)? {
+        await ask(path, sending: json, as: "application/json", patience: patience)
+    }
+
+    private func ask(_ path: String, sending body: Data?, as kind: String?, patience: TimeInterval) async -> (Data, HTTPURLResponse)? {
         guard !isFinished else { return nil }
         var request = URLRequest(url: address.url.appending(path: path))
         request.httpMethod = body == nil ? "GET" : "POST"
-        request.httpBody = body.map { Data($0.utf8) }
+        request.httpBody = body
+        if body != nil, let kind { request.setValue(kind, forHTTPHeaderField: "Content-Type") }
         request.setValue("1", forHTTPHeaderField: "X-Firewalker") // or it takes this for another website's
         Keys.add(to: &request, for: address)
-        guard let (data, response) = try? await session.answer(to: request) else { return nil }
+        guard let (data, response) = try? await (patience > 0 ? patient : session).answer(to: request) else { return nil }
         return (response as? HTTPURLResponse).map { (data, $0) }
     }
 

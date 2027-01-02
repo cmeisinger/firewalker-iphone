@@ -444,13 +444,11 @@ Done of the parts below: 3, except that the search and the passcode are pages of
 - `ScreensController` lays `PagesView` over the web page while one of the app's own pages is on. `followPages` in `bridge.js`
   reads the web page's elements by their ids, and presses its buttons. Firewalker's session keeps those ids as they are, and
   says so before one changes.
-- **What the app does not know stays the web page's.** A dialog, or a list with a part that `rowNow` does not
-  know shows as before.
-- A tap in the sending list goes along with the number of the list that was on screen. If the web page has another one by then,
-  nothing happens, so an answer cannot reach another question.
-
-- **The question on connecting.** Once the pedal is there and something was changed offline, Firewalker's page opens
-  `#ask-sending` on its start page, once per opening. The app asks it as its own, as soon as the page takes an answer. Two
+- **What the app does not know stays the web page's.** One of its dialogs over the start page or the list of presets shows as
+  before.
+- An answer in the sending list only counts if it is still among those of its preset, so it cannot reach another question.
+- **The question on connecting.** Once the pedal is there and something was changed offline, the app asks about it on the start
+  page, once per opening. `bridge.js` keeps the page from asking, too. Two
   tests cut the connection: one opens the app while the Pi is away, one loses it while the question shows.
 - In the preset list, a tap goes along with the words that were on the button. If that slot says something else by now,
   nothing happens. Presets cannot be
@@ -518,20 +516,23 @@ move over in this order, and the app works after each step. What has not moved y
 |---|---|
 | Start page and passcode | Built. `PiLink.swift` is the connection, with the page's rules for a silent Pi and for trying again |
 | Preset list | Built, with the Pi there. `PresetBook.swift` has the rules and the questions, without a connection, so that unit tests can check them. Playing a preset opens the Live page, so the page does that, with its question about unsaved changes |
-| Sending list | Next |
-| Live page | After that, as in [design.md](design.md#the-live-page-to-come). It has the most rules. A knob may send one value every 40 ms at most, for all knobs together, and always the last one. Never try on a real pedal how much it takes |
+| Sending list, and the question on connecting | Built. `SendingBook.swift` has the rules, `StoredPreset.swift` compares two presets, and `Sender.swift` talks to the Pi |
+| Live page | Next, as in [design.md](design.md#the-live-page-to-come). It has the most rules. A knob may send one value every 40 ms at most, for all knobs together, and always the last one. Never try on a real pedal how much it takes |
 | Offline editing, the offline preset list and all others | Last. Then the web page goes |
 
 - Until then there are two connections to the Pi, the page's and the app's. An error only comes to the one that sent the
   command.
 - A command that cannot be sent is refused and not kept for later. After a lost connection nothing is sent again by itself.
-- The page reads the offline edits once, and replaces all of them each time it keeps some. So once the app sends them itself,
-  only one of the two may hold them: the app unloads the page, sends, and loads it again. That is agreed with Firewalker's
-  session.
+- The page reads the offline edits once, and replaces all of them each time it keeps some. So only one of the two may hold
+  them. Before the list opens, the page hands over its last change, and from then on the app keeps nothing that the page sends.
+  After the list closes, the page begins anew if something was sent.
+- Firewalker is to take added, changed, moved and removed blocks later, and says so with `blocks` at `/offline-edits`. The
+  app can already answer its question `building`, but still says that such presets cannot be sent: `whyNot` in
+  `SendingBook.swift`.
 - Firewalker's session has built a version number at `/api`, and a `request` number in each command that comes back with
   `accepted` or `error`. It was not merged on January 1, 2027. An older server refuses a command with that number, so ask
   `/api` first, and leave it out after a 404. The app does not use either yet.
-- Not moved with the start page: whether Continue, Offline and Send can be tapped, the version, and the question on connecting.
+- Not moved with the start page: whether Continue and Offline can be tapped, and the version.
 
 ## Open points
 

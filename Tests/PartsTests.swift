@@ -125,22 +125,18 @@ final class PartsTests: XCTestCase {
     func testThePagesAndTheBridgeKnowEachOther() throws {
         let bridge = try String(contentsOf: Bundle.main.bundleURL.appending(path: "Web/bridge.js"), encoding: .utf8)
         for action in PagesModel.Action.allCases { XCTAssert(bridge.contains("\(action.rawValue): \""), action.rawValue) }
-        for action in SendingView.Action.allCases { XCTAssert(bridge.contains("\(action.rawValue): () =>"), action.rawValue) }
         for action in PresetsView.Action.allCases { XCTAssert(bridge.contains("\(action.rawValue): () =>"), action.rawValue) }
-        XCTAssert(bridge.contains(#"action === "answer""#))
-        let row = SendingState.Row(id: "1", title: "", what: "", isTicked: true, canTick: true, isSent: false, parts: [])
-        let list = SendingState(number: 1, text: "", rows: [row], sendWords: "", canSend: true, canClose: true)
         func asSent(_ value: some Encodable) throws -> [String: Any] {
             try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(value)) as? [String: Any])
         }
-        let (startSent, listSent, rowSent) = try (asSent(StartState()), asSent(list), asSent(row))
-        for name in [startSent, listSent, rowSent].flatMap(\.keys) {
+        let startSent = try asSent(StartState())
+        for name in startSent.keys {
             XCTAssertNotNil(bridge.range(of: "\\b\(name)[:,]", options: .regularExpression), name)
         }
         XCTAssertEqual(StartState.fromPage(startSent), StartState())
-        XCTAssertEqual(SendingState.fromPage(listSent), list)
         XCTAssertNil(StartState.fromPage(["isShown": true]))
-        XCTAssertNil(SendingState.fromPage(NSNull()))
+        XCTAssertNil(StartState.fromPage(NSNull()))
+        for name in ["firewalkerLetGo", "askToSend"] { XCTAssert(bridge.contains("window.\(name) = "), name) }
     }
 
     /// The page says what a file is called.

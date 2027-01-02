@@ -187,6 +187,7 @@ so they always fit the version that runs there. Everything they ask for goes thr
 | `App/StartView.swift`, `App/SendingView.swift`, `App/PresetsView.swift`, `App/PasscodeView.swift` | The start page, the list of offline changes, the list of presets and the passcode, drawn by the app over the page's own |
 | `App/PiLink.swift` | The app's own connection to the Pi, for the start page, the passcode and the list of presets |
 | `App/PresetBook.swift` | What the list of presets shows and asks, and what it has the Pi do |
+| `App/SendingBook.swift`, `App/StoredPreset.swift`, `App/Sender.swift` | What the list of offline changes shows and asks, how two presets differ, and sending them to the Pi |
 | `App/Look.swift` | The colors, buttons and cards that all of the app's own pages share. [design.md](docs/design.md) has the rules |
 | `App/NoticeView.swift`, `App/AboutView.swift` | What to take care of, before the first connection, and the page with privacy and licenses |
 | `App/Lock.swift` | Asks for Face ID before the app opens, if that is switched on |

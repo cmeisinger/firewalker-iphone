@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A question of the page, which the app asks. `questionOf` in `Web/bridge.js` reads it.
+/// A question that the app asks. Some are the page's, and `questionOf` in `Web/bridge.js` reads those.
 struct Question: Codable, Equatable {
     struct Answer: Codable, Equatable {
         var words: String

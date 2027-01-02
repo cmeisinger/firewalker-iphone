@@ -391,6 +391,11 @@ final class LiveTests: XCTestCase {
 extension LiveTests {
     private var openList: XCUIElement { words("== 'Send changes to the pedal…'") }
     private var allDone: XCUIElement { words("CONTAINS 'All your changes are on the pedal'") }
+    /// The box to tick for a preset in the list.
+    private func tick(_ name: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND value ENDSWITH 'icked'", name)).firstMatch
+    }
+
     private var effect: XCUIElement { app.switches["Klon Centaur on"] }
 
     /// The preset in this slot, at the top of its page.
@@ -483,8 +488,8 @@ extension LiveTests {
         let before = try await slots()
         try openTheList(until: "Send 4 presets")
         // Only the server knows how the pedal writes the new value, so that comes a moment later.
-        _ = try find(words("== 'Gain 4.2 → \(turned)'"))
-        XCTAssert(words("CONTAINS 'on → off'").exists || words("CONTAINS 'off → on'").exists)
+        _ = try find(words("CONTAINS 'Gain from 4.2 to \(turned).'"))
+        XCTAssert(words("CONTAINS 'from on to off'").exists || words("CONTAINS 'from off to on'").exists)
         keepPicture("sending-list")
 
         // What nobody touched goes at once. The others get a question, and nothing is written before the answer.
@@ -492,9 +497,10 @@ extension LiveTests {
         var now = try await changed(since: before)
         XCTAssertEqual(now, [3])
         keepPicture("sending-questions")
+        keepPictureOnItsSide("sending-questions")
         let notSent = words("CONTAINS 'Not sent. It stays on this phone.'")
         try tap(inList(app.buttons["Not now"].firstMatch), until: notSent) // the one that plays
-        try tap(inList(words("== 'Send 01A Full Rig'")), until: app.buttons["Send 1 preset"])
+        try tap(inList(tick("01A Full Rig")), until: app.buttons["Send 1 preset"])
         let sendIt = app.buttons["Send it now"]
         try tap(app.buttons["Send 1 preset"], until: sendIt)
         try tap(inList(sendIt), until: words("BEGINSWITH '01A has your changes now'"))
@@ -568,6 +574,14 @@ extension LiveTests {
         XCTAssert(question.waitForNonExistence(timeout: 60))
         try await play("reconnect")
         try tap(find(question.buttons["Review and send"]), until: app.buttons["Send 1 preset"])
+
+        // The button is in reach with very large text too.
+        let usual = app.launchArguments
+        defer { app.launchArguments = usual }
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXL"]
+        try openTheList(until: "Send 1 preset")
+        XCTAssert(app.buttons["Send 1 preset"].isHittable)
+        keepPicture("sending-very-large")
     }
 
     /// A copy whose slot has a name by now, and a preset that is deleted here and was changed on the pedal.
@@ -595,7 +609,7 @@ extension LiveTests {
         // To delete one takes a tick of its own.
         try openTheList(until: "Send 1 preset")
         keepPicture("sending-deletion")
-        try tap(inList(words("== 'Send 01B Bypassed'")), until: app.buttons["Send 1 preset, delete 1"])
+        try tap(inList(tick("01B Bypassed")), until: app.buttons["Send 1 preset, delete 1"])
         try tap(app.buttons["Send 1 preset, delete 1"], until: words("CONTAINS '2 presets need an answer from you'"))
         var now = try await changed(since: before)
         XCTAssertEqual(now, [])
@@ -621,7 +635,7 @@ extension LiveTests {
         try await change("01C")
         let before = try await slots()
         try openTheList(until: "Send 3 presets")
-        try tap(inList(words("== 'Send 01A Full Rig'")), until: app.buttons["Send 2 presets"])
+        try tap(inList(tick("01A Full Rig")), until: app.buttons["Send 2 presets"])
         try await play("unplug")
         _ = try find(words("CONTAINS 'The pedal is not connected right now'"))
         XCTAssertFalse(app.buttons["Send 2 presets"].isEnabled)
@@ -641,7 +655,7 @@ extension LiveTests {
         try await play("reconnect")
         let written = try await slots()
         try openTheList(until: "Send 3 presets")
-        try tap(inList(words("== 'Send 01A Full Rig'")), until: app.buttons["Send 2 presets"])
+        try tap(inList(tick("01A Full Rig")), until: app.buttons["Send 2 presets"])
         try tap(app.buttons["Send 2 presets"], until: words("BEGINSWITH '01C has your changes now'"))
         XCTAssert(words("BEGINSWITH '01B has your changes now'").exists)
         now = try await changed(since: written)
