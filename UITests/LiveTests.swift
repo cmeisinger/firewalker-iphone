@@ -1040,11 +1040,11 @@ extension LiveTests {
         let before = try await names(state(address))
 
         let field = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Note' OR placeholderValue BEGINSWITH 'Such as'")).firstMatch
-        try choose(app.buttons["Change the note…"].exists ? "Change the note…" : "Add a note…", until: app.buttons["Keep"])
+        try choose(app.buttons["Change the note…"].exists ? "Change the note…" : "Add a note…", until: app.navigationBars["Note for 01A"])
         settled(try find(field)).tap()
         field.typeText("For the second song")
         keepPicture("note")
-        settled(app.buttons["Keep"]).tap()
+        settled(app.navigationBars.buttons["Keep"]).tap()
         _ = try find(app.buttons["Note: For the second song"])
 
         // Two tries, and back to the first.
