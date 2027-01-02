@@ -10,14 +10,11 @@ struct StartState: Codable, Equatable {
     var canContinue = false
     var canGoOffline = false
     var offline = ""
-    /// What the button to send offline changes says. Empty if there is nothing to send.
-    var sending = ""
-    var canSend = false
     var version = ""
     /// What the page says for a few seconds.
     var message = ""
-    /// Whether to look at what was changed offline, once the pedal is there.
-    var question: Question?
+    /// Somebody chose Line 6's names for gear.
+    var asLine6 = false
 }
 
 extension Decodable {
@@ -35,7 +32,7 @@ extension Decodable {
 final class PagesModel: ObservableObject {
     /// What the page's own start page can do. `firewalkerStart` in `Web/bridge.js` knows the same names.
     enum Action: String, CaseIterable {
-        case goOn = "continue", goOffline = "offline", send
+        case goOn = "continue", goOffline = "offline"
     }
 
     /// Whether Live opens without a tap once the pedal is there: once each time the app is opened, and never after somebody
@@ -48,8 +45,8 @@ final class PagesModel: ObservableObject {
     }()
 
     @Published var state = StartState()
-    /// The list of offline changes, while it is open.
-    @Published var sending: SendingState?
+    /// What was changed offline, and the list of it while that is open.
+    @Published var unsent = Sender.Shown()
     /// The list of presets, while that page is open.
     @Published var presets: PresetsState?
     let address: String
@@ -57,9 +54,10 @@ final class PagesModel: ObservableObject {
     let link: PiLink?
     let validity = Validity.inWords(Validity.end)
     var onAction: (Action) -> Void = { _ in }
+    /// The answer to the question on the start page.
     var onAnswer: (Int) -> Void = { _ in }
-    /// With the number of the list, and the row and the answer in it.
-    var onSending: (Int, SendingView.Action, String, Int) -> Void = { _, _, _, _ in }
+    var onOpenSending: () -> Void = {}
+    var onSending: (SendingView.Action) -> Void = { _ in }
     var onPresets: (PresetsView.Action, Int, String) -> Void = { _, _, _ in }
     /// Somebody gave the right passcode.
     var onSignedIn: () -> Void = {}
@@ -72,8 +70,8 @@ struct PagesView: View {
     @ObservedObject var model: PagesModel
 
     var body: some View {
-        if let sending = model.sending {
-            SendingView(state: sending) { model.onSending(sending.number, $0, $1, $2) }
+        if let list = model.unsent.list {
+            SendingView(state: list, onAction: model.onSending)
         } else if let presets = model.presets {
             if let link = model.link {
                 LivePresetsView(link: link) { model.onPresets($0, $1, $2) }
@@ -99,7 +97,7 @@ struct StartView: View {
 
     /// Whether Live can open by itself: nothing here needs a look.
     private var canGoOn: Bool {
-        state.isShown && state.canContinue && link.isPedalThere && state.sending.isEmpty && state.question == nil
+        state.isShown && state.canContinue && link.isPedalThere && model.unsent.count == 0 && model.unsent.question == nil
             && state.message.isEmpty && model.validity?.isUrgent != true
     }
 
@@ -108,7 +106,7 @@ struct StartView: View {
             Brand(isSmall: true)
         } content: {
             if let validity = model.validity, validity.isUrgent { Text(validity.words).multilineTextAlignment(.center) }
-            if !state.sending.isEmpty { unsent }
+            if model.unsent.count > 0 { unsent }
             pedal
             Button("Play") { act(.goOn) }.buttonStyle(BigButton(kind: .main)).disabled(!state.canContinue || !link.isPedalThere)
             Button("Work offline") { act(.goOffline) }.buttonStyle(BigButton()).disabled(!state.canGoOffline)
@@ -118,7 +116,7 @@ struct StartView: View {
         .notice(link.message.isEmpty ? state.message : link.message) // first what somebody tapped here
         .page()
         .sheet(isPresented: $isAboutOpen) { AboutView(pi: facts) }
-        .asking(state.question, model.onAnswer)
+        .asking(model.unsent.question, model.onAnswer)
         .onChange(of: canGoOn, initial: true) { _, canGoOn in
             if canGoOn, PagesModel.goesOnByItself { act(.goOn) }
         }
@@ -134,7 +132,11 @@ struct StartView: View {
     private var unsent: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("You have changes that are not on the pedal yet.").frame(maxWidth: .infinity, alignment: .leading)
-            Button(state.sending) { act(.send) }.buttonStyle(BigButton()).disabled(!state.canSend)
+            Button("Send changes to the pedal…") {
+                PagesModel.goesOnByItself = false
+                model.onOpenSending()
+            }
+            .buttonStyle(BigButton()).disabled(!model.unsent.canSend)
         }
         .card()
     }
