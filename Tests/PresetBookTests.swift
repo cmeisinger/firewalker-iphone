@@ -134,6 +134,18 @@ final class PresetBookTests: XCTestCase {
         XCTAssertEqual(book.tap(.answer, 1, "Delete 01A Clean?"), .delete(index: 0, name: "Clean", discard: true))
     }
 
+    /// Another phone renames the preset that the question names.
+    func testTheOtherPresetIsAnotherOneByNow() throws {
+        var book = try book()
+        _ = book.tap(.move, 0, "")
+        _ = book.tap(.preset, 0, "Move 01A Clean")
+        _ = book.tap(.preset, 3, "To 01D Lead")
+        XCTAssertNotNil(book.state.question)
+        book.presets[3].name = "Solo"
+        XCTAssertNil(book.tap(.answer, 1, "Move 01A Clean to 01D?"))
+        XCTAssertNil(book.state.question)
+    }
+
     func testMoving() throws {
         var book = try book(playing: 2, edited: true)
         _ = book.tap(.move, 0, "")

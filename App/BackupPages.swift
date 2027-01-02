@@ -56,6 +56,8 @@ struct Restoring: Equatable, Identifiable {
     /// What is in that slot now, and whether unsaved changes go. Both as they were when it was asked.
     var now: String?
     var discards = false
+    /// Whose changes those are. It is another number once another preset was loaded.
+    var epoch: Int?
     var id: String { title + text }
 
     private static let kept = "Ones added since then stay."
@@ -84,6 +86,15 @@ struct Restoring: Equatable, Identifiable {
         guard let first = parts.first else { return nil }
         return parts.count == 1 ? first
             : Restoring(title: "Restore all of it?", text: parts.map(\.text).joined(separator: " "), parts: parts.flatMap(\.parts))
+    }
+
+    /// With what is there now. Asked again at the yes, it has to be the same, as another phone may have changed something.
+    func fixed(_ state: PedalState?, _ presets: [PresetEntry]) -> Restoring {
+        var wanted = self
+        wanted.now = index.flatMap { index in presets.first { $0.index == index }?.name }
+        wanted.discards = loses(state)
+        wanted.epoch = wanted.discards ? state?.epoch : nil
+        return wanted
     }
 
     func loses(_ state: PedalState?) -> Bool {
@@ -310,12 +321,7 @@ struct BackupPage: View {
         }
     }
 
-    private func fixed(_ wanted: Restoring) -> Restoring {
-        var wanted = wanted
-        wanted.now = wanted.index.flatMap { index in link.presets.first { $0.index == index }?.name }
-        wanted.discards = wanted.loses(link.state)
-        return wanted
-    }
+    private func fixed(_ wanted: Restoring) -> Restoring { wanted.fixed(link.state, link.presets) }
 
     @ViewBuilder
     private func whole(_ stored: [StoredSlot]) -> some View {

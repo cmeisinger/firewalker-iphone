@@ -137,6 +137,8 @@ private struct ImportPage: View {
         var at: Int?
         var slot: Int?
         var loses: Bool
+        /// Whose changes those are. It is another number once another preset was loaded.
+        var epoch: Int?
         var question: Question
     }
 
@@ -186,7 +188,7 @@ private struct ImportPage: View {
 
     /// The question, with all that it is about. The slot stays the one that was shown.
     private func ask(_ at: Int?, _ slot: Int?) -> Wanted {
-        .init(at: at, slot: slot, loses: loses(at, slot), question: .init(
+        .init(at: at, slot: slot, loses: loses(at, slot), epoch: loses(at, slot) ? link.state?.epoch : nil, question: .init(
             title: at.map { "Import \(found.presets[$0].name)?" } ?? "Replace your presets with this setlist?",
             text: consequences(at, slot), no: "Cancel", yes: "Import"
         ))
