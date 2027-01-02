@@ -249,7 +249,7 @@ extension View {
     func plainList() -> some View { modifier(PlainList()) }
 
     /// Rows that have a height of their own, which the list would add more to.
-    func rows() -> some View { listRowBackground(Look.raised).listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16)) }
+    func rows() -> some View { listRowBackground(Look.raised).listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 20)) }
 }
 
 private struct PlainList: ViewModifier {
@@ -259,7 +259,7 @@ private struct PlainList: ViewModifier {
         content.scrollContentBackground(.hidden).contentMargins(.top, 8, for: .scrollContent)
             .background(Look.ground).toolbarBackground(Look.ground, for: .navigationBar)
             // Those that the bar opens have their name where Presets and the tuner have it.
-            .toolbarTitleDisplayMode(isFirst ? .inlineLarge : .inline).frame(maxWidth: 720).frame(maxWidth: .infinity)
+            .toolbarTitleDisplayMode(isFirst ? .inlineLarge : .inline).frame(maxWidth: 800).frame(maxWidth: .infinity)
     }
 }
 

@@ -94,10 +94,8 @@ struct AboutView: View {
             .listRowBackground(Look.raised)
             .listRowSeparatorTint(Look.line)
         }
-        .scrollContentBackground(.hidden)
-        .background(Look.ground)
+        .plainList()
         .navigationTitle("Settings and privacy")
-        .navigationBarTitleDisplayMode(.inline)
         .alert("Bring these changes back?", isPresented: .constant(wanted != nil), presenting: wanted) { version in
             Button("Cancel", role: .cancel) { wanted = nil }
             Button("Bring back") {

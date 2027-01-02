@@ -15,7 +15,6 @@ struct DevicePage: View {
     @ObservedObject var link: PiLink
     @State private var all: [DeviceSetting]?
     @State private var hasFailed = false
-    @AppStorage(Chosen.stereoSide) private var side = "left"
 
     private var now: [Int: Int] { link.state?.settings?.all ?? [:] }
 
@@ -23,13 +22,7 @@ struct DevicePage: View {
         List {
             Loose { StatusLine(words: words, isProblem: hasFailed) }
             rows("", "settings")
-            Section("Presets and IRs") {
-                rows("", "preferences")
-                row("Stereo IR import", "The pedal keeps one side of an impulse response. This is what it gets of a stereo file.", [
-                    ("mix", "Mix both channels"), ("left", "Left channel"), ("right", "Right channel"),
-                ], $side)
-            }
-            .rows()
+            rows("Presets and IRs", "preferences")
         }
         .plainList().navigationTitle("Device settings")
         .task(id: link.isOnline) {
@@ -49,19 +42,32 @@ struct DevicePage: View {
     }
 
     /// Those that the pedal does not have are left out.
-    private func rows(_: String, _ page: String) -> some View {
-        ForEach((all ?? []).filter { $0.page == page && now[$0.id] != nil }) { setting in
-            row(setting.name, setting.note, setting.choices.enumerated().map { ($0.offset, $0.element) }, Binding(
-                get: { now[setting.id] ?? 0 }, set: { link.order("set_setting", ["setting": setting.id, "value": $0]) }
-            ))
-            .disabled(link.state?.readOnly == true || link.work != nil || !link.isPedalThere)
+    @ViewBuilder
+    private func rows(_ title: String, _ page: String) -> some View {
+        let shown = (all ?? []).filter { $0.page == page && now[$0.id] != nil }
+        if !shown.isEmpty {
+            Section(title) {
+                ForEach(shown) { setting in
+                    ChoiceWithNote(name: setting.name, note: setting.note, choices: setting.choices.enumerated().map { ($0.offset, $0.element) }, value: Binding(
+                        get: { now[setting.id] ?? 0 }, set: { link.order("set_setting", ["setting": setting.id, "value": $0]) }
+                    ))
+                    .disabled(link.state?.readOnly == true || link.work != nil || !link.isPedalThere)
+                }
+            }
+            .rows()
         }
-        .rows()
     }
+}
 
-    private func row<Value: Hashable>(_ name: String, _ note: String, _ choices: [(Value, String)], _ value: Binding<Value>) -> some View {
+private struct ChoiceWithNote<Value: Hashable>: View {
+    let name: String
+    let note: String
+    let choices: [(value: Value, words: String)]
+    @Binding var value: Value
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            MenuRow(name: name, choices: choices.map { (value: $0.0, words: $0.1) }, value: value)
+            MenuRow(name: name, choices: choices, value: $value)
             Text(note).font(.subheadline).foregroundStyle(Look.muted).padding(.bottom, 8)
         }
     }
@@ -120,7 +126,14 @@ struct ResponsesPage: View {
                     }
                 }
             } footer: { Text("An impulse response is the recorded sound of a speaker cabinet, for an IR block.").foregroundStyle(Look.muted) }
-                .listRowBackground(Look.raised)
+                .rows()
+            // This phone keeps it, as it only matters when a file is read.
+            Section {
+                ChoiceWithNote(name: "Stereo files", note: "The pedal keeps one side of an impulse response. This is what it gets of a stereo file.", choices: [
+                    ("mix", "Mix both channels"), ("left", "Left channel"), ("right", "Right channel"),
+                ], value: $side)
+            }
+            .rows()
         }
         .plainList().navigationTitle("Impulse responses")
         .task(id: link.isOnline) { if link.isOnline { link.send("read_responses") } }
@@ -209,7 +222,7 @@ private struct PlaceResponses: View {
                     } footer: {
                         if file.isStereo {
                             Text("This file is stereo. \(["left": "The left channel is", "right": "The right channel is"][side] ?? "A mix of both channels is") used, "
-                                + "as chosen under Device settings.").foregroundStyle(Look.muted)
+                                + "as chosen below the list.").foregroundStyle(Look.muted)
                         }
                     }
                     .listRowBackground(Look.raised)
@@ -267,7 +280,7 @@ struct FirmwarePage: View {
         List {
             Loose {
                 StatusLine(words: words, isProblem: !problem.isEmpty)
-                Button(isLooking ? "Looking on Line 6's website…" : "Check for updates") { look() }.buttonStyle(BigButton(kind: .main))
+                Button(isLooking ? "Looking on Line 6's website…" : "Check for updates") { look() }.buttonStyle(BigButton())
                     .disabled(isLooking || !link.isOnline)
             }
             if isBehind {
