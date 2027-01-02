@@ -11,7 +11,7 @@ struct SendingState: Equatable {
             case .asks: "Needs an answer"
             case .ready: "Ready to send"
             case .stays: "Stays on this phone"
-            case .done: "On the pedal"
+            case .done: "Done"
             }
         }
     }
@@ -38,8 +38,8 @@ struct SendingState: Equatable {
         var note = ""
         /// The question, why it cannot be sent, or what became of it.
         var words = ""
-        /// It may not have arrived, and has to be sent again.
-        var isWaiting = false
+        /// It went wrong, or may not have arrived.
+        var isWrong = false
         /// The pedal has something else than what the changes are compared with.
         var isOlder = false
         var changes: [Change] = []
@@ -115,7 +115,8 @@ struct SendingView: View {
         GeometryReader { space in
             // On its side there is no room below the list, but beside it.
             let isPhone = UIDevice.current.userInterfaceIdiom == .phone
-            if space.size.height < 500 || space.size.width >= 1000 {
+            // Very large words do not fit there.
+            if !textSize.isAccessibilitySize, space.size.height < 500 || space.size.width >= 1000 {
                 HStack(alignment: .top, spacing: 16) {
                     list.frame(maxWidth: 640)
                     VStack(spacing: 16) { header; Spacer(minLength: 0); bottom(hasLine: true) }
@@ -126,7 +127,10 @@ struct SendingView: View {
             } else {
                 VStack(spacing: 0) {
                     header.padding(.horizontal, 16).padding(.top, 8).frame(maxWidth: 640)
-                    list
+                    list.overlay(alignment: .bottom) {
+                        LinearGradient(colors: [Look.ground.opacity(0), Look.ground], startPoint: .top, endPoint: .bottom)
+                            .frame(height: 24).allowsHitTesting(false)
+                    }
                     // Very large, the line would cover half of the page, so it is on top of the list.
                     bottom(hasLine: !textSize.isAccessibilitySize).frame(maxWidth: 608).padding(16)
                 }
@@ -190,7 +194,8 @@ struct SendingView: View {
 
     private func card(_ row: SendingState.Row) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            title(row)
+            // Without a second line, the place to tap is higher than its words.
+            title(row).padding(.vertical, row.what.isEmpty && !textSize.isAccessibilitySize ? -8 : 0)
             if !row.note.isEmpty { Text(row.note).font(.subheadline) }
             if !row.words.isEmpty { words(row) }
             if !row.changes.isEmpty { changes(row) }
@@ -246,7 +251,7 @@ struct SendingView: View {
 
     @ViewBuilder
     private func words(_ row: SendingState.Row) -> some View {
-        if row.isWaiting {
+        if row.isWrong {
             Label(row.words, systemImage: "exclamationmark.circle.fill").foregroundStyle(Look.danger)
         } else {
             Text(row.words).font(row.state == .asks ? .body : .subheadline)
@@ -314,8 +319,12 @@ struct SendingView: View {
     }
 
     private func progress(_ part: Double) -> some View {
-        HStack(spacing: 12) { ProgressView(); Text(state.bottom.words).font(.body.weight(.semibold)) }
-            .frame(maxWidth: .infinity, minHeight: 52)
+        // Very large, the line is on top of the list, where it can be out of sight.
+        HStack(spacing: 12) {
+            ProgressView()
+            Text(textSize.isAccessibilitySize ? state.bottom.line : state.bottom.words).font(.body.weight(.semibold))
+        }
+            .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 52)
             .background(alignment: .leading) {
                 GeometryReader { space in Look.accent.opacity(0.25).frame(width: space.size.width * part) }
             }

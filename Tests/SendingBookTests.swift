@@ -176,6 +176,7 @@ final class SendingBookTests: XCTestCase {
         XCTAssertEqual(book.body(both)?["id"] as? String, id)
         XCTAssert(try book.take(done(), for: both))
         XCTAssertEqual(try row(book, 0).title, "02B Clean")
+        XCTAssertEqual(try row(book, 0).words, "Done. 01A on the pedal stays as it was.")
         XCTAssertEqual(book.state.bottom, .init(line: "All your changes are on the pedal.", words: "Done", kind: .done))
         // It stays until a backup has it.
         XCTAssertEqual(book.edits.keys.sorted(), [1, 5])
@@ -201,7 +202,7 @@ final class SendingBookTests: XCTestCase {
         XCTAssertEqual(book.jobs, [both, .init(slot: 1)])
         XCTAssertEqual(book.state.bottom.words, "Send 2 presets again")
         XCTAssertEqual(book.state.bottom.line, "It stopped at 01A. The ones after it were not sent.")
-        XCTAssert(try row(book, 0).isWaiting)
+        XCTAssert(try row(book, 0).isWrong)
         XCTAssertNotNil(book.edits[0], "it is still here")
     }
 
@@ -212,6 +213,28 @@ final class SendingBookTests: XCTestCase {
         XCTAssert(try book.take(ask("changed"), for: .init(slot: 0)))
         XCTAssertEqual(try row(book, 0).answers, [.init(words: "Delete “Other”", kind: .danger)])
         XCTAssertEqual(try row(book, 0).what, "Deletes “Old” from the pedal.")
+    }
+
+    /// Something was sent, and nobody ticked the rest.
+    func testWhatIsLeft() throws {
+        var book = try book([0: edit(preset(), preset(gain: 0.5)), 1: edit(preset("Old"), empty), 2: edit(preset("Older"), empty)])
+        XCTAssert(try book.take(done(), for: .init(slot: 0)))
+        XCTAssertEqual(book.state.bottom, .init(line: "1 is on the pedal. 2 stay on this phone.", words: "Done", kind: .done))
+        book.tick(1)
+        XCTAssertEqual(book.state.bottom.words, "Delete 1 preset")
+        XCTAssert(try book.take(done(), for: .init(slot: 1)))
+        XCTAssertEqual(book.state.bottom.line, "2 are done. 1 stays on this phone.")
+    }
+
+    func testWhatWentWrong() throws {
+        var book = try book([0: edit(preset(), preset(gain: 0.5)), 1: edit(preset(), preset(gain: 0.6))])
+        XCTAssert(try book.take(reply(#"{"answer":"failed","words":"The pedal did not take it."}"#), for: .init(slot: 0)))
+        XCTAssert(try book.take(done(), for: .init(slot: 1)))
+        XCTAssert(try row(book, 0).isWrong)
+        XCTAssertEqual(try row(book, 0).state, .ready(isTicked: false, canTick: true))
+        XCTAssertEqual(book.state.bottom.kind, .send(isOnlyGone: false, canTap: false), "it is not done")
+        book.refuse(0)
+        XCTAssert(try row(book, 0).isWrong)
     }
 
     func testACopy() throws {

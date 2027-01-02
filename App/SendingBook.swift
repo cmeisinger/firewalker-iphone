@@ -114,7 +114,7 @@ struct SendingBook {
         var slot: Int
         var words: String
         /// It is on the pedal now, in this slot and with this name.
-        var sent: (slot: Int, name: String)?
+        var sent: (slot: Int, name: String, isGone: Bool)?
         /// The Pi asks this.
         var why: String?
         var now: Reply.Now?
@@ -123,6 +123,8 @@ struct SendingBook {
         var isOlder = false
         /// It has to be sent again, as it may not have arrived.
         var isWaiting = false
+        /// It went wrong, and somebody has to see that.
+        var isProblem = false
     }
 
     /// The format of the edits that this app knows.
@@ -309,9 +311,12 @@ struct SendingBook {
         }
         let (open, sent) = (outcomes.filter { $0.why != nil }.count, outcomes.filter { $0.sent != nil }.count)
         let stays = pending.filter { group($0.slot) == .stays }.count
-        if sent > 0, stays == pending.count {
-            let line = stays == 0 ? "All your changes are on the pedal."
-                : "\(sent) \(sent == 1 ? "is" : "are") on the pedal. \(stays) \(stays == 1 ? "stays" : "stay") on this phone."
+        // What nobody ticked stays here, and that is no reason to leave somebody without a way on.
+        if sent > 0, open == 0, chosen.isEmpty, !outcomes.contains(where: \.isProblem) {
+            let left = pending.count
+            let isGone = outcomes.contains { $0.sent?.isGone == true }
+            let line = left == 0 ? "All your changes are on the pedal."
+                : "\(sent) \(sent == 1 ? "is" : "are") \(isGone ? "done" : "on the pedal"). \(left) \(left == 1 ? "stays" : "stay") on this phone."
             return .init(line: line, words: "Done", kind: .done)
         }
         let isOnlyGone = !chosen.isEmpty && chosen.allSatisfy { edits[$0]?.isDeletion == true }
@@ -345,7 +350,7 @@ struct SendingBook {
             what: inWords(edit, isAsked: isOpen),
             note: edit.isPlaying && problem == nil ? "Only what you saved is sent. Your newer changes stay on this phone." : "",
             words: problem ?? outcome.map { isOpen ? question($0, edit) : asOnPedal($0.words) } ?? "",
-            isWaiting: outcome?.isWaiting == true,
+            isWrong: outcome?.isWaiting == true || outcome?.isProblem == true,
             // The pedal has something else by now, so its values are not those on the left.
             isOlder: outcome?.isOlder == true && !isCopy && !changes.isEmpty,
             changes: changes, more: more,
@@ -456,7 +461,9 @@ struct SendingBook {
     mutating func end() { (isSending, isSlow, running) = (false, false, nil) }
 
     /// The phone could not note how this one is called, so it must not go out.
-    mutating func refuse(_ slot: Int) { note(Outcome(slot: slot, words: "Your phone has no room left, so it was not sent.")) }
+    mutating func refuse(_ slot: Int) { 
+        note(Outcome(slot: slot, words: "Your phone has no room left, so it was not sent.", isProblem: true))
+    }
 
     /// What goes to the Pi for it.
     func body(_ job: Job) -> [String: Any]? {
@@ -483,19 +490,21 @@ struct SendingBook {
             // The Pi keeps no earlier version of a sound that stays.
             let isOnlyName = before?.now == nil && edit.base.renamed("").isSame(as: edit.stored.renamed(""))
             let to = agreed.slot ?? job.slot
+            let more = to != job.slot ? " \(label(job.slot)) on the pedal stays as it was."
+                : wasEmpty || isOnlyName ? "" : " The old one is under Earlier versions."
             note(Outcome(
-                slot: job.slot, words: wasEmpty || isOnlyName ? reply.words : "\(reply.words) The old one is under Earlier versions.",
-                sent: (to, edit.isDeletion ? edit.base.name : edit.stored.name)
+                slot: job.slot, words: reply.words + more,
+                sent: (to, edit.isDeletion ? edit.base.name : edit.stored.name, edit.isDeletion)
             ))
             markSent(edit, job.slot, to, reply)
             return true
         }
-        if reply.answer == .refused { leftOut.insert(job.slot) }
+        if [.refused, .failed].contains(reply.answer) { leftOut.insert(job.slot) }
         let isAsking = reply.answer == .ask
         note(Outcome(
             slot: job.slot, words: reply.words, why: isAsking ? reply.why ?? "" : nil, now: isAsking ? reply.now : before?.now,
             agreed: agreed, isOlder: ["changed", "unknown"].contains(reply.why) || before?.isOlder == true,
-            isWaiting: reply.answer == .wait
+            isWaiting: reply.answer == .wait, isProblem: reply.answer == .failed
         ))
         return reply.answer != .wait
     }

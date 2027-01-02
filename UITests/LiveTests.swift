@@ -582,6 +582,7 @@ extension LiveTests {
         try openTheList(until: "Send 1 preset")
         XCTAssert(app.buttons["Send 1 preset"].isHittable)
         keepPicture("sending-very-large")
+        keepPictureOnItsSide("sending-very-large")
     }
 
     /// A copy whose slot has a name by now, and a preset that is deleted here and was changed on the pedal.
