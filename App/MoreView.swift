@@ -339,7 +339,7 @@ struct Strips: View {
             }
             if hasPlayer, let player = link.player, let id = player.id, player.playing || id == songs.paused, let name = name(of: id) {
                 strip {
-                    Image(systemName: "music.note").foregroundStyle(Look.accent).accessibilityHidden(true)
+                    Image(systemName: "music.note").foregroundStyle(player.playing ? Look.accent : Look.muted).accessibilityHidden(true)
                     Text(name).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                     if !player.playing {
                         Button { songs.forgetPaused() } label: { Image(systemName: "xmark").foregroundStyle(Look.muted).frame(width: 44, height: 44).contentShape(.rect) }
