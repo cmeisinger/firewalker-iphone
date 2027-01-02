@@ -60,4 +60,45 @@ final class TunerTests: XCTestCase {
         model.stop()
         XCTAssertEqual(model.words, TunerModel.noNote)
     }
+
+    /// Somebody may begin to record while the tuner looks for the Pi again, and opening it would end that.
+    @MainActor
+    func testItDoesNotEndARecording() throws {
+        let pi = PiLink(address: try XCTUnwrap(PiAddress("127.0.0.1:9")))
+        let model = TunerModel(pedal: pi)
+        model.start()
+        XCTAssertFalse(model.isHeldUp)
+        pi.take(#"{"type":"recorder","is_on":true,"seconds":3}"#)
+        model.connect()
+        XCTAssertTrue(model.isHeldUp)
+        XCTAssertEqual(model.words, "An idea is being recorded. Stop it to tune.")
+        pi.take(#"{"type":"recorder","is_on":false}"#)
+        model.goOn()
+        XCTAssertFalse(model.isHeldUp)
+        model.stop()
+    }
+
+    /// A track plays, and somebody taps Tuner by mistake. Who leaves within a second hears nothing of it.
+    @MainActor
+    func testItWaitsASecondIfThatWouldBeHeard() async throws {
+        let pi = PiLink(address: try XCTUnwrap(PiAddress("127.0.0.1:9")))
+        let model = TunerModel(pedal: pi)
+        pi.take(#"{"type":"player","id":"a","playing":true,"at":1}"#)
+        model.start()
+        XCTAssertEqual(model.words, TunerModel.starting)
+        XCTAssertFalse(model.hasAsked)
+        model.stop()
+        try await Task.sleep(for: .seconds(1.3))
+        XCTAssertFalse(model.hasAsked, "somebody left within the second")
+        model.start()
+        try await Task.sleep(for: .seconds(1.3))
+        XCTAssertTrue(model.hasAsked)
+        model.stop()
+        // With nothing to hear, it starts at once.
+        pi.take(#"{"type":"player","playing":false,"at":0}"#)
+        let other = TunerModel(pedal: pi)
+        other.start()
+        XCTAssertTrue(other.hasAsked)
+        other.stop()
+    }
 }

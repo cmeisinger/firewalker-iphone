@@ -51,7 +51,9 @@ struct PiAddress: Hashable {
     func live(_ path: String) -> URL? {
         guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
         parts.scheme = parts.scheme == "https" ? "wss" : "ws"
-        parts.path = path
+        let (place, query) = (path.prefix { $0 != "?" }, path.drop { $0 != "?" }.dropFirst())
+        parts.path = String(place)
+        if !query.isEmpty { parts.query = String(query) }
         return parts.url
     }
 }

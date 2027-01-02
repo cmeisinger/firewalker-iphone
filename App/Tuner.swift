@@ -114,9 +114,12 @@ final class TunerModel: ObservableObject {
     private static let linger = 1.0
     /// Such as after the pedal was switched on.
     private static let tryAgain = 3.0
+    /// For whoever taps Tuner by mistake in the middle of a song, in seconds.
+    private static let second = 1.0
     /// The Pi says something many times a second, so by then it is gone.
     private static let noNews = 5.0
     static let noNote = "Play one string."
+    static let starting = "Starting…"
 
     @Published private(set) var pitch: Pitch?
     /// What to do, or why there is nothing to hear.
@@ -133,6 +136,8 @@ final class TunerModel: ObservableObject {
     private let kept: UserDefaults
     private var links: LiveLinks?
     private var link = 0
+    /// Whether the Pi was asked to listen.
+    var hasAsked: Bool { link > 0 }
     private var (again, quiet, silence): (Task<Void, Never>?, Task<Void, Never>?, Task<Void, Never>?)
 
     init(pedal: PiLink, kept: UserDefaults = .standard) { (self.pedal, self.kept) = (pedal, kept) }
@@ -142,15 +147,30 @@ final class TunerModel: ObservableObject {
 
     func start() {
         guard links == nil else { return }
-        isHeldUp = pedal.recorder?.isOn == true
-        if isHeldUp { return words = "An idea is being recorded. Stop it to tune." }
+        if holdUp() { return }
         #if DEBUG
             // The pretend pedal has no tuner.
             if let told = ProcessInfo.processInfo.environment["FIREWALKER_HZ"].flatMap(Double.init) { return pretend(told) }
         #endif
         let links = pedal.moreLinks { [weak self] in self?.hear($0, $1) }
         self.links = links
-        connect()
+        guard isHeard else { return connect() }
+        words = Self.starting
+        again = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Self.second))
+            if !Task.isCancelled { self?.connect() }
+        }
+    }
+
+    /// Whether opening it changes what is heard at once: it mutes the pedal, or a track stops for it.
+    private var isHeard: Bool { wantsMute && pedal.state?.readOnly == false || pedal.player?.playing == true }
+
+    /// Leave it alone while an idea is recorded.
+    private func holdUp() -> Bool {
+        guard pedal.recorder?.isOn == true else { return false }
+        stop()
+        (isHeldUp, words) = (true, "An idea is being recorded. Stop it to tune.")
+        return true
     }
 
     /// Once the recording has ended, here or elsewhere.
@@ -176,9 +196,13 @@ final class TunerModel: ObservableObject {
 
     private func askMute(_ isOn: Bool) { if isOpen { links?.send(link, #"{"mute":\#(isOn)}"#) } }
 
-    private func connect() {
+    /// Also again and again while the Pi does not answer, and somebody may have begun to record by then.
+    func connect() {
+        if holdUp() { return }
+        if words == Self.starting { words = Self.noNote }
         link += 1
-        links?.open(link, "/tuner")
+        // The Pi refuses it too, if this phone does not know of the recording yet.
+        links?.open(link, "/tuner?unless_recording=true")
         waitForNews()
     }
 

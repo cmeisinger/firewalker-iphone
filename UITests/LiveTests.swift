@@ -413,6 +413,15 @@ final class LiveTests: XCTestCase {
             .coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
         XCTAssert(back.waitForNonExistence(timeout: 20))
         XCTAssert(second.exists, "nothing is put back before somebody says so")
+        // On an iPhone, the knobs are in a sheet of their own, which makes room for the question and comes back.
+        let knob = app.descendants(matching: .any).matching(identifier: "knob").firstMatch
+        try tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Klon Centaur, '")).firstMatch, until: knob)
+        try tap(app.buttons["More for this preset"], until: app.buttons["Put back…"])
+        try tap(app.buttons["Put back…"], until: back)
+        keepPicture("offline-put-back-knobs")
+        settled(app.buttons["Keep changes"]).tap()
+        XCTAssert(back.waitForNonExistence(timeout: 20))
+        _ = try find(knob)
         try tap(app.buttons["More for this preset"], until: app.buttons["Put back…"])
         try tap(app.buttons["Put back…"], until: back)
         settled(back).tap()
@@ -881,6 +890,16 @@ extension LiveTests {
         for _ in 0..<60 where try await slots()[2...3].map(\.name) != moved { try await Task.sleep(for: .milliseconds(500)) }
         now = try await slots()
         XCTAssertEqual(now[2...3].map(\.name), moved)
+        // Further away, there are two ways.
+        try tap(find(row("Move 01D More Drive")), until: row("To 01A Full Rig"))
+        try tap(row("To 01A Full Rig"), until: app.buttons["Make room"])
+        XCTAssert(app.buttons["Swap"].isHittable && app.buttons["Cancel"].isHittable)
+        keepPicture("presets-move-ways")
+        keepPictureOnItsSide("presets-move-ways")
+        settled(app.buttons["Cancel"]).tap()
+        XCTAssert(app.buttons["Make room"].waitForNonExistence(timeout: 20))
+        let after = try await slots()
+        XCTAssertEqual(after, now)
         settled(app.buttons["Done"]).tap()
 
         try tap(find(row("01D More Drive")), until: app.buttons["01D, More Drive"])

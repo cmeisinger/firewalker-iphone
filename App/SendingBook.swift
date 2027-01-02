@@ -364,7 +364,7 @@ struct SendingBook {
                 : chosen.isEmpty ? stays == pending.count ? "None of these can be sent yet." : "Tick what you want to send."
                 : isOnlyGone ? "A copy is kept on your Pi."
                 : !hindrance.isEmpty && chosen.contains(where: isBuilt) ? asOnPedal(hindrance)
-                : "Each preset you send replaces the one in its slot on the pedal. The old one is backed up first.")
+                : "This replaces what is in these slots. The old ones are backed up first.")
         let words = chosen.isEmpty && open > 0 ? "Answer \(count(open, "question")) first" : sendWords
         let canSend = !chosen.isEmpty && isConnected && !isReadOnly && !isFresh
         return .init(line: line, words: words, kind: .send(isOnlyGone: isOnlyGone, canTap: canSend))
