@@ -7,6 +7,8 @@
 # It needs Xcode and Rust, and builds the server from the commit in tools/firewalker-commit, in a folder of its own.
 # DEVICE= takes the identifier of a certain simulator, together with iPhone or iPad. TRIES=2 gives a test that fails a
 # second try, and says which ones needed it. That is for GitHub's computers, where a simulator can fail to start an app.
+# PART=1 and PART=2 each do about half, for two computers: 1 does every other test of the screens, and 2 all that 1 does
+# not do. So a test that is added is always in one of them.
 set -eu
 clone=$(cd "${1:?Say where a clone of Firewalker is.}" && pwd)
 kinds=${2:-iPhone iPad}
@@ -17,6 +19,15 @@ work=$(pwd)/build
 if [ ! -d "$work/firewalker" ]; then git clone -q "$clone" "$work/firewalker"; fi
 git -C "$work/firewalker" fetch -q "$clone" "$commit" 2>/dev/null || true
 git -C "$work/firewalker" checkout -q "$commit"
+
+half=
+if [ -n "${PART:-}" ]; then
+    case $PART in 1) way=-only-testing ;; 2) way=-skip-testing ;; *) echo "PART is 1 or 2."; exit 1 ;; esac
+    for each in $(grep -hoE 'func test[A-Za-z0-9]+' UITests/LiveTests.swift | cut -d' ' -f2 | sort | awk 'NR % 2'); do
+        half="$half $way:FirewalkerUITests/LiveTests/$each"
+    done
+    if [ -z "$half" ]; then echo "There are no tests to share out."; exit 1; fi
+fi
 
 # How long each part takes, as GitHub's computers differ a lot.
 began=$(date +%s)
@@ -86,11 +97,11 @@ try_on() (
     passed=0
     again=
     if [ "${TRIES:-1}" -gt 1 ]; then again="-retry-tests-on-failure -test-iterations $TRIES"; fi
-    # shellcheck disable=SC2086 # $again is several words, or none
+    # shellcheck disable=SC2086 # $again and $half are several words, or none
     TEST_RUNNER_PI="$open_at" TEST_RUNNER_PI_WITH_PRESETS="$full_at" TEST_RUNNER_PI_WITH_PASSCODE="$closed_at" TEST_RUNNER_PASSCODE="$passcode" \
         TEST_RUNNER_CONTROLS="$controls_at" \
         xcodebuild test-without-building -project Firewalker.xcodeproj -scheme Firewalker -destination "id=$device" \
-        -derivedDataPath "$work/derived" -resultBundlePath "$result" $again -quiet >"$work/$kind.log" 2>&1 || passed=$?
+        -derivedDataPath "$work/derived" -resultBundlePath "$result" $again $half -quiet >"$work/$kind.log" 2>&1 || passed=$?
     took "$kind: the tests have ended"
     if [ $passed -eq 0 ]; then
         xcrun xcresulttool get test-results tests --path "$result" | python3 -c '
