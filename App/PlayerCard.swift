@@ -6,10 +6,11 @@ extension Int {
 }
 
 /// Every whole number that this app reads from JSON comes through here, as Swift takes these for its own ones. Adding one to
-/// the largest number that there is would end the app, so what holds such a number is refused. Times and sizes are far smaller.
+/// the largest number that there is would end the app, so what holds such a number is refused. The largest that Firewalker
+/// takes, as the id of a set list, is one less than this.
 extension KeyedDecodingContainer {
     private func small(_ number: Int, _ key: Key) throws -> Int {
-        guard number.magnitude <= 1_000_000_000_000_000 else {
+        guard number.magnitude <= 9_007_199_254_740_992 else {
             throw DecodingError.dataCorruptedError(forKey: key, in: self, debugDescription: "No Pi sends a number this large.")
         }
         return number

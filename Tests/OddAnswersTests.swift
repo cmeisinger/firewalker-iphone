@@ -81,6 +81,9 @@ final class OddAnswersTests: XCTestCase {
         }
         XCTAssertNil(PiLink.read(PresetEntry.self, Data(#"{"index":\#(Self.largest),"label":"01A","name":"n","unused":false}"#.utf8)))
         XCTAssertNil(PiLink.read(PedalState.Response.self, Data(#"{"slot":\#(Self.largest),"name":"n"}"#.utf8)))
+        struct Kept: Decodable { var id: Int; var other: Int? }
+        XCTAssertEqual(PiLink.read(Kept.self, Data(#"{"id":9007199254740991}"#.utf8))?.id, 9_007_199_254_740_991)
+        XCTAssertNil(PiLink.read(Kept.self, Data(#"{"id":1,"other":\#(Self.largest)}"#.utf8)))
         // Times and sizes are large too.
         XCTAssertEqual(PiLink.read(EarlierVersion.self, Data(#"{"id":"a","taken":4102444800,"name":"n","unsaved":false}"#.utf8))?.taken, 4_102_444_800)
     }
