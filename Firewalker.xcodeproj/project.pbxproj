@@ -7,7 +7,6 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		F1FE00000000000000000005 /* Web in Resources */ = {isa = PBXBuildFile; fileRef = F1FE00000000000000000004 /* Web */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -19,7 +18,6 @@
 		F1FE00000000000000000011 /* Firewalker.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Firewalker.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		F1FE00000000000000000021 /* FirewalkerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FirewalkerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		F1FE00000000000000000031 /* FirewalkerUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FirewalkerUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		F1FE00000000000000000004 /* Web */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Web; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -35,7 +33,7 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-		F1FE00000000000000000002 = {isa = PBXGroup; children = (F1FE00000000000000000012, F1FE00000000000000000022, F1FE00000000000000000032, F1FE00000000000000000004, F1FE00000000000000000003); sourceTree = "<group>"; };
+		F1FE00000000000000000002 = {isa = PBXGroup; children = (F1FE00000000000000000012, F1FE00000000000000000022, F1FE00000000000000000032, F1FE00000000000000000003); sourceTree = "<group>"; };
 		F1FE00000000000000000003 /* Products */ = {isa = PBXGroup; children = (F1FE00000000000000000011, F1FE00000000000000000021, F1FE00000000000000000031); name = Products; sourceTree = "<group>"; };
 /* End PBXGroup section */
 
@@ -97,7 +95,7 @@
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-		F1FE0000000000000000001A = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (F1FE00000000000000000005); runOnlyForDeploymentPostprocessing = 0; };
+		F1FE0000000000000000001A = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		F1FE0000000000000000002A = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		F1FE0000000000000000003A = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXResourcesBuildPhase section */

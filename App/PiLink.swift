@@ -429,7 +429,6 @@ class PiLink: ObservableObject {
             guard let (_, response) = await ask("/models") else { return }
             switch response.statusCode {
             case 401: needsPasscode = true
-            case 404: onNeedsFiles()
             default: break
             }
         }
@@ -476,6 +475,8 @@ class PiLink: ObservableObject {
         request.setValue("1", forHTTPHeaderField: "X-Firewalker") // or it takes this for another website's
         Keys.add(to: &request, for: address)
         guard let (data, response) = try? await (patience > 0 ? patient : session).answer(to: request) else { return nil }
+        // Without its list of amps and effects there is nothing that the app could show.
+        if path == "/models", (response as? HTTPURLResponse)?.statusCode == 404 { onNeedsFiles() }
         return (response as? HTTPURLResponse).map { (data, $0) }
     }
 

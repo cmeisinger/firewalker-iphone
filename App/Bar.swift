@@ -3,16 +3,20 @@ import SwiftUI
 /// The places of the app that somebody needs most, between the flame for the start page and the rest. They are at the bottom of every page, and at the right of an iPhone on its side.
 struct Bar: View {
     enum Place: String, CaseIterable {
-        case start, live, presets, tuner, ideas, more
+        case start, live, presets, tracks, tuner, ideas, setlists, gear, settings, more
 
-        var words: String { rawValue.capitalized }
+        var words: String { self == .setlists ? "Set lists" : rawValue.capitalized }
         var icon: String {
             switch self {
             case .start: "flame" // the app's own picture is there
             case .live: "slider.vertical.3"
             case .presets: "list.bullet"
+            case .tracks: "music.note"
             case .tuner: "tuningfork"
             case .ideas: "lightbulb"
+            case .setlists: "music.note.list"
+            case .gear: "guitars"
+            case .settings: "gearshape"
             case .more: "ellipsis"
             }
         }
@@ -24,11 +28,17 @@ struct Bar: View {
     let now: Place
     var isUpright = false
     let onTap: (Place) -> Void
+    /// What somebody chose to have here.
+    @AppStorage(Chosen.bar) private var kept: String?
+
+    private var places: [Place] { [.start] + Shortcuts.read(kept) + [.more] }
+    /// More is where a page is that has no place here any more.
+    private var marked: Place { places.contains(now) ? now : .more }
 
     var body: some View {
         let layout = isUpright ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
         layout {
-            ForEach(Place.allCases, id: \.self) { place in
+            ForEach(places, id: \.self) { place in
                 Button { onTap(place) } label: {
                     VStack(spacing: 2) {
                         if place == .start {
@@ -38,13 +48,13 @@ struct Bar: View {
                             Text(place.words).font(.caption).lineLimit(1).minimumScaleFactor(0.8)
                         }
                     }
-                    .foregroundStyle(place == now ? Look.accent : Look.text)
+                    .foregroundStyle(place == marked ? Look.accent : Look.text)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(place == .start ? "Start page" : place.words)
-                .accessibilityAddTraits(place == now ? .isSelected : [])
+                .accessibilityAddTraits(place == marked ? .isSelected : [])
             }
         }
         // It has to fit, however large the words are elsewhere.
@@ -61,10 +71,12 @@ struct Bar: View {
 }
 
 /// A page with the bar in its place.
-struct Barred<Content: View>: View {
+struct Barred<Content: View, Above: View>: View {
     let now: Bar.Place
     let onTap: (Bar.Place) -> Void
     @ViewBuilder let content: Content
+    /// What is between the page and the bar.
+    @ViewBuilder let above: Above
     /// An iPhone on its side.
     @Environment(\.verticalSizeClass) private var height
 
@@ -72,9 +84,18 @@ struct Barred<Content: View>: View {
         let isLow = height == .compact
         let layout = isLow ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
         layout {
-            content.frame(maxWidth: .infinity, maxHeight: .infinity)
+            VStack(spacing: 0) {
+                content.frame(maxWidth: .infinity, maxHeight: .infinity)
+                above
+            }
             Bar(now: now, isUpright: isLow, onTap: onTap)
         }
         .background(Look.ground)
+    }
+}
+
+extension Barred where Above == EmptyView {
+    init(now: Bar.Place, onTap: @escaping (Bar.Place) -> Void, @ViewBuilder content: () -> Content) {
+        self.init(now: now, onTap: onTap, content: content) { EmptyView() }
     }
 }

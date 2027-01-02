@@ -11,7 +11,8 @@ enum Chosen {
     static var isLine6: Bool { UserDefaults.standard.bool(forKey: line6Names) }
 }
 
-/// The pages that can have a place in the bar at the bottom, in the order of the menu. Firewalker's web page has the same rules.
+/// The pages that can have a place in the bar at the bottom, in the order of the menu. Firewalker's web page has the same rules,
+/// but there Gear can be away. The app does not go on without the list of gear.
 enum Shortcuts {
     static let all: [Bar.Place] = [.live, .presets, .tracks, .tuner, .ideas, .setlists, .gear, .settings]
     static let usual: [Bar.Place] = [.live, .presets, .tuner, .ideas]
@@ -27,12 +28,10 @@ enum Shortcuts {
 
     static func written(_ places: [Bar.Place]) -> String { all.filter(places.contains).map(\.rawValue).joined(separator: ",") }
 
-    /// With one more or one less. `nil` if there is no place. Gear gives way if the pedal has none to show.
-    static func changed(_ places: [Bar.Place], _ place: Bar.Place, hasGear: Bool) -> [Bar.Place]? {
+    /// With one more or one less. `nil` if there is no place.
+    static func changed(_ places: [Bar.Place], _ place: Bar.Place) -> [Bar.Place]? {
         if places.contains(place) { return places.filter { $0 != place } }
-        var now = places
-        if now.count >= most, !hasGear { now.removeAll { $0 == .gear } }
-        return now.count < most ? all.filter { now.contains($0) || $0 == place } : nil
+        return places.count < most ? all.filter { places.contains($0) || $0 == place } : nil
     }
 }
 

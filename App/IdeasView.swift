@@ -16,20 +16,16 @@ struct IdeasView: View {
     private var mayPlay: Bool { link.tracks?.mayPlay != false }
 
     var body: some View {
-        NavigationStack {
-            WithPlayer(hasPlayer: now != nil) { if let now { PlayerCard(model: model, idea: now) } } list: {
-                List {
-                    Section { top.listRowBackground(Color.clear).listRowInsets(EdgeInsets()).listRowSeparator(.hidden) }
-                    ForEach(SongsModel.days(link.ideas), id: \.day) { day, ideas in
-                        Section(day.formatted(date: .complete, time: .omitted)) { ForEach(ideas) { row($0) } }
-                    }
+        WithPlayer(hasPlayer: now != nil) { if let now { PlayerCard(model: model, idea: now) } } list: {
+            List {
+                Section { top.listRowBackground(Color.clear).listRowInsets(EdgeInsets()).listRowSeparator(.hidden) }
+                ForEach(SongsModel.days(link.ideas), id: \.day) { day, ideas in
+                    Section(day.formatted(date: .complete, time: .omitted)) { ForEach(ideas) { row($0) } }
                 }
-                .plainList()
             }
-            .background(Look.ground).navigationTitle("Ideas").navigationBarTitleDisplayMode(.inline)
+            .plainList()
         }
-        .notice(link.message)
-        .page()
+        .background(Look.ground).navigationTitle("Ideas").navigationBarTitleDisplayMode(.inline)
         .alert("Name this idea", isPresented: Binding(get: { naming != nil }, set: { if !$0 { naming = nil } }), presenting: naming) { idea in
             TextField(idea.inFull, text: $name)
             Button("Cancel", role: .cancel) {}

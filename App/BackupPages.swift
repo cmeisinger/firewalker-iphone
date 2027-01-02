@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// A backup in the list, as `/backups` has it.
-struct Backup: Decodable, Equatable, Identifiable {
+struct Backup: Decodable, Hashable, Identifiable {
     var id: String
     var taken: Int
     /// It only has what was about to be replaced or deleted.

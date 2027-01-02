@@ -63,7 +63,7 @@ struct OfflineView: View {
                     }
                 case .tuner: needsPedal("The tuner needs the pedal.", "tuningfork")
                 case .ideas: needsPedal("Your ideas are on your Pi, and recording needs the pedal.", "lightbulb")
-                case .more: needsPedal("Tracks, set lists, gear and settings are on your Pi.", "ellipsis.circle")
+                case .tracks, .setlists, .gear, .settings, .more: needsPedal("\(model.place == .more ? "Tracks, set lists, gear and settings are" : "This is") on your Pi.", model.place.icon)
                 case .live, .start: LiveView(model: model.live) { if $0 == .presets { model.place = .presets } else { onLeave() } }
                 }
             }

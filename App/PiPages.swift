@@ -44,8 +44,6 @@ struct WifiPage: View {
     }
 
     @ObservedObject var link: PiLink
-    /// Where the app finds the Pi.
-    let address: String
     @State private var wifi: Wifi?
     @State private var said = ""
     @State private var asked: Asked?
@@ -448,8 +446,8 @@ struct PiUpdate: Decodable, Equatable {
 
     /// Without the signs that make headings and links on GitHub.
     static func plain(_ notes: String) -> String {
-        notes.replacing(/(?m)^#+\s*/, with: "").replacing(/\*\*|`/, with: "").replacing(/\[([^\]]*)\]\([^)]*\)/) { String($0.output.1) }
-            .replacing(/(?m)^[-*] /, with: "• ").trimmingCharacters(in: .whitespacesAndNewlines)
+        notes.replacing(#/(?m)^#+\s*/#, with: "").replacing(#/\*\*|`/#, with: "").replacing(#/\[([^\]]*)\]\([^)]*\)/#) { String($0.output.1) }
+            .replacing(#/(?m)^[-*] /#, with: "• ").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
 
@@ -725,7 +723,7 @@ struct UsagePage: View {
                 isLost = now == nil
                 if let now { (usage, shown) = (now, wanted) }
                 if let now, now.samples == nil { return } // it never will
-                try? await Task.sleep(for: .seconds(now == nil ? 3 : max(3, 61 - (now?.now?.first ?? 0 ?? 0))))
+                try? await Task.sleep(for: .seconds(now == nil ? 3 : max(3, 61 - ((now?.now?.first ?? nil) ?? 0))))
             }
         }
         .task(id: showsAll) {
