@@ -183,6 +183,7 @@ struct TunerView: View {
 
     private var aboutMuting: String {
         if model.pedal.state?.readOnly == true { return "Your Pi only looks at the pedal now, so it cannot mute it." }
+        if model.isAboutToMute { return "Your sound goes off in a moment." }
         return switch model.mute {
         case .off: "Opens the pedal's own tuner, which silences it. Damp the strings first, or it can crackle."
         case .on: "Your sound comes back when you leave this page."
@@ -192,7 +193,7 @@ struct TunerView: View {
     }
 
     private func mute(isLow: Bool) -> some View {
-        Toggle(isOn: Binding(get: { model.mute == .on }, set: { model.setMute($0) })) {
+        Toggle(isOn: Binding(get: { model.mute == .on || model.isAboutToMute }, set: { model.setMute($0) })) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Mute while tuning").font(.body.weight(.semibold))
                 Text(aboutMuting).font(.subheadline).foregroundStyle(Look.muted)

@@ -98,6 +98,9 @@ final class SongsModel: ObservableObject {
 
     func forgetPaused() { paused = nil }
 
+    /// The tuner stops what plays. Afterwards it is there to go on with.
+    func keepForAfterTuning() { if let player = link.player, player.playing { paused = player.id } }
+
     init(live: LiveModel) { self.live = live }
 
     private func send(_ type: String, _ values: [String: Any] = [:]) {

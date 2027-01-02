@@ -119,7 +119,7 @@ struct PagesView: View {
                         live.choose(slot)
                         model.go(.live)
                     }
-                case .tuner: TunerView(pedal: link) { live.record() }
+                case .tuner: TunerView(pedal: link) { live.record() }.onAppear { model.songs.keepForAfterTuning() }
                 case .tracks: RootPage(model: model, page: .tracks, place: place)
                 case .ideas: RootPage(model: model, page: .ideas, place: place)
                 case .setlists: RootPage(model: model, page: .setlists, place: place)

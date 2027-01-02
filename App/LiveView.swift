@@ -411,7 +411,7 @@ struct LiveView: View {
                         if now.comparing { steps(now) } else {
                             HStack(spacing: 12) {
                                 neighbor(-1)
-                                if let on { Text("Song \(on.at + 1) of \(on.list.songs.count)").font(.subheadline).foregroundStyle(Look.muted).lineLimit(1).fixedSize() }
+                                if let on { Text(songInWords(on, now, isShort: true)).font(.subheadline).foregroundStyle(Look.muted).lineLimit(1).minimumScaleFactor(0.8) }
                                 neighbor(1)
                             }
                         }
@@ -427,7 +427,7 @@ struct LiveView: View {
                     }
                 }
                 .opacity(now.comparing ? 0.5 : 1)
-                if let on { Text("Song \(on.at + 1) of \(on.list.songs.count) · \(on.list.name)").font(.subheadline).foregroundStyle(Look.muted).lineLimit(1) }
+                if let on { Text(songInWords(on, now, isShort: false)).font(.subheadline).foregroundStyle(Look.muted).lineLimit(1) }
                 if !model.isReadOnly {
                     // Nothing else works while the saved version plays, so the way back is here.
                     Group { if now.comparing { steps(now) } else { HStack(spacing: 12) { neighbor(-1, isWide: isWide); neighbor(1, isWide: isWide) } } }
@@ -437,6 +437,18 @@ struct LiveView: View {
         }
         .padding(16)
         .opacity(model.isThere ? 1 : 0.5)
+    }
+
+    private func songInWords(_ on: (list: Setlist, at: Int), _ now: Playing, isShort: Bool) -> String {
+        let song = on.list.songs[on.at]
+        let where_ = "Song \(on.at + 1) of \(on.list.songs.count)"
+        // Somebody went elsewhere with their feet, or on another page.
+        if song.preset != now.preset, model.steps.to == nil, let preset = link.presets.first(where: { $0.index == song.preset }) {
+            return "\(where_) is on \(model.label(preset))"
+        }
+        // The preset's name is already on top.
+        if !song.name.isEmpty, song.name != model.preset?.name { return "\(where_) · \(song.name)" }
+        return isShort ? where_ : "\(where_) · \(on.list.name)"
     }
 
     /// The song that is on. On stage, the two large buttons go to the songs beside it.

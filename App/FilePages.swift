@@ -140,7 +140,6 @@ private struct ImportPage: View {
 
     @State private var wanted: Wanted?
     @State private var slot: Int?
-    @State private var isAsking = false
     @Environment(\.dismiss) private var dismiss
 
     private var free: Int? { link.presets.first(where: \.unused)?.index ?? link.state?.preset }
@@ -149,7 +148,7 @@ private struct ImportPage: View {
         List {
             Section { Text(found.inWords) }.listRowBackground(Look.raised)
             if found.isSetlist {
-                Loose { Button("Import all \(found.presets.count)…") { (wanted, isAsking) = (Wanted(at: nil), true) }.buttonStyle(BigButton(kind: .danger)) }
+                Loose { Button("Import all \(found.presets.count)…") { wanted = Wanted(at: nil) }.buttonStyle(BigButton(kind: .danger)) }
             }
             Section {
                 MenuRow(name: "Goes to", choices: link.presets.map { (Optional($0.index), "\(live.label($0)) \($0.unused ? "(empty)" : $0.name)") },
@@ -165,7 +164,7 @@ private struct ImportPage: View {
                             ForEach([chain.isEmpty ? "No blocks" : chain] + preset.notes, id: \.self) { Text($0).font(.subheadline).foregroundStyle(Look.muted) }
                         }
                         Spacer(minLength: 0)
-                        Button("Import") { (wanted, isAsking) = (Wanted(at: at), true) }.buttonStyle(.borderless).frame(minHeight: 44)
+                        Button("Import") { wanted = Wanted(at: at) }.buttonStyle(.borderless).frame(minHeight: 44)
                             .accessibilityLabel("Import \(preset.name)")
                     }
                 }
@@ -173,10 +172,14 @@ private struct ImportPage: View {
             .listRowBackground(Look.raised)
         }
         .plainList().navigationTitle(found.name).disabled(!link.isPedalThere || link.work != nil)
-        .alert(wanted?.at.map { "Import \(found.presets[$0].name)?" } ?? "Replace your presets with this setlist?", isPresented: $isAsking, presenting: wanted) { wanted in
-            Button("Cancel", role: .cancel) {}
-            Button("Import", role: .destructive) { bring(wanted.at) }
-        } message: { Text(consequences($0.at)) }
+        .asking(wanted.map { wanted in
+            .init(title: wanted.at.map { "Import \(found.presets[$0].name)?" } ?? "Replace your presets with this setlist?",
+                  text: consequences(wanted.at), no: "Cancel", yes: "Import")
+        }) { at in
+            let asked = wanted
+            wanted = nil
+            if at == 1, let asked { bring(asked.at) }
+        }
     }
 
     private func loses(_ at: Int?) -> Bool {

@@ -42,7 +42,7 @@ The price is that you need a Mac to install it, and with a free Apple ID you hav
 
 ## What you need
 
-- A Raspberry Pi with Firewalker already running. If you do not have that yet, start with
+- A Raspberry Pi with Firewalker 1.5.0 or later already running. If you do not have that yet, start with
   [Firewalker's own README](https://github.com/cmeisinger/firewalker#readme), and read its advice on backups.
 - An iPhone or iPad with iOS or iPadOS 17 or later, and a cable to connect it to the Mac.
 - A Mac with [Xcode](https://apps.apple.com/app/xcode/id497799835), Apple's free program for building apps. It has to be
@@ -104,14 +104,26 @@ that, the screen that looks for the Pi has a button, **Open offline copy**, with
 - You see your presets, their snapshots and knobs, and the list of amps and effects.
 - The presets come from the newest backup on the Pi, which makes one each day when the pedal is left alone for a while.
   What you changed on the pedal since then is not in the copy.
-- You can change presets, and build new ones. **Changes stay on this phone** until you undo them with **Back to the
-  backup…**, and do not reach the pedal yet. The list marks them with **Changed here**.
+- You can change presets, and build new ones. **Changes stay on this phone** until you [send them to the
+  pedal](#send-your-changes-to-the-pedal), or undo them with **Back to the backup…**. The list marks them with
+  **Changed here**.
 - Moving presets, and knobs that snapshots change, have to wait for the pedal.
 - Favorites and notes cannot be changed there, and are not in the copy yet.
 - To go back to the pedal, tap **Start page**. The app looks for the Pi again.
 
-Your own presets need Firewalker 1.3.0 or later. Keeping changes and adding amps and effects need 1.4.0 or
-later. With an older one, or before the first backup, you see example presets.
+Before the Pi has made its first backup, you see example presets.
+
+### Send your changes to the pedal
+
+Back at the Pi, the start page says how many presets you changed. **Review and send** shows each value before and now.
+Nothing is sent before you tap **Send** there. If a preset has changed on the pedal since, the app asks which one to keep.
+What is replaced is copied into a backup on the Pi first.
+
+- **It is off until you switch it on at the Pi.** [Firewalker's
+  manual](https://github.com/cmeisinger/firewalker/blob/main/docs/manual.md#sending-offline-changes) says how.
+- **New presets, and those with other amps or effects,** are built by the pedal in an empty slot, which can be heard. Turn
+  your amp down, and save what you are playing first.
+- **Leave the pedal alone** until the app says that it is done.
 
 ## Every 7 days
 
@@ -158,12 +170,13 @@ For anything about the pedal, the sound or the Pi, see
 |---|---|
 | Presets, snapshots and blocks, live | Used on an iPhone 16e, with a real Pi and pedal |
 | The tuner, the phone on its side, coming back after a lock | Used on the same iPhone |
-| Saving or deleting presets from the app | There, but not yet tried on a real pedal |
-| iPad | Tested in a simulator only. Saving a preset as a file and split screen have not been tried |
+| Saving or deleting presets from the app | Works with the pretend pedal. Not yet tried from the app on a real one |
+| iPad | Tested in a simulator only, and not with the last changes before 1.5.0. Split screen has not been tried |
 | Finding a Pi with another name by itself | Not yet. Type its address once |
 | Your presets away from the Pi | Used on the same iPhone, with a copy from the real Pi |
 | Changing and building presets away from the Pi | Works. Building a preset in airplane mode was tried on a real iPhone |
-| Sending those changes to the pedal | Not yet. It [comes next](#what-comes-next) |
+| Sending changed values to the pedal | Used on the same iPhone, with a real pedal |
+| Sending new presets, and those with other amps or effects | Firewalker has done it on a real pedal. From the app, it was tried only with the pretend pedal |
 
 The **Work offline** button on the start page opens the same presets, those of the newest backup, while your Pi is there.
 What you change there stays on the phone until you send it. **Leave** at the top leads back.
@@ -233,18 +246,19 @@ GitHub runs the same tests for every pull request that changes more than text.
 
 ## What comes next
 
-**Sync:** send the changes that you made away from the Pi to the pedal, once the Pi is in reach. This is built
-and works on a real pedal. It needs Firewalker 1.4.0 or later on your Pi, and is off there until you switch it on, as
-[Firewalker's manual](https://github.com/cmeisinger/firewalker/blob/main/docs/manual.md#sending-offline-changes) says.
-Playing live works with 1.3.0 too.
-[The plan](docs/handover.md#the-plan) has the details, and what is still open.
+Trying the app on a real iPad, and building new presets from it on a real pedal. [The handover
+notes](docs/handover.md#what-to-do-next) have the list.
 
 ## License
 
 [Apache License 2.0](LICENSE). [NOTICE](NOTICE) says what is copied from Firewalker.
 
-This project is not made, endorsed or supported by Line 6 or Yamaha Guitar Group. Names of products belong to their
-owners.
+This project is not made, endorsed or supported by Line 6 or Yamaha Guitar Group.
+
+Line 6®, Helix® and HX® are trademarks or registered trademarks of Yamaha Guitar Group, Inc. in the U.S. and/or other
+jurisdictions. Raspberry Pi is a trademark of Raspberry Pi Ltd. All other names of products and makers belong to their
+owners too. They are used only to say what a model is based on. None of these owners has anything to do with this
+project.
 
 No Line 6 files are in this repository, or in the app as you install it. Once the app connects to your Pi, its offline
 copy keeps what your Pi has on your phone. That includes names and settings that come from Line 6's files there, but not

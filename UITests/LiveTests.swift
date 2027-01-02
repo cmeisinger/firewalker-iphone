@@ -1133,6 +1133,13 @@ extension LiveTests {
         try await expect(address, "the second song does not play") { $0["preset"] as? Int == 0 }
         _ = try find(words("CONTAINS 'Song 2 of 2'"))
         XCTAssertFalse(app.buttons["Next song"].isEnabled)
+        // Somebody goes to another preset without the list.
+        let other = app.buttons["01B Bypassed"]
+        try tap(app.buttons["Presets"], until: other)
+        settled(other).tap()
+        try await expect(address, "the other preset does not play") { $0["preset"] as? Int == 1 }
+        _ = try find(words("CONTAINS 'Song 2 of 2 is on 01A'"))
+        keepPicture("set-list-elsewhere")
         // Nobody else should find it.
         try tap(app.buttons["More"], until: app.navigationBars[list])
         try tap(app.buttons["More for this set list"], until: app.buttons["Delete set list…"])

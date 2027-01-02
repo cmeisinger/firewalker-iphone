@@ -76,4 +76,16 @@ final class SongsTests: XCTestCase {
         link.take(#"{"type":"ideas","ideas":[{"id":"3","made":1798834031,"preset":"01A Glass","name":null,"seconds":1.82}]}"#)
         XCTAssertEqual(link.ideas.first?.preset, "01A Glass")
     }
+
+    /// The tuner stops a track. It stays above the bar then, as if it was paused there.
+    @MainActor
+    func testATrackIsThereAfterTuning() throws {
+        let link = PiLink(address: try XCTUnwrap(PiAddress("127.0.0.1:9")))
+        let songs = SongsModel(live: LiveModel(link: link))
+        songs.keepForAfterTuning()
+        XCTAssertNil(songs.paused, "nothing plays")
+        link.take(#"{"type":"player","id":"6","playing":true,"at":3}"#)
+        songs.keepForAfterTuning()
+        XCTAssertEqual(songs.paused, "6")
+    }
 }

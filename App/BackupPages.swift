@@ -145,10 +145,10 @@ struct BackupsPage: View {
         }
         .background(Look.ground).navigationTitle("Backups").navigationBarTitleDisplayMode(.inline)
         .task(id: [backups?.version ?? -1, link.isOnline ? 1 : 0]) { await look() }
-        .alert("Keep only \(fewer?.most ?? 0) backups?", isPresented: Binding(get: { fewer != nil }, set: { if !$0 { fewer = nil } }), presenting: fewer) { wanted in
-            Button("Cancel", role: .cancel) {}
-            Button(wanted.going > 0 ? "Delete \(wanted.going)" : "Keep \(wanted.most)", role: .destructive) { keep(wanted.most) }
-        } message: { Text($0.text) }
+        .asking(fewer.map { .init(title: "Keep only \($0.most) backups?", text: $0.text, no: "Cancel", yes: $0.going > 0 ? "Delete \($0.going)" : "Keep \($0.most)") }) { at in
+            if at == 1, let fewer { keep(fewer.most) }
+            fewer = nil
+        }
     }
 
     private var status: (words: String, isProblem: Bool) {
@@ -364,13 +364,13 @@ struct BackupPage: View {
 extension View {
     /// Ask before something is put back.
     func restoring(_ asked: Binding<Restoring?>, _ link: PiLink, _ onYes: @escaping (Restoring) -> Void) -> some View {
-        alert(asked.wrappedValue?.title ?? "", isPresented: Binding(get: { asked.wrappedValue != nil }, set: { if !$0 { asked.wrappedValue = nil } }),
-              presenting: asked.wrappedValue) { wanted in
-            Button("Cancel", role: .cancel) {}
-            Button("Restore", role: .destructive) { onYes(wanted) }
-        } message: { wanted in
-            Text("\(wanted.text) What is replaced is copied to your Pi first, so you can put it back from here."
-                + (wanted.loses(link.state) ? " Your unsaved changes will only be kept under Earlier versions." : ""))
+        asking(asked.wrappedValue.map { wanted in
+            .init(title: wanted.title, text: "\(wanted.text) What is replaced is copied to your Pi first, so you can put it back from here."
+                + (wanted.loses(link.state) ? " Your unsaved changes will only be kept under Earlier versions." : ""), no: "Cancel", yes: "Restore")
+        }) { at in
+            let wanted = asked.wrappedValue
+            asked.wrappedValue = nil
+            if at == 1, let wanted { onYes(wanted) }
         }
     }
 }

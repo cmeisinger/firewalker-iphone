@@ -56,8 +56,8 @@ iPhone, and prints why a test failed. With `iPad` it tests on that. GitHub has t
 1. Measure how long the app, the server, the web page and the tests of both projects take, change what the numbers show, and
    compare afterwards. Firewalker's session does its side. The owner wants that before the release.
 2. Tell Firewalker's session the commit for its security review of sending presets with other blocks.
-3. Ask the owner about the first release. On January 1, 2027, they wanted everything in one big release, and nothing before.
-   Whether the app and the server come out together is theirs to say.
+3. The first release. On January 2, 2027, the owner asked for it together with Firewalker's, both with the same version
+   number, which is 1.5.0. Firewalker's comes out first, as the app needs its server. The App Store is not part of it.
 4. With the owner's yes, try on the real pedal what happens when it [builds a preset](#presets-with-other-blocks).
 5. Try the app on a real iPad, and see on the real iPhone whether it locks itself while it sends for long.
 6. Run `./install.sh` again before the 7 days are over. Installing again earlier did not move the date: Xcode used the

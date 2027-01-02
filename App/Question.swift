@@ -12,6 +12,13 @@ struct Question: Codable, Equatable {
     var answers: [Answer]
 }
 
+extension Question {
+    /// One way on that loses something, and the way back.
+    init(title: String, text: String, no: String, yes: String) {
+        self.init(title: title, text: text, answers: [.init(words: no, isDangerous: false), .init(words: yes, isDangerous: true)])
+    }
+}
+
 extension View {
     /// Ask it for as long as the page does. The answer is a place in the list.
     func asking(_ question: Question?, _ onAnswer: @escaping (Int) -> Void) -> some View {

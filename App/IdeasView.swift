@@ -40,16 +40,17 @@ struct IdeasView: View {
                 if !new.isEmpty { model.rename(idea, String(new.prefix(100))) }
             }
         }
-        .alert(
-            "Delete \(copies.leaving?.idea.inFull ?? "")?",
-            isPresented: Binding(get: { copies.leaving != nil }, set: { if !$0 { copies.leaving = nil } }), presenting: copies.leaving
-        ) { leaving in
-            Button("Keep it", role: .cancel) {}
-            Button(leaving.there?.isThere == true ? "Delete only from your Pi" : "Delete", role: .destructive) { model.delete(leaving.idea) }
-            if leaving.there?.isThere == true {
-                Button("Delete from both", role: .destructive) { Task { await copies.deleteBoth(leaving.idea, model.delete) } }
-            }
-        } message: { Text($0.words) }
+        .asking(copies.leaving.map { leaving in
+            let ways = leaving.there?.isThere == true ? ["Delete only from your Pi", "Delete from both"] : ["Delete"]
+            return .init(title: "Delete \(leaving.idea.inFull)?", text: leaving.words,
+                         answers: [.init(words: "Keep it", isDangerous: false)] + ways.map { .init(words: $0, isDangerous: true) })
+        }) { at in
+            let leaving = copies.leaving
+            copies.leaving = nil
+            guard let leaving else { return }
+            if at == 1 { model.delete(leaving.idea) }
+            if at == 2 { Task { await copies.deleteBoth(leaving.idea, model.delete) } }
+        }
     }
 
     @ViewBuilder
