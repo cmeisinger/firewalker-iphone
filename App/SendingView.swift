@@ -157,7 +157,7 @@ struct SendingView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .firstTextBaseline) {
+        HStack {
             Text("Your offline changes").font(.title2.bold()).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
             if let stop = state.stop {

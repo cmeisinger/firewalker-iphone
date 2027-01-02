@@ -334,7 +334,9 @@ struct SendingBook {
         if let running {
             let which = running.count > 1 ? ", \(running.at + 1) of \(running.count)" : ""
             let line = isStopping ? "Stops after \(label(running.slot)). Leave the pedal alone."
-                : isSlow ? "This can take up to a minute. Your changes are safe on this phone."
+                // That nobody may touch it holds until the end.
+                : isSlow ? running.isBuilt ? "This can take a minute or two. You can hear it. Leave the pedal alone."
+                    : "This can take up to a minute. Leave the pedal alone."
                 : "\(running.isBuilt ? "Building and sending" : "Sending") \(label(running.slot))\(which). "
                     + (running.isBuilt ? "You can hear it. Leave the pedal alone." : "Leave the pedal alone.")
             return .init(line: line, words: "Sending…", kind: .progress(Double(running.at) / Double(running.count)))
@@ -381,7 +383,7 @@ struct SendingBook {
                 : .ready(isTicked: !leftOut.contains(slot), canTick: !isSending),
             what: inWords(edit, isAsked: isOpen),
             note: problem != nil ? "" : [
-                isBuilt(slot) && !isOpen ? "The pedal has to build this one." : nil,
+                isBuilt(slot) && outcome?.why != "building" ? "The pedal has to build this one." : nil,
                 edit.isPlaying ? "Only what you saved is sent. Your newer changes stay on this phone." : nil,
             ].compactMap { $0 }.joined(separator: " "),
             words: problem ?? outcome.map { isOpen ? question($0, edit) : asOnPedal($0.words) } ?? "",

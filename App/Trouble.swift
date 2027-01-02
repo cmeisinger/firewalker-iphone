@@ -79,8 +79,10 @@ struct TroubleCard: View {
         if !trouble.damaged.isEmpty {
             Section {
                 VStack(alignment: .leading, spacing: 12) {
-                    Label(Trouble.inWords(trouble.damaged), systemImage: "exclamationmark.triangle.fill").foregroundStyle(Look.text)
-                    if Trouble.needsS3(trouble.damaged) { Button("Copies on S3", action: onOpenS3).buttonStyle(BigButton(kind: .main)) }
+                    Label { Text(Trouble.inWords(trouble.damaged)).foregroundStyle(Look.text) } icon: {
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Look.danger)
+                    }
+                    if Trouble.needsS3(trouble.damaged) { Button("Open Copies on S3", action: onOpenS3).buttonStyle(BigButton(kind: .main)) }
                     if !isReadOnly { Button("I have seen this") { Task { await trouble.seen() } }.buttonStyle(BigButton()) }
                 }
                 .padding(.vertical, 8)

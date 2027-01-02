@@ -228,6 +228,8 @@ final class SendingBookTests: XCTestCase {
         book.begin(jobs[1], 1, of: 3)
         XCTAssertNil(book.state.question)
         XCTAssertEqual(book.state.bottom.line, "Building and sending 01B, 2 of 3. You can hear it. Leave the pedal alone.")
+        book.isSlow = true
+        XCTAssertEqual(book.state.bottom.line, "This can take a minute or two. You can hear it. Leave the pedal alone.")
         XCTAssertEqual(book.state.stop, "Stop after 01B")
         book.stop()
         XCTAssertNil(book.state.stop)
