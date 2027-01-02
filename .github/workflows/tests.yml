@@ -20,6 +20,7 @@ jobs:
       fail-fast: false
       matrix:
         device: [iPhone, iPad]
+        part: [1, 2] # together they do all tests
     runs-on: macos-latest
     timeout-minutes: 40
     steps:
@@ -62,11 +63,12 @@ jobs:
         if: steps.changed.outputs.app == 'true'
         run: tools/test.sh build/clone ${{ matrix.device }}
         env:
+          PART: ${{ matrix.part }}
           TRIES: 2 # the log names each test that needed the second
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && steps.changed.outputs.app == 'true'
         with:
-          name: result-${{ matrix.device }}
+          name: result-${{ matrix.device }}-${{ matrix.part }}
           path: |
             build/*.xcresult
             build/*.log
